@@ -329,6 +329,8 @@
   .cx-leg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;margin:4px 0} .cx-leg button{border:1px solid transparent;background:none;border-radius:6px;padding:2px 6px;cursor:pointer;font:inherit;color:inherit}
   .cx-leg button.on{border-color:#174f7a;background:#eef3fb} .cx-leg i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
   .cx-mat th,.cx-mat td{white-space:nowrap} .cx-mat td:first-child,.cx-mat th:first-child{position:sticky;left:0;background:#fff;z-index:1} .cx-mat .cx-n0 td:first-child{background:#f6f8fb}
+  .pr-pilhas{display:flex;align-items:flex-end;gap:6px;height:180px;overflow-x:auto;padding-top:6px} .pr-pilhas>div{flex:1;min-width:30px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:11px}
+  .pr-pilha{display:flex;flex-direction:column-reverse;width:70%;border-radius:4px 4px 0 0;overflow:hidden} .pr-pilha i{display:block;min-height:1px} .pr-pilhas small{color:var(--mute)}
   .cx-duo{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media (max-width:800px){ .cx-duo{grid-template-columns:1fr} }
   .cs-prox{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
   .cs-em{display:flex;gap:10px;align-items:center;border:1px dashed #b9c3d3;border-radius:10px;padding:12px;background:#fafbfd;color:var(--mute)} .cs-em span{font-size:24px} .cs-em div{flex:1} .cs-em b{color:var(--ink)} .cs-em small{display:block;font-size:12px}
@@ -654,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '27/11 16:14';
+const VERSAO_PORTAL = '28/11 21:43';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -859,6 +861,8 @@ const ehExcluido = u => USUARIOS_EXCLUIDOS.some(g => g.toLowerCase() === String(
 // a Edge Function confere de novo em toda chamada.
 const ROT_PERFIL = { admin:'Admin', lider:'Líder', analista:'Analista', operacional:'Operacional', rh:'RH' };
 const ROT_NIVEL = { nenhum:'Sem acesso', resumo:'Só resumo', ver:'Ver', editar:'Editar', gerir:'Gerenciar' };
+// rótulo do nível quando a tela usa o nível com outro sentido (Produção do time: "editar" = vê os números de cada pessoa)
+const rotNivel = (tela, n) => tela === 'produtividade' && n === 'editar' ? 'Ver por pessoa' : tela === 'produtividade' && n === 'ver' ? 'Ver (só o time)' : ROT_NIVEL[n] || n;
 const ROT_FUNCAO_WMS = { operacional:'Operacional', lider:'Líder', apoio:'Apoio', gestao:'Gestão' };
 function pode(tela, nivel = 'ver'){
   if (DEMO) return true;
@@ -979,7 +983,7 @@ function formPerfil(r, ed){
     ${ed.sistema ? '<p class="info">Perfil de fábrica: o que você mudar aqui passa a valer no lugar do padrão.</p>' : ''}
     <table class="tab pf-tab" style="margin-top:10px"><thead><tr><th>Tela</th><th>Nível</th></tr></thead><tbody>
       ${Object.entries(grupos).map(([g, ts]) => `<tr class="pf-g"><td colspan="2">${esc(g)}</td></tr>${ts.map(t => { const v = ed.permissoes[t.id] || 'nenhum';
-        return `<tr class="${v === 'nenhum' ? 'pf-sem' : ''}"><td>${esc(t.nome)}</td><td><select data-pt="${t.id}">${['nenhum', ...t.niveis].map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${ROT_NIVEL[n] || n}</option>`).join('')}</select></td></tr>`; }).join('')}`).join('')}
+        return `<tr class="${v === 'nenhum' ? 'pf-sem' : ''}"><td>${esc(t.nome)}</td><td><select data-pt="${t.id}">${['nenhum', ...t.niveis].map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${rotNivel(t.id, n)}</option>`).join('')}</select></td></tr>`; }).join('')}`).join('')}
     </tbody></table>
     <p class="info">Ver = só consulta · Editar = lança e atualiza · Gerenciar = também cria, exclui e muda o que outros lançaram.</p>
     <div class="gv-acoes"><span style="flex:1"></span><button class="btn" id="pf-cancelar">Cancelar</button><button class="btn pri" id="pf-salvar">Salvar perfil</button></div></div>
@@ -1078,9 +1082,9 @@ function ligarFormUsuario(r){
     document.getElementById('pf-telas').innerHTML = r.telas.map(t => {
       const pad = r.modelos[perfil]?.[t.id] || 'nenhum', v = exc[t.id] && exc[t.id] !== pad ? exc[t.id] : '';
       const travado = (perfil === 'admin' && t.id === 'pessoas') || (t.id === 'oo' && !pode('oo', 'gerir'));
-      return `<tr><td>${esc(t.nome)}</td><td class="info">${esc(t.grupo)}</td><td>${ROT_NIVEL[pad]}</td>
+      return `<tr><td>${esc(t.nome)}</td><td class="info">${esc(t.grupo)}</td><td>${rotNivel(t.id, pad)}</td>
         <td><select data-tela="${t.id}" ${travado ? `disabled title="${t.id === 'oo' ? 'Só quem gerencia o One-on-One pode liberar este acesso' : 'Admin sempre edita o cadastro'}"` : ''} class="${v ? 'exc' : ''}">
-          <option value="">Padrão do perfil</option>${['nenhum', ...t.niveis].filter(n => n !== pad).map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${ROT_NIVEL[n]}</option>`).join('')}
+          <option value="">Padrão do perfil</option>${['nenhum', ...t.niveis].filter(n => n !== pad).map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${rotNivel(t.id, n)}</option>`).join('')}
         </select></td></tr>`;
     }).join('');
     document.querySelectorAll('#pf-telas select').forEach(el => el.onchange = () => { el.value ? (exc[el.dataset.tela] = el.value) : delete exc[el.dataset.tela]; el.classList.toggle('exc', !!el.value); });
@@ -3882,10 +3886,10 @@ function demoConsolidado(ini, fim){
 async function apiCons(ini, fim){ return DEMO ? demoConsolidado(ini, fim) : api(`/consolidado?ini=${ini}&fim=${fim}`); }
 
 function telaConsolidado(){
-  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'full';
+  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'geral';
   if (s.per !== 'outro') [s.ini, s.fim] = periodoCons(s.per);
   $app.innerHTML = `
-    <div class="barra"><h2>Produção do time</h2><span class="is-chips" style="margin-left:12px">${[['full', '📦 FULL · apontamentos'], ['cross', '🚚 Separação']].map(([k, t]) => `<button class="is-chip ${s.aba === k ? 'on' : ''}" data-csa="${k}">${t}</button>`).join('')}</span><span style="flex:1"></span>
+    <div class="barra"><h2>Produção do time</h2><span class="is-chips" style="margin-left:12px">${ABAS_PROD.map(([k, t]) => `<button class="is-chip ${s.aba === k ? 'on' : ''}" data-csa="${k}">${t}</button>`).join('')}</span><span style="flex:1"></span>
       <select id="cs-per">${Object.entries(ROT_PER_CONS).map(([k, t]) => `<option value="${k}" ${s.per === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <span class="datas"><input type="date" id="cs-ini" value="${s.ini}"> até <input type="date" id="cs-fim" value="${s.fim}"></span>
       <select id="cs-loja"><option value="todos">Todas as lojas</option>${state.cnpjs.map(c => `<option value="${c.id}" ${s.loja === c.id ? 'selected' : ''}>${esc(nomeLoja(c.id))}</option>`).join('')}</select>
@@ -3897,13 +3901,13 @@ function telaConsolidado(){
   const datas = () => { let a = $('cs-ini').value, b = $('cs-fim').value; if (!a || !b) return; if (b < a) [a, b] = [b, a];
     s.ini = a; s.fim = b; s.per = Object.keys(ROT_PER_CONS).find(k => { const r = periodoCons(k); return r && r[0] === a && r[1] === b; }) || 'outro'; $('cs-per').value = s.per; carregarCons(); };
   $('cs-ini').onchange = datas; $('cs-fim').onchange = datas;
-  $('cs-loja').onchange = () => { s.loja = $('cs-loja').value; s.aba === 'cross' ? carregarIndCX() : renderCons(); };
+  $('cs-loja').onchange = () => { s.loja = $('cs-loja').value; s.aba === 'full' ? renderCons() : carregarCons(); };
   $('cs-atualizar').onclick = carregarCons;
   document.querySelectorAll('[data-csa]').forEach(b => b.onclick = () => { s.aba = b.dataset.csa; document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x === b)); carregarCons(); });
   carregarCons();
 }
 async function carregarCons(){
-  const s = state.cons; if (s.aba === 'cross') return carregarIndCX();
+  const s = state.cons; if (s.aba === 'cross') return carregarIndCX(); if (s.aba === 'geral') return carregarGeralPR(); if (PROC_PR[s.aba]) return carregarProcPR();
   try { const d = await apiCons(s.ini, s.fim); if (s.aba !== 'full') return; state.consDados = d; renderCons(); }
   catch (e) { if (e instanceof SemSessao) throw e; const $c = document.getElementById('cons'); if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
@@ -4051,6 +4055,175 @@ function demoCrossInd(ini, fim, base, bl = null, op = null){
     operadores:pode('pessoas', 'editar') ? ['Ana Lima', 'Davi Duarte', 'Kelvin Alves', 'Tiago Santos'].filter(o => !op || o === op).map((o, i) => ({ operador:o, pares:Math.round(P * [.22, .27, .3, .21][i]), pedidos:Math.round(S('pedidos') * [.22, .27, .3, .21][i]), linhas:1, dias:dias.length - i,
       horas_ef:he * [.24, .25, .29, .22][i], gap_min:2.8 + i * .4, pausas:20 + i * 5, primeira_media:400 + i * 9, ultima_media:990 + i * 12 })) : null };
 }
+/* ---------- Produção do time: Visão geral + Conferência, Alocação e Inventário (Ações de usuários do Seenc) ---------- */
+const ABAS_PROD = [['geral', '📊 Visão geral'], ['cross', '🚚 Separação'], ['conf', '✅ Conferência'], ['aloc', '📥 Alocação'], ['inv', '📋 Inventário'], ['full', '📦 FULL · apontamentos']];
+const PROC_PR = {
+  conf:{ proc:'conferencia', nome:'Conferência', ico:'✅', un:'pares', Un:'Pares conferidos', ped:'Pedidos', cor:'#0f7b6c' },
+  aloc:{ proc:'alocacao', nome:'Alocação', ico:'📥', un:'unidades', Un:'Unidades alocadas', ped:'Alocações', cor:'#7a4fd0' },
+  inv:{ proc:'inventario', nome:'Inventário', ico:'📋', un:'itens', Un:'Itens contados', ped:'Contagens', cor:'#e07b24' } };
+const ABA_PR = { conferencia:'conf', alocacao:'aloc', inventario:'inv' };
+const GERAL_PR = [['sep_cross', 'Separação · Cross', 'pares', '#174f7a', 'cross'], ['sep_full', 'Separação · Full', 'pares', '#c9a227', 'cross'], ['conferencia', 'Conferência', 'pares', '#0f7b6c', 'conf'],
+  ['alocacao', 'Alocação', 'unidades', '#7a4fd0', 'aloc'], ['inventario', 'Inventário', 'itens', '#e07b24', 'inv']];
+const verPessoasPR = () => pode('produtividade', 'editar') || pode('pessoas', 'editar');
+const rndPR = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+function demoProcPR(proc, ini, fim, bl = null, op = null){
+  const f = { conferencia:[620, 72], alocacao:[900, 120], inventario:[420, 210] }[proc], pes = ['Davi Duarte', 'Kelvin Alves', 'Tiago Santos', 'Vitor Maciel'], dias = [], mat = [];
+  for (let d = ini; d <= fim; d = addDias(d, 1)) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (w === 0) continue; const i = dias.length, vol = Math.round(f[0] * (0.7 + rndPR(i, 1) * 0.6) * (op ? .3 : 1) * (bl != null ? .4 : 1)), he = vol / (f[1] * (0.85 + rndPR(i, 2) * 0.3));
+    const div = proc === 'inventario' ? Math.round(vol * (0.05 + rndPR(i, 3) * 0.12)) : 0;
+    dias.push({ dia:d, vol, linhas:proc === 'alocacao' ? Math.round(vol / 3.2) : vol, pedidos:proc === 'conferencia' ? Math.round(vol * .8) : 0, operadores:3, enderecos:Math.round(vol / 6), primeira:420 + Math.round(rndPR(i, 4) * 60), ultima:960 + Math.round(rndPR(i, 5) * 60),
+      div, aj_liq:div ? Math.round(div * (rndPR(i, 6) - .6) * 3) : 0, aj_abs:div * 3, abandonos:proc === 'conferencia' ? Math.round(rndPR(i, 7) * 3) : 0, cancelados:proc === 'conferencia' ? Math.round(rndPR(i, 8) * 4) : 0, horas_ef:he, gap_min:1 + rndPR(i, 9) * 2, pausas:4 });
+    pes.filter(o => !op || o === op).forEach((o, j) => { const v = Math.round(vol / (op ? 1 : 4) * (0.7 + rndPR(i, j + 20) * 0.6)); mat.push({ dia:d, operador:o, pares:v, pedidos:Math.round(v * .8), linhas:v, horas_ef:v / (f[1] * (0.8 + j * .1)), gap_n:50, gap_soma:50 * (1 + j * .3), pausas:2, primeira:420 + j * 10, ultima:980 - j * 8 }); }); }
+  const S = k => dias.reduce((t, d) => t + d[k], 0), he = S('horas_ef'), vol = S('vol'), lin = S('linhas');
+  const ends = proc === 'conferencia' ? [] : [[4, .55], [1, .2], [2, .15], [3, .08], [0, .02]].flatMap(([b, p]) => [1, 2, 3].map(r => ({ bloco:b, rua:b ? r : null, predio:null, vol:Math.round(vol * p / 3), linhas:Math.round(lin * p / 3), div:Math.round(S('div') * p / 3), enderecos:12 })));
+  return { proc, ini, fim, loja:'todos', bloco:bl == null ? null : Number(bl), operador:op, hoje:hojeBRT(), cargas:[{ cnpj_id:'DIGOS', de:ini, ate:fim, cargas:3 }], blocos:proc === 'conferencia' ? [] : [0, 1, 2, 3, 4].map(b => ({ bloco:b, vol:1 })),
+    lista_operadores:pes.map(o => ({ operador:o, vol:0 })),
+    tot:{ vol, linhas:lin, pedidos:S('pedidos'), operadores:op ? 1 : 4, enderecos:Math.round(vol / 5), dias:dias.length, horas_ef:he, por_hora:he ? vol / he : null, gap_min:1.8, pausas:S('pausas'), pausa_h:3.2, primeira_media:440, ultima_media:995,
+      tempo_pedido:proc === 'conferencia' ? 0.9 : null, abandonos:S('abandonos'), cancelados:S('cancelados'), div:S('div'), acuracidade:proc === 'inventario' && lin ? 1 - S('div') / lin : null, aj_liq:S('aj_liq'), aj_abs:S('aj_abs') },
+    dias, horas:[7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((h, i) => ({ h, vol:Math.round(vol / 10 * [.6, 1.4, 1.5, 1.3, 1.2, .5, .9, 1.1, 1, .5][i]), dias:dias.length })), enderecos:ends,
+    motivos:proc === 'conferencia' ? [{ motivo:'Produto divergente', pedidos:S('abandonos') }] : [], perfis:proc === 'conferencia' ? [{ perfil:'plConferenciaUnitaria', canal:'Mercado Livre', vol:Math.round(vol * .6), pedidos:Math.round(S('pedidos') * .6) }, { perfil:'plConferenciaUnitaria', canal:'Shopee', vol:Math.round(vol * .4), pedidos:Math.round(S('pedidos') * .4) }] : [],
+    skus:proc === 'inventario' ? [{ sku:'5338-211', endereco:'AR2-BL1-RUA2-P60-A1', aj:-42, contagens:6 }, { sku:'AFJ1002', endereco:'AR2-BL0-RUA0-P0-A4', aj:31, contagens:4 }] : [],
+    operadores:pes.filter(o => !op || o === op).map((o, i) => { const L = mat.filter(x => x.operador === o); const v = L.reduce((t, x) => t + x.pares, 0); return { operador:o, vol:v, linhas:v, pedidos:Math.round(v * .8), div:0, dias:L.length, horas_ef:L.reduce((t, x) => t + x.horas_ef, 0), gap_min:1.5 + i * .3, pausas:6, primeira_media:430 + i * 9, ultima_media:990 - i * 7 }; }),
+    matriz:mat };
+}
+function demoGeralPR(ini, fim){
+  const rIni = addDias(ini, -28), rFim = addDias(ini, -1), proc = {}, pessoas = {};
+  const res = (r, sep) => ({ vol:sep ? r.tot.pares : r.tot.vol, linhas:r.tot.linhas, pedidos:r.tot.pedidos, operadores:r.tot.operadores, dias:r.tot.dias, horas_ef:r.tot.horas_ef, por_hora:r.tot.horas_ef ? (sep ? r.tot.pares : r.tot.vol) / r.tot.horas_ef : null,
+    acuracidade:r.tot.acuracidade ?? null, tempo_pedido:r.tot.tempo_pedido ?? null, dias_serie:r.dias.map(d => ({ dia:d.dia, vol:sep ? d.pares : d.vol, horas_ef:d.horas_ef, operadores:d.operadores })) });
+  for (const [k, bs] of [['sep_cross', 'cross'], ['sep_full', 'full']]) { const p = demoCrossInd(ini, fim, bs), r = demoCrossInd(rIni, rFim, bs); proc[k] = { periodo:res(p, true), ref:res(r, true) }; (p.operadores || []).forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.pares, horas:o.horas_ef, dias:o.dias }; }); }
+  for (const k of ['conferencia', 'alocacao', 'inventario']) { const p = demoProcPR(k, ini, fim), r = demoProcPR(k, rIni, rFim); proc[k] = { periodo:res(p, false), ref:res(r, false) }; p.operadores.forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.vol, horas:o.horas_ef, dias:o.dias }; }); }
+  return { ini, fim, ref_ini:rIni, ref_fim:rFim, loja:'todos', hoje:hojeBRT(), processos:proc, pessoas:Object.entries(pessoas).sort(([a], [b]) => a.localeCompare(b)).map(([operador, p]) => ({ operador, ...p })) };
+}
+const tileCX = (rot, v, sub, cor, tit = '') => `<div class="rr-tile" style="--c:${cor}" title="${esc(tit)}"><span>${rot}</span><b>${v}</b><small>${sub}</small></div>`;
+const difPR = (a, b, menorMelhor = false) => { if (a == null || b == null || !b) return ''; const d = (a - b) / b * 100; if (Math.abs(d) < 0.5) return '<span class="info">= ref.</span>';
+  const bom = menorMelhor ? d < 0 : d > 0; return `<span style="color:${bom ? '#1f8a4c' : '#c0392b'};font-weight:600">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toLocaleString('pt-BR', { maximumFractionDigits:0 })}%</span>`; };
+async function carregarGeralPR(){
+  const s = state.cons, $c = document.getElementById('cons');
+  if ($c) $c.innerHTML = '<div class="carregando">Juntando os 5 processos (período e as 4 semanas anteriores)…</div>';
+  try { const d = DEMO ? demoGeralPR(s.ini, s.fim) : await api(`/producao/geral?ini=${s.ini}&fim=${s.fim}&loja=${s.loja}`); if (s.aba !== 'geral') return; state.consGeral = d; renderGeralPR(); }
+  catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
+}
+function renderGeralPR(){
+  const s = state.cons, G = state.consGeral, $c = document.getElementById('cons'); if (!$c || !G) return;
+  const umDia = s.ini === s.fim, P = GERAL_PR.map(([k, nome, un, cor, aba]) => ({ k, nome, un, cor, aba, p:G.processos[k].periodo, r:G.processos[k].ref }));
+  const porDia = x => x.dias ? x.vol / x.dias : null, hDia = x => x.dias ? x.horas_ef / x.dias : null;
+  const totH = P.reduce((t, x) => t + x.p.horas_ef, 0);
+  // horas efetivas por dia e processo (onde foi o tempo do time)
+  const diasT = [...new Set(P.flatMap(x => x.p.dias_serie.map(d => d.dia)))].sort();
+  const hD = diasT.map(d => P.map(x => x.p.dias_serie.find(z => z.dia === d)?.horas_ef || 0)), mxH = Math.max(1, ...hD.map(v => v.reduce((t, x) => t + x, 0)));
+  const barras = diasT.length ? `<div class="pr-pilhas">${diasT.map((d, i) => `<div title="${dataBR(d)}: ${P.map((x, j) => `${x.nome} ${n1CX(hD[i][j])} h`).join(' · ')}"><b>${n1CX(hD[i].reduce((t, x) => t + x, 0))}</b>
+      <span class="pr-pilha" style="height:${hD[i].reduce((t, x) => t + x, 0) / mxH * 130}px">${P.map((x, j) => hD[i][j] ? `<i style="flex:${hD[i][j]};background:${x.cor}"></i>` : '').join('')}</span><small>${dataBR(d).slice(0, 5)}</small></div>`).join('')}</div>
+    <div class="cx-leg">${P.map(x => `<span><i style="background:${x.cor}"></i>${x.nome}</span>`).join('')}</div>` : '<div class="vazio">Sem registros no período.</div>';
+  const pessoas = G.pessoas ? `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Onde cada pessoa trabalhou · horas efetivas</h3><span class="info">visível só para a gestão e os líderes · passe o mouse para ver o volume e o ritmo</span><span style="flex:1"></span><button class="btn" id="pr-csv-p">⇩ CSV</button></div>
+      <table class="tab-full cs-tab cx-mat"><thead><tr><th style="text-align:left">Pessoa</th>${P.map(x => `<th><span style="color:${x.cor}">●</span> ${x.nome}</th>`).join('')}<th>Total</th><th style="text-align:left">Principal</th></tr></thead><tbody>
+      ${G.pessoas.map(o => { const hs = P.map(x => o[x.k]?.horas || 0), t = hs.reduce((a, b) => a + b, 0), im = hs.indexOf(Math.max(...hs));
+        return `<tr><td style="text-align:left">${esc(o.operador)}</td>${P.map((x, j) => { const c = o[x.k]; return `<td title="${c ? `${fmtN(Math.round(c.vol))} ${x.un} · ${n1CX(c.horas ? c.vol / c.horas : null)} ${x.un}/h · ${c.dias} dia(s)` : ''}" style="${c && t ? `background:rgba(23,79,122,${(0.05 + hs[j] / t * 0.35).toFixed(2)})` : ''}">${c ? n1CX(c.horas) : ''}</td>`; }).join('')}
+          <td><b>${n1CX(t)}</b></td><td style="text-align:left">${t ? `<span style="color:${P[im].cor}">●</span> ${P[im].nome} <span class="info">${pctCX(hs[im], t)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+  $c.innerHTML = `<div class="cs-bloco">
+    <div class="cs-cab"><h3>📊 Visão geral</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · comparado com a média das 4 semanas anteriores (${dataBR(G.ref_ini).slice(0, 5)} a ${dataBR(G.ref_fim).slice(0, 5)})</span></div>
+    <div class="rr-res">
+      ${tileCX('Horas efetivas do time', n1CX(totH), `${umDia ? 'no dia' : `${n1CX(totH / Math.max(1, diasT.length))} h por dia`} · soma das pessoas em todos os processos`, '#174f7a')}
+      ${P.slice(0, 3).map(x => tileCX(`${x.nome} · ${x.un}/h`, n1CX(x.p.por_hora), `${difPR(x.p.por_hora, x.r.por_hora)} vs ${n1CX(x.r.por_hora)} na referência`, x.cor)).join('')}
+      ${tileCX('Alocação · unidades/h', n1CX(P[3].p.por_hora), `${difPR(P[3].p.por_hora, P[3].r.por_hora)} vs ${n1CX(P[3].r.por_hora)} na referência`, P[3].cor)}
+      ${tileCX('Inventário · itens/h', n1CX(P[4].p.por_hora), `${difPR(P[4].p.por_hora, P[4].r.por_hora)} vs ${n1CX(P[4].r.por_hora)} na referência`, P[4].cor)}
+      ${tileCX('Acuracidade do inventário', P[4].p.acuracidade == null ? '–' : pctCX(P[4].p.acuracidade, 1), `contagens sem diferença · referência ${P[4].r.acuracidade == null ? '–' : pctCX(P[4].r.acuracidade, 1)}`, '#2a9d5c', 'Quantidade anterior = quantidade contada.')}
+      ${tileCX('Conferência · min por pedido', P[2].p.tempo_pedido == null ? '–' : n1CX(P[2].p.tempo_pedido), `${difPR(P[2].p.tempo_pedido, P[2].r.tempo_pedido, true)} vs ${n1CX(P[2].r.tempo_pedido)} na referência`, '#1aa0b5')}
+    </div>
+    <div class="painel" style="padding:0;overflow-x:auto"><h3 class="cs-sub" style="padding:10px 12px 0">Processos <span class="info">clique para abrir o processo</span></h3>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Processo</th><th>Volume</th><th>Por dia</th><th>vs ref.</th><th>Pessoas</th><th>Horas efetivas</th><th>Horas/dia</th><th>Por hora efetiva</th><th>vs ref.</th><th>% do tempo do time</th></tr></thead><tbody>
+      ${P.map(x => `<tr data-prab="${x.aba}" style="cursor:pointer"><td style="text-align:left"><span style="color:${x.cor}">●</span> <b>${x.nome}</b></td><td>${fmtN(Math.round(x.p.vol))} <span class="info">${x.un}</span></td>
+        <td>${fmtN(Math.round(porDia(x.p) || 0))}</td><td>${difPR(porDia(x.p), porDia(x.r))}</td><td>${fmtN(x.p.operadores)}</td><td>${n1CX(x.p.horas_ef)}</td><td>${n1CX(hDia(x.p))}</td>
+        <td><b>${n1CX(x.p.por_hora)}</b></td><td>${difPR(x.p.por_hora, x.r.por_hora)}</td><td>${pctCX(x.p.horas_ef, totH)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="painel"><h3 class="cs-sub">Horas efetivas por dia · onde foi o tempo do time</h3>${barras}</div>
+    ${pessoas}
+    <div class="info cs-nota"><b>Como ler:</b> cada processo tem sua unidade (pares, unidades, itens), por isso o ritmo se compara só com o próprio processo. <b>Por dia</b> = volume ÷ dias com registro.
+      <b>Referência</b> = as 4 semanas antes do início do período; ▲ verde é melhor que a referência (no tempo por pedido, menor é melhor). Separação Cross e Full ficam separadas: o Full sai em onda e tem outro ritmo.
+      <b>Hora efetiva</b>: separação e conferência usam o início e o fim registrados no Seenc; alocação e inventário não têm início/fim, então valem os intervalos entre registros seguidos de até 30 min (+1 min por trecho).</div></div>`;
+  $c.querySelectorAll('[data-prab]').forEach(tr => tr.onclick = () => { s.aba = tr.dataset.prab; document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x.dataset.csa === s.aba)); carregarCons(); });
+  $c.querySelector('#pr-csv-p')?.addEventListener('click', () => baixarCsv(`producao_pessoas_${s.ini}_${s.fim}.csv`, [['Pessoa', ...P.flatMap(x => [`${x.nome} horas`, `${x.nome} ${x.un}`]), 'Total horas'],
+    ...G.pessoas.map(o => [o.operador, ...P.flatMap(x => [n1CX(o[x.k]?.horas ?? null), Math.round(o[x.k]?.vol || 0)]), n1CX(P.reduce((t, x) => t + (o[x.k]?.horas || 0), 0))])]));
+}
+async function carregarProcPR(){
+  const s = state.cons, U = PROC_PR[s.aba], $c = document.getElementById('cons'); s.pr ||= {}; const f = s.pr[s.aba] ||= { bl:null, op:null, ab:new Set() };
+  if ($c) $c.innerHTML = `<div class="carregando">Lendo ${U.nome.toLowerCase()} do Seenc…</div>`;
+  try { const d = DEMO ? demoProcPR(U.proc, s.ini, s.fim, f.bl, f.op) : await api(`/producao/processo?proc=${U.proc}&ini=${s.ini}&fim=${s.fim}&loja=${s.loja}${f.bl != null ? `&bloco=${f.bl}` : ''}${f.op ? `&operador=${encodeURIComponent(f.op)}` : ''}`);
+    if (PROC_PR[s.aba]?.proc !== U.proc) return; state.consProc = d; renderProcPR(); }
+  catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
+}
+function renderProcPR(){
+  const s = state.cons, R = state.consProc, $c = document.getElementById('cons'); if (!$c || !R) return;
+  const aba = ABA_PR[R.proc], U = PROC_PR[aba], f = s.pr[aba], T = R.tot, umDia = s.ini === s.fim, P = R.proc;
+  const maxH = Math.max(1, ...R.horas.map(h => h.vol / Math.max(1, umDia ? 1 : h.dias)));
+  // por bloco › rua (alocação e inventário)
+  const B = {}; for (const e of R.enderecos || []) { const b = B[e.bloco] ||= { vol:0, linhas:0, div:0, ruas:{} }; b.vol += e.vol; b.linhas += e.linhas; b.div += e.div;
+    const r = b.ruas[e.rua ?? '?'] ||= { vol:0, linhas:0, div:0 }; r.vol += e.vol; r.linhas += e.linhas; r.div += e.div; }
+  const volEnd = Object.values(B).reduce((t, b) => t + b.vol, 0), bl4 = B[4]?.vol || 0;
+  const linhaB = (rot, x, prof, k) => `<tr class="cx-n${prof}" ${k ? `data-prk="${k}" style="cursor:pointer"` : ''}><td style="text-align:left;padding-left:${10 + prof * 20}px">${k ? (f.ab.has(k) ? '▾ ' : '▸ ') : ''}${prof ? rot : `<b>${rot}</b>`}</td>
+      <td><b>${fmtN(Math.round(x.vol))}</b></td><td>${pctCX(x.vol, volEnd)}</td><td>${fmtN(x.linhas)}</td>${P === 'inventario' ? `<td>${fmtN(x.div)}</td><td>${pctCX(x.linhas - x.div, x.linhas)}</td>` : ''}
+      <td style="text-align:left"><span class="cx-bar"><i style="width:${Math.max(1, x.vol / Math.max(1, volEnd) * 100 * (prof ? 3 : 1))}%"></i></span></td></tr>`;
+  const tabB = P === 'conferencia' ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">${P === 'alocacao' ? 'Onde foi alocado' : 'Onde foi contado'}</h3><span class="info">clique no bloco para abrir as ruas</span></div>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Endereço</th><th>${U.Un}</th><th>% do total</th><th>${U.ped}</th>${P === 'inventario' ? '<th>Com diferença</th><th>Acuracidade</th>' : ''}<th style="width:22%"></th></tr></thead><tbody>
+      ${Object.entries(B).sort((a, b) => b[1].vol - a[1].vol).map(([b, x]) => linhaB(b === '0' ? 'Sem endereço (BL0)' : `Bloco ${b}`, x, 0, `B${b}`) + (f.ab.has(`B${b}`) ? Object.entries(x.ruas).sort((a, c) => c[1].vol - a[1].vol).map(([r, y]) => linhaB(`Rua ${r}`, y, 1, null)).join('') : '')).join('') || '<tr><td colspan="7" class="vazio">Sem endereço nos registros.</td></tr>'}</tbody></table></div>`;
+  const tiles = [tileCX(U.Un, fmtN(Math.round(T.vol)), P === 'conferencia' ? `${fmtN(T.pedidos)} pedidos · ${fmtN(T.dias)} dia(s)` : `${fmtN(T.linhas)} ${U.ped.toLowerCase()} · ${fmtN(T.enderecos)} endereços · ${fmtN(T.dias)} dia(s)`, U.cor),
+    tileCX(`${U.Un} por hora efetiva`, n1CX(T.por_hora), `${n1CX(T.horas_ef)} h efetivas (soma das pessoas)`, '#174f7a', P === 'conferencia' ? 'Hora efetiva = união dos intervalos início → fim da conferência de cada pedido, por pessoa e dia.' : 'Hora efetiva = intervalos entre registros seguidos de até 30 min (+1 min por trecho), por pessoa e dia.'),
+    P === 'conferencia' ? tileCX('Tempo médio por pedido', T.tempo_pedido == null ? '–' : `${n1CX(T.tempo_pedido)} min`, `${n1CX(T.tempo_pedido ? 60 / T.tempo_pedido : null)} pedidos/h por pessoa`, '#1aa0b5', 'Conferência iniciada → finalizada.')
+      : P === 'inventario' ? tileCX('Acuracidade', T.acuracidade == null ? '–' : pctCX(T.acuracidade, 1), `${fmtN(T.div)} de ${fmtN(T.linhas)} contagens com diferença`, '#2a9d5c', 'Contagens em que a quantidade anterior (sistema) = a contada.')
+      : tileCX('Unidades por alocação', n1CX(T.linhas ? T.vol / T.linhas : null), `${fmtN(T.linhas)} alocações`, '#1aa0b5'),
+    tileCX('Intervalo entre registros', T.gap_min == null ? '–' : `${n1CX(T.gap_min)} min`, `${fmtN(T.pausas)} pausa(s) acima de 30 min (${n1CX(T.pausa_h)} h), fora da média`, '#c9a227'),
+    tileCX('1º e último registro', `${hmCX(T.primeira_media)} → ${hmCX(T.ultima_media)}`, umDia ? 'horário do 1º e do último registro do dia' : 'horário típico: média dos dias', '#e07b24'),
+    tileCX('Pessoas', fmtN(T.operadores), `${n1CX(T.dias ? T.horas_ef / T.dias : null)} h efetivas por dia (todas as pessoas)`, '#6b7280'),
+    P === 'conferencia' ? tileCX('Abandonos', fmtN(T.abandonos), `${fmtN(T.cancelados)} pedido(s) cancelado(s) depois de conferidos`, '#d4483b')
+      : P === 'inventario' ? tileCX('Ajuste no estoque', `${T.aj_liq > 0 ? '+' : ''}${fmtN(Math.round(T.aj_liq))}`, `saldo das diferenças · ${fmtN(Math.round(T.aj_abs))} unidades ajustadas no total`, '#d4483b', 'Soma de (contado − anterior). Positivo = sobrou estoque; negativo = faltou.')
+      : tileCX('Alocado no Bloco 4', pctCX(bl4, volEnd), `${fmtN(Math.round(bl4))} unidades na área de ressuprimento`, '#2a9d5c'),
+    P === 'inventario' ? tileCX('Endereços contados', fmtN(T.enderecos), `${n1CX(T.enderecos ? T.linhas / T.enderecos : null)} contagens por endereço`, '#7a4fd0') : tileCX(P === 'conferencia' ? 'Pares por pedido' : 'Endereços', P === 'conferencia' ? n1CX(T.pedidos ? T.vol / T.pedidos : null) : fmtN(T.enderecos), P === 'conferencia' ? 'pares conferidos ÷ pedidos' : 'endereços diferentes que receberam produto', '#7a4fd0')];
+  const extra = P === 'conferencia' ? `<div class="cx-duo">
+      <div class="painel" style="padding:0"><h3 class="cs-sub" style="padding:10px 12px 0">Por canal e perfil</h3><table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Canal</th><th style="text-align:left">Perfil</th><th>Pares</th><th>%</th><th>Pedidos</th></tr></thead><tbody>
+        ${R.perfis.map(p => `<tr><td style="text-align:left">${esc(p.canal)}</td><td style="text-align:left">${esc(p.perfil)}</td><td>${fmtN(Math.round(p.vol))}</td><td>${pctCX(p.vol, T.vol)}</td><td>${fmtN(p.pedidos)}</td></tr>`).join('') || '<tr><td colspan="5" class="vazio">–</td></tr>'}</tbody></table></div>
+      <div class="painel" style="padding:0"><h3 class="cs-sub" style="padding:10px 12px 0">Abandonos de conferência</h3><table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Motivo</th><th>Pedidos</th></tr></thead><tbody>
+        ${R.motivos.map(a => `<tr><td style="text-align:left">${esc(a.motivo)}</td><td>${fmtN(a.pedidos)}</td></tr>`).join('') || '<tr><td colspan="2" class="vazio">Nenhum.</td></tr>'}</tbody></table></div></div>`
+    : P === 'inventario' ? `<div class="painel" style="padding:0;overflow-x:auto"><h3 class="cs-sub" style="padding:10px 12px 0">Maiores ajustes <span class="info">SKU × endereço com a maior diferença somada no período</span></h3>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">SKU</th><th style="text-align:left">Endereço</th><th>Ajuste</th><th>Contagens</th></tr></thead><tbody>
+      ${R.skus.map(x => `<tr><td style="text-align:left">${esc(x.sku || '–')}</td><td style="text-align:left">${esc(x.endereco || '(sem endereço)')}</td><td style="color:${x.aj < 0 ? '#c0392b' : '#1f8a4c'};font-weight:600">${x.aj > 0 ? '+' : ''}${fmtN(Math.round(x.aj))}</td><td>${fmtN(x.contagens)}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma diferença.</td></tr>'}</tbody></table></div>` : '';
+  $c.innerHTML = `<div class="cs-bloco">
+    <div class="cs-cab"><h3>${U.ico} ${U.nome}</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · relatório "Ações de usuários" do Seenc
+      ${R.cargas.length ? `(${R.cargas.map(c => `${esc(nomeLoja(c.cnpj_id))}: ${dataBR(c.de).slice(0, 5)} a ${dataBR(c.ate).slice(0, 5)}`).join(' · ')})` : `— <b>nenhum relatório de ${U.nome.toLowerCase()} carregado no período</b>`}</span></div>
+    <div class="es-f">${P === 'conferencia' ? '' : `<label class="info" style="display:flex;gap:6px;align-items:center">Bloco <select id="pr-bl"><option value="">Todos</option>${(R.blocos || []).map(b => `<option value="${b.bloco}" ${f.bl === String(b.bloco) ? 'selected' : ''}>${b.bloco ? 'Bloco ' + b.bloco : 'Sem endereço (BL0)'}</option>`).join('')}</select></label>`}
+      ${R.lista_operadores ? `<label class="info" style="display:flex;gap:6px;align-items:center">Funcionário <select id="pr-op"><option value="">Todos</option>${R.lista_operadores.map(o => `<option ${f.op === o.operador ? 'selected' : ''}>${esc(o.operador)}</option>`).join('')}</select></label>` : ''}
+      ${f.bl != null || f.op ? `<span class="aviso" style="margin:0;padding:4px 10px">Filtrando: ${[f.bl != null ? (f.bl === '0' ? 'sem endereço' : 'Bloco ' + f.bl) : '', f.op ? esc(f.op) : ''].filter(Boolean).join(' · ')} <a href="#" id="pr-limpa">limpar</a></span>` : ''}</div>
+    ${!T.linhas ? `<div class="vazio">Sem registros de ${U.nome.toLowerCase()} no período.</div>` : `
+    <div class="rr-res">${tiles.join('')}</div>
+    <div class="painel"><h3 class="cs-sub">${U.Un} por hora do dia ${umDia ? '' : '(média por dia)'}</h3>
+      <div class="cx-horas">${R.horas.map(h => { const v = h.vol / Math.max(1, umDia ? 1 : h.dias); return `<div title="${String(h.h).padStart(2, '0')}h: ${fmtN(Math.round(v))} ${U.un}"><b>${fmtN(Math.round(v))}</b><i style="height:${v / maxH * 120}px;background:${U.cor}"></i><span>${String(h.h).padStart(2, '0')}h</span></div>`; }).join('')}</div></div>
+    ${umDia ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Dia a dia</h3><span style="flex:1"></span><button class="btn" id="pr-csv-d">⇩ CSV</button></div>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Dia</th><th>${U.Un}</th><th>${U.ped}</th><th>Pessoas</th><th>1º registro</th><th>Último</th><th>Horas efetivas</th><th>Por hora efetiva</th><th>Intervalo (min)</th>${P === 'inventario' ? '<th>Acuracidade</th>' : P === 'conferencia' ? '<th>Abandonos</th>' : ''}</tr></thead><tbody>
+      ${R.dias.map(d => `<tr><td style="text-align:left"><b>${dataBR(d.dia).slice(0, 5)}</b> <span class="info">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d.dia + 'T12:00:00Z').getUTCDay()]}</span></td>
+        <td><b>${fmtN(Math.round(d.vol))}</b></td><td>${fmtN(P === 'conferencia' ? d.pedidos : d.linhas)}</td><td>${d.operadores}</td><td>${hmCX(d.primeira)}</td><td>${hmCX(d.ultima)}</td><td>${n1CX(d.horas_ef)}</td>
+        <td><b>${n1CX(d.horas_ef ? d.vol / d.horas_ef : null)}</b></td><td>${n1CX(d.gap_min)}</td>${P === 'inventario' ? `<td>${pctCX(d.linhas - d.div, d.linhas)}</td>` : P === 'conferencia' ? `<td>${d.abandonos || ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`}
+    ${tabB}${extra}
+    ${secFuncCX(R)}
+    ${R.operadores ? `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Por funcionário · período todo</h3><span class="info">em ordem alfabética · visível só para a gestão e os líderes</span></div>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Funcionário</th><th>Dias</th><th>${U.Un}</th><th>${U.ped}</th><th>Horas efetivas</th><th>Por hora efetiva</th><th>Intervalo (min)</th><th>Pausas &gt;30 min</th><th>1º registro</th><th>Último</th>${P === 'inventario' ? '<th>Acuracidade</th>' : ''}</tr></thead><tbody>
+      ${R.operadores.map(o => `<tr><td style="text-align:left">${esc(o.operador)}</td><td>${o.dias}</td><td>${fmtN(Math.round(o.vol))}</td><td>${fmtN(P === 'conferencia' ? o.pedidos : o.linhas)}</td><td>${n1CX(o.horas_ef)}</td><td><b>${n1CX(o.horas_ef ? o.vol / o.horas_ef : null)}</b></td>
+        <td>${n1CX(o.gap_min)}</td><td>${o.pausas}</td><td>${hmCX(o.primeira_media)}</td><td>${hmCX(o.ultima_media)}</td>${P === 'inventario' ? `<td>${pctCX(o.linhas - o.div, o.linhas)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}`}
+    <div class="info cs-nota"><b>Como ler:</b> ${P === 'conferencia' ? 'pares = quantidade conferida de cada item. <b>Hora efetiva</b> = união dos intervalos "conferência iniciada → finalizada" de cada pedido, por pessoa e dia (pausas entre pedidos não contam).'
+      : P === 'alocacao' ? 'unidades = quantidade posterior − anterior no endereço (o que foi guardado). <b>Hora efetiva</b> = intervalos entre alocações seguidas da mesma pessoa de até 30 min, +1 min por trecho (o Seenc não grava início e fim da alocação).'
+      : 'cada item contado (SKU × endereço) é uma contagem; <b>com diferença</b> = quantidade anterior (sistema) ≠ contada. Contagens canceladas ficam fora. <b>Hora efetiva</b> = intervalos entre contagens seguidas da mesma pessoa de até 30 min, +1 min por trecho.'}
+      O Seenc grava o horário em minutos: vários registros no mesmo minuto contam juntos. O dia é o do registro.</div></div>`;
+  const recarrega = () => carregarProcPR();
+  $c.querySelector('#pr-bl')?.addEventListener('change', e => { f.bl = e.target.value === '' ? null : e.target.value; recarrega(); });
+  $c.querySelector('#pr-op')?.addEventListener('change', e => { f.op = e.target.value || null; recarrega(); });
+  $c.querySelector('#pr-limpa')?.addEventListener('click', e => { e.preventDefault(); f.bl = null; f.op = null; recarrega(); });
+  $c.querySelectorAll('[data-prk]').forEach(tr => tr.onclick = () => { const k = tr.dataset.prk; f.ab.has(k) ? f.ab.delete(k) : f.ab.add(k); renderProcPR(); });
+  $c.querySelectorAll('[data-cxop]').forEach(a => a.onclick = e => { e.preventDefault(); f.op = a.dataset.cxop; recarrega(); window.scrollTo({ top:0, behavior:'smooth' }); });
+  $c.querySelectorAll('[data-cxfoco]').forEach(b => b.onclick = () => { s.cxFoco = s.cxFoco === b.dataset.cxfoco ? null : b.dataset.cxfoco; renderProcPR(); });
+  $c.querySelectorAll('[data-cxg]').forEach(b => b.onclick = () => { s.cxGran = b.dataset.cxg; renderProcPR(); });
+  $c.querySelector('#cx-met')?.addEventListener('change', e => { s.cxMet = e.target.value; renderProcPR(); });
+  $c.querySelector('#cx-csv-f')?.addEventListener('click', () => { const gm = s.cxGran === 'mes', ch = d => gm ? d.slice(0, 7) : d, G = {};
+    R.matriz.forEach(x => { (G[`${x.operador}|${ch(x.dia)}`] ||= []).push(x); });
+    baixarCsv(`${P}_por_funcionario_${gm ? 'mes' : 'dia'}_${s.ini}_${s.fim}.csv`, [['Funcionário', gm ? 'Mês' : 'Dia', U.Un, U.ped, 'Horas efetivas', 'Por hora efetiva', 'Intervalo min', 'Primeira', 'Ultima', 'Dias'],
+      ...Object.entries(G).sort().map(([kk, L]) => { const [o, p] = kk.split('|'), j = juntarCX(L); return [o, p, Math.round(j.pares), j.pedidos, n1CX(j.horas), n1CX(j.ph), n1CX(j.gap), hmCX(j.primeira), hmCX(j.ultima), j.dias]; })]); });
+  $c.querySelector('#pr-csv-d')?.addEventListener('click', () => baixarCsv(`${P}_dias_${s.ini}_${s.fim}.csv`, [['Dia', U.Un, U.ped, 'Pessoas', 'Primeira', 'Ultima', 'Horas efetivas', 'Por hora efetiva', 'Intervalo min', 'Com diferença'],
+    ...R.dias.map(d => [d.dia, Math.round(d.vol), P === 'conferencia' ? d.pedidos : d.linhas, d.operadores, hmCX(d.primeira), hmCX(d.ultima), n1CX(d.horas_ef), n1CX(d.horas_ef ? d.vol / d.horas_ef : null), n1CX(d.gap_min), d.div])]));
+}
 async function carregarIndCX(){
   const s = state.cons, $c = document.getElementById('cons'); s.cxBase ||= 'cross';
   if ($c) $c.innerHTML = '<div class="carregando">Lendo a separação do Seenc…</div>';
@@ -4079,6 +4252,7 @@ const fmtMetCX = (k, v) => v == null ? '–' : k === 'primeira' || k === 'ultima
 function secFuncCX(R){
   const s = state.cons; if (!R.matriz) return '';
   s.cxGran ||= 'dia'; s.cxMet ||= 'ph';
+  const U = PROC_PR[R.proc && ABA_PR[R.proc]], METRICAS = U ? METRICAS_CX.map(([m, t]) => [m, m === 'ph' ? `${U.Un}/h efetiva` : m === 'pares' ? U.Un : m === 'pedidos' ? U.ped : m === 'gap' ? 'Intervalo entre registros (min)' : m === 'primeira' ? '1º registro (horário)' : m === 'ultima' ? 'Último registro (horário)' : t]) : METRICAS_CX;
   const k = s.cxMet, gran = s.cxGran, chave = d => gran === 'mes' ? d.slice(0, 7) : d;
   const ops = [...new Set(R.matriz.map(x => x.operador))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const per = [...new Set(R.matriz.map(x => chave(x.dia)))].sort();
@@ -4107,14 +4281,14 @@ function secFuncCX(R){
   const nomeBl = R.bloco == null ? 'todos os blocos' : R.bloco === 0 ? 'sem endereço (BL0)' : `Bloco ${R.bloco}`;
   return `<div class="painel" style="padding:0"><div class="cs-cab" style="padding:10px 12px 0;flex-wrap:wrap;gap:8px"><h3 class="cs-sub">Comparativo por funcionário · ${esc(nomeBl)}</h3>
       <span class="is-chips">${[['dia', 'Dia a dia'], ['mes', 'Mês a mês']].map(([g, t]) => `<button class="is-chip ${gran === g ? 'on' : ''}" data-cxg="${g}">${t}</button>`).join('')}</span>
-      <select id="cx-met">${METRICAS_CX.map(([m, t]) => `<option value="${m}" ${k === m ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="cx-met">${METRICAS.map(([m, t]) => `<option value="${m}" ${k === m ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <span style="flex:1"></span><button class="btn" id="cx-csv-f">⇩ CSV</button></div>
     <div style="padding:6px 12px">${svg}<div class="cx-leg">${M.map((r, i) => `<button class="${s.cxFoco === r.op ? 'on' : ''}" data-cxfoco="${esc(r.op)}" title="Destacar no gráfico"><i style="background:${CORES_OP_CX[i % CORES_OP_CX.length]}"></i>${esc(r.op)}</button>`).join('')}<span><i style="border-top:2px dashed #1b2333;height:0;margin-top:6px"></i>Time (média por pessoa)</span><span class="info">clique no nome para destacar a linha</span></div></div>
     <div style="overflow-x:auto"><table class="tab-full cs-tab cx-mat"><thead><tr><th style="text-align:left">Funcionário</th><th>Período todo</th>${per.map(p => `<th>${rotP(p)}</th>`).join('')}</tr></thead><tbody>
       ${M.map(r => `<tr><td style="text-align:left"><a href="#" data-cxop="${esc(r.op)}" title="Ver só este funcionário em toda a tela">${esc(r.op)}</a></td><td><b>${fmtMetCX(k, r.tot[k])}</b></td>${r.v.map((c, i) => `<td style="${tom(c?.[k], i)}">${fmtMetCX(k, c?.[k])}</td>`).join('')}</tr>`).join('')}
       <tr class="cx-n0"><td style="text-align:left"><b>Time</b> <span class="info">${k === 'ph' || k === 'gap' || k === 'primeira' || k === 'ultima' ? '' : 'média por pessoa'}</span></td><td><b>${fmtMetCX(k, (() => { const j = juntarCX(R.matriz), n = new Set(R.matriz.map(x => x.operador)).size; return ['pares', 'pedidos', 'horas'].includes(k) ? j[k] / Math.max(1, n) : j[k]; })())}</b></td>${T.map(c => `<td><b>${fmtMetCX(k, c?.[k])}</b></td>`).join('')}</tr>
     </tbody></table></div>
-    <div class="info cs-nota" style="padding:6px 12px 10px">Visível só para quem administra Pessoas e acessos. ${R.bloco != null ? 'Com filtro de bloco, as horas efetivas de cada onda são divididas entre os blocos na proporção dos pares separados em cada um (o relatório não diz quanto tempo o separador ficou em cada bloco).' : ''}
+    <div class="info cs-nota" style="padding:6px 12px 10px">Visível só para a gestão e os líderes. ${R.bloco != null && !R.proc ? 'Com filtro de bloco, as horas efetivas de cada onda são divididas entre os blocos na proporção dos pares separados em cada um (o relatório não diz quanto tempo o separador ficou em cada bloco).' : ''}
       Clique no nome para ver a tela inteira só daquele funcionário. A cor só mostra quem ficou acima ou abaixo no período, sem ser nota.</div></div>`;
 }
 function renderIndCX(){
@@ -4157,7 +4331,7 @@ function renderIndCX(){
         <button class="btn" id="cx-abre">${s.cxAb.size ? 'Fechar tudo' : 'Abrir blocos'}</button><button class="btn" id="cx-csv-e">⇩ CSV por endereço</button></div>
       <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Endereço</th><th>Pares</th><th>% do total</th><th>% dentro do nível</th><th>Bipagens</th><th>Pedidos</th><th style="width:22%"></th></tr></thead><tbody>${linhasArv(A, 0, A)}</tbody></table></div>
     ${secFuncCX(R)}
-    ${R.operadores ? `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Por funcionário · período todo</h3><span class="info">em ordem alfabética · visível só para quem administra Pessoas e acessos</span></div>
+    ${R.operadores ? `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Por funcionário · período todo</h3><span class="info">em ordem alfabética · visível só para a gestão e os líderes</span></div>
       <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Operador</th><th>Dias</th><th>Pares</th><th>Pedidos</th><th>Horas efetivas</th><th>Pares/h efetiva</th><th>Intervalo (min)</th><th>Pausas &gt;30 min</th><th title="Horário do 1º bipe de separação do dia (média dos dias trabalhados)">1º bipe</th><th title="Horário do último bipe de separação do dia (média dos dias trabalhados)">Último bipe</th></tr></thead><tbody>
       ${R.operadores.map(o => `<tr><td style="text-align:left">${esc(o.operador)}</td><td>${o.dias}</td><td>${fmtN(Math.round(o.pares))}</td><td>${fmtN(o.pedidos)}</td><td>${n1CX(o.horas_ef)}</td><td><b>${n1CX(o.horas_ef ? o.pares / o.horas_ef : null)}</b></td><td>${n1CX(o.gap_min)}</td><td>${o.pausas}</td><td>${hmCX(o.primeira_media)}</td><td>${hmCX(o.ultima_media)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="cx-duo">
