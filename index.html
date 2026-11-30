@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '28/11 21:43';
+const VERSAO_PORTAL = '20261130-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -3886,7 +3886,7 @@ function demoConsolidado(ini, fim){
 async function apiCons(ini, fim){ return DEMO ? demoConsolidado(ini, fim) : api(`/consolidado?ini=${ini}&fim=${fim}`); }
 
 function telaConsolidado(){
-  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'geral';
+  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'geral'; s.cmp ||= '4sem';
   if (s.per !== 'outro') [s.ini, s.fim] = periodoCons(s.per);
   $app.innerHTML = `
     <div class="barra"><h2>Produção do time</h2><span class="is-chips" style="margin-left:12px">${ABAS_PROD.map(([k, t]) => `<button class="is-chip ${s.aba === k ? 'on' : ''}" data-csa="${k}">${t}</button>`).join('')}</span><span style="flex:1"></span>
@@ -3895,6 +3895,10 @@ function telaConsolidado(){
       <select id="cs-loja"><option value="todos">Todas as lojas</option>${state.cnpjs.map(c => `<option value="${c.id}" ${s.loja === c.id ? 'selected' : ''}>${esc(nomeLoja(c.id))}</option>`).join('')}</select>
       <button class="btn" id="cs-atualizar">Atualizar</button>
     </div>
+    <div class="barra" id="cs-cmpbar" style="margin-top:-6px;${s.aba === 'full' ? 'display:none' : ''}"><span class="info">Comparar com</span>
+      <select id="cs-cmp">${Object.entries(ROT_CMP_CONS).map(([k, t]) => `<option value="${k}" ${s.cmp === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <span class="datas" id="cs-cdatas" style="${s.cmp === 'outro' ? '' : 'display:none'}"><input type="date" id="cs-cini" value="${s.cIni || ''}"> até <input type="date" id="cs-cfim" value="${s.cFim || ''}"></span>
+      <span class="info" id="cs-cinfo"></span></div>
     <div id="cons"><div class="carregando">Juntando a produção…</div></div>`;
   const $ = k => document.getElementById(k);
   $('cs-per').onchange = () => { s.per = $('cs-per').value; if (s.per !== 'outro') [s.ini, s.fim] = periodoCons(s.per); $('cs-ini').value = s.ini; $('cs-fim').value = s.fim; if (s.per !== 'outro') carregarCons(); };
@@ -3903,11 +3907,39 @@ function telaConsolidado(){
   $('cs-ini').onchange = datas; $('cs-fim').onchange = datas;
   $('cs-loja').onchange = () => { s.loja = $('cs-loja').value; s.aba === 'full' ? renderCons() : carregarCons(); };
   $('cs-atualizar').onclick = carregarCons;
+  $('cs-cmp').onchange = () => { s.cmp = $('cs-cmp').value; $('cs-cdatas').style.display = s.cmp === 'outro' ? '' : 'none';
+    if (s.cmp === 'outro' && !(s.cIni && s.cFim)) { const r = refCons(); [s.cIni, s.cFim] = r || [s.ini, s.fim]; $('cs-cini').value = s.cIni; $('cs-cfim').value = s.cFim; }
+    carregarCons(); };
+  const cdatas = () => { let a = $('cs-cini').value, b = $('cs-cfim').value; if (!a || !b) return; if (b < a) [a, b] = [b, a]; s.cIni = a; s.cFim = b; carregarCons(); };
+  $('cs-cini').onchange = cdatas; $('cs-cfim').onchange = cdatas;
   document.querySelectorAll('[data-csa]').forEach(b => b.onclick = () => { s.aba = b.dataset.csa; document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x === b)); carregarCons(); });
   carregarCons();
 }
+// período de comparação (o mesmo para a Visão geral, os processos e a Separação)
+const ROT_CMP_CONS = { '4sem':'as 4 semanas antes do início', anterior:'o período anterior (mesmo nº de dias)', mes_ant:'o mesmo período do mês anterior', outro:'outro período (escolher datas)…' };
+const difDiasPR = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+function mesAntPR(d){ const [y, m, dd] = d.split('-').map(Number), t = new Date(Date.UTC(y, m - 2, 1)), ult = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(dd, ult)).padStart(2, '0')}`; }
+function refCons(){
+  const s = state.cons, n = difDiasPR(s.ini, s.fim) + 1;
+  if (s.cmp === 'anterior') return [addDias(s.ini, -n), addDias(s.ini, -1)];
+  if (s.cmp === 'mes_ant') return [mesAntPR(s.ini), mesAntPR(s.fim)];
+  if (s.cmp === 'outro') return s.cIni && s.cFim ? [s.cIni, s.cFim] : null;
+  return [addDias(s.ini, -28), addDias(s.ini, -1)];
+}
+const perTxtPR = (a, b) => a === b ? dataBR(a) : `${dataBR(a)} a ${dataBR(b)}`;
+// quadro "período × comparação": [indicador, valor do período, valor da comparação, formato, menor é melhor]
+function cmpPainelPR(linhas, ri, rf){
+  const s = state.cons;
+  return `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0;flex-wrap:wrap"><h3 class="cs-sub">Comparativo</h3>
+      <span class="info"><b>${perTxtPR(s.ini, s.fim)}</b> × <b>${perTxtPR(ri, rf)}</b> (${ROT_CMP_CONS[s.cmp].replace(/ \(escolher datas\)…$/, '')}) · volumes em média por dia, para comparar períodos de tamanhos diferentes</span></div>
+    <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Indicador</th><th>Período</th><th>Comparação</th><th>Variação</th></tr></thead><tbody>
+    ${linhas.map(([rot, a, b, fmt, menor]) => `<tr><td style="text-align:left">${rot}</td><td><b>${fmt(a)}</b></td><td>${fmt(b)}</td><td>${menor === null ? '' : difPR(a, b, menor)}</td></tr>`).join('')}</tbody></table></div>`;
+}
 async function carregarCons(){
-  const s = state.cons; if (s.aba === 'cross') return carregarIndCX(); if (s.aba === 'geral') return carregarGeralPR(); if (PROC_PR[s.aba]) return carregarProcPR();
+  const s = state.cons; const cb = document.getElementById('cs-cmpbar'); if (cb) cb.style.display = s.aba === 'full' ? 'none' : '';
+  const ci = document.getElementById('cs-cinfo'), rr = refCons(); if (ci) ci.textContent = rr ? `(${perTxtPR(rr[0], rr[1])})` : 'escolha as duas datas';
+  if (s.aba === 'cross') return carregarIndCX(); if (s.aba === 'geral') return carregarGeralPR(); if (PROC_PR[s.aba]) return carregarProcPR();
   try { const d = await apiCons(s.ini, s.fim); if (s.aba !== 'full') return; state.consDados = d; renderCons(); }
   catch (e) { if (e instanceof SemSessao) throw e; const $c = document.getElementById('cons'); if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
@@ -4051,7 +4083,7 @@ function demoCrossInd(ini, fim, base, bl = null, op = null){
     bloco:bl == null ? null : Number(bl), operador:op, blocos:[0, 1, 2, 3, 4].map(b => ({ bloco:b, pares:Math.round(P / fb * ({ 4:.62, 1:.16, 2:.1, 3:.1, 0:.02 }[b])) })),
     lista_operadores:pode('pessoas', 'editar') ? ['Ana Lima', 'Davi Duarte', 'Kelvin Alves', 'Tiago Santos'].map(o => ({ operador:o, pares:0 })) : null,
     matriz:pode('pessoas', 'editar') ? dias.flatMap((d, i) => ['Ana Lima', 'Davi Duarte', 'Kelvin Alves', 'Tiago Santos'].filter(o => !op || o === op).map((o, j) => { const pr = Math.round(d.pares / (op ? 1 : 4) * (0.8 + r(i, j + 20) * 0.4)), h = pr / (22 + j * 1.5 + r(i, j + 30) * 8);
-      return { dia:d.dia, operador:o, pares:pr, pedidos:Math.round(pr * .64), linhas:pr, horas_ef:h, gap_n:100, gap_soma:100 * (2.8 + j * .3 + r(i, j + 40)), pausas:5, primeira:400 + Math.round(r(i, j + 50) * 30), ultima:980 + Math.round(r(i, j + 60) * 60) }; })) : null,
+      return { dia:d.dia, operador:o, pares:pr, bl4:Math.round(pr * (.45 + j * .08 + r(i, j + 70) * .15)), pedidos:Math.round(pr * .64), linhas:pr, horas_ef:h, gap_n:100, gap_soma:100 * (2.8 + j * .3 + r(i, j + 40)), pausas:5, primeira:400 + Math.round(r(i, j + 50) * 30), ultima:980 + Math.round(r(i, j + 60) * 60) }; })) : null,
     operadores:pode('pessoas', 'editar') ? ['Ana Lima', 'Davi Duarte', 'Kelvin Alves', 'Tiago Santos'].filter(o => !op || o === op).map((o, i) => ({ operador:o, pares:Math.round(P * [.22, .27, .3, .21][i]), pedidos:Math.round(S('pedidos') * [.22, .27, .3, .21][i]), linhas:1, dias:dias.length - i,
       horas_ef:he * [.24, .25, .29, .22][i], gap_min:2.8 + i * .4, pausas:20 + i * 5, primeira_media:400 + i * 9, ultima_media:990 + i * 12 })) : null };
 }
@@ -4062,12 +4094,14 @@ const PROC_PR = {
   aloc:{ proc:'alocacao', nome:'Alocação', ico:'📥', un:'unidades', Un:'Unidades alocadas', ped:'Alocações', cor:'#7a4fd0' },
   inv:{ proc:'inventario', nome:'Inventário', ico:'📋', un:'itens', Un:'Itens contados', ped:'Contagens', cor:'#e07b24' } };
 const ABA_PR = { conferencia:'conf', alocacao:'aloc', inventario:'inv' };
-const GERAL_PR = [['sep_cross', 'Separação · Cross', 'pares', '#174f7a', 'cross'], ['sep_full', 'Separação · Full', 'pares', '#c9a227', 'cross'], ['conferencia', 'Conferência', 'pares', '#0f7b6c', 'conf'],
-  ['alocacao', 'Alocação', 'unidades', '#7a4fd0', 'aloc'], ['inventario', 'Inventário', 'itens', '#e07b24', 'inv']];
+const GERAL_PR = [['sep_cross', 'Separação · Cross', 'pares', '#174f7a', 'cross', 'cross'], ['sep_full', 'Separação · Full', 'pares', '#c9a227', 'cross', 'full'],
+  ['conf_cross', 'Conferência · Cross', 'pares', '#0f7b6c', 'conf', 'cross'], ['conf_full', 'Conferência · Full', 'pares', '#1aa0b5', 'conf', 'full'],
+  ['alocacao', 'Alocação', 'unidades', '#7a4fd0', 'aloc', null], ['inventario', 'Inventário', 'itens', '#e07b24', 'inv', null]];
 const verPessoasPR = () => pode('produtividade', 'editar') || pode('pessoas', 'editar');
 const rndPR = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-function demoProcPR(proc, ini, fim, bl = null, op = null){
-  const f = { conferencia:[620, 72], alocacao:[900, 120], inventario:[420, 210] }[proc], pes = ['Davi Duarte', 'Kelvin Alves', 'Tiago Santos', 'Vitor Maciel'], dias = [], mat = [];
+function demoProcPR(proc, ini, fim, bl = null, op = null, base = null){
+  const fb = proc !== 'conferencia' ? 1 : base === 'full' ? .3 : base === 'cross' ? .7 : base === 'sem_canal' ? .01 : 1;
+  const f = { conferencia:[620 * fb, base === 'full' ? 140 : 72], alocacao:[900, 120], inventario:[420, 210] }[proc], pes = ['Davi Duarte', 'Kelvin Alves', 'Tiago Santos', 'Vitor Maciel'], dias = [], mat = [];
   for (let d = ini; d <= fim; d = addDias(d, 1)) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (w === 0) continue; const i = dias.length, vol = Math.round(f[0] * (0.7 + rndPR(i, 1) * 0.6) * (op ? .3 : 1) * (bl != null ? .4 : 1)), he = vol / (f[1] * (0.85 + rndPR(i, 2) * 0.3));
     const div = proc === 'inventario' ? Math.round(vol * (0.05 + rndPR(i, 3) * 0.12)) : 0;
     dias.push({ dia:d, vol, linhas:proc === 'alocacao' ? Math.round(vol / 3.2) : vol, pedidos:proc === 'conferencia' ? Math.round(vol * .8) : 0, operadores:3, enderecos:Math.round(vol / 6), primeira:420 + Math.round(rndPR(i, 4) * 60), ultima:960 + Math.round(rndPR(i, 5) * 60),
@@ -4075,7 +4109,8 @@ function demoProcPR(proc, ini, fim, bl = null, op = null){
     pes.filter(o => !op || o === op).forEach((o, j) => { const v = Math.round(vol / (op ? 1 : 4) * (0.7 + rndPR(i, j + 20) * 0.6)); mat.push({ dia:d, operador:o, pares:v, pedidos:Math.round(v * .8), linhas:v, horas_ef:v / (f[1] * (0.8 + j * .1)), gap_n:50, gap_soma:50 * (1 + j * .3), pausas:2, primeira:420 + j * 10, ultima:980 - j * 8 }); }); }
   const S = k => dias.reduce((t, d) => t + d[k], 0), he = S('horas_ef'), vol = S('vol'), lin = S('linhas');
   const ends = proc === 'conferencia' ? [] : [[4, .55], [1, .2], [2, .15], [3, .08], [0, .02]].flatMap(([b, p]) => [1, 2, 3].map(r => ({ bloco:b, rua:b ? r : null, predio:null, vol:Math.round(vol * p / 3), linhas:Math.round(lin * p / 3), div:Math.round(S('div') * p / 3), enderecos:12 })));
-  return { proc, ini, fim, loja:'todos', bloco:bl == null ? null : Number(bl), operador:op, hoje:hojeBRT(), cargas:[{ cnpj_id:'DIGOS', de:ini, ate:fim, cargas:3 }], blocos:proc === 'conferencia' ? [] : [0, 1, 2, 3, 4].map(b => ({ bloco:b, vol:1 })),
+  return { proc, ini, fim, loja:'todos', bloco:bl == null ? null : Number(bl), operador:op, hoje:hojeBRT(), base:proc === 'conferencia' ? (base || 'todos') : 'todos',
+    classes:proc === 'conferencia' ? [{ classe:'cross', vol:Math.round(vol / fb * .7), pedidos:Math.round(vol / fb * .6) }, { classe:'full', vol:Math.round(vol / fb * .3), pedidos:Math.round(vol / fb * .05) }] : [], cargas:[{ cnpj_id:'DIGOS', de:ini, ate:fim, cargas:3 }], blocos:proc === 'conferencia' ? [] : [0, 1, 2, 3, 4].map(b => ({ bloco:b, vol:1 })),
     lista_operadores:pes.map(o => ({ operador:o, vol:0 })),
     tot:{ vol, linhas:lin, pedidos:S('pedidos'), operadores:op ? 1 : 4, enderecos:Math.round(vol / 5), dias:dias.length, horas_ef:he, por_hora:he ? vol / he : null, gap_min:1.8, pausas:S('pausas'), pausa_h:3.2, primeira_media:440, ultima_media:995,
       tempo_pedido:proc === 'conferencia' ? 0.9 : null, abandonos:S('abandonos'), cancelados:S('cancelados'), div:S('div'), acuracidade:proc === 'inventario' && lin ? 1 - S('div') / lin : null, aj_liq:S('aj_liq'), aj_abs:S('aj_abs') },
@@ -4085,26 +4120,31 @@ function demoProcPR(proc, ini, fim, bl = null, op = null){
     operadores:pes.filter(o => !op || o === op).map((o, i) => { const L = mat.filter(x => x.operador === o); const v = L.reduce((t, x) => t + x.pares, 0); return { operador:o, vol:v, linhas:v, pedidos:Math.round(v * .8), div:0, dias:L.length, horas_ef:L.reduce((t, x) => t + x.horas_ef, 0), gap_min:1.5 + i * .3, pausas:6, primeira_media:430 + i * 9, ultima_media:990 - i * 7 }; }),
     matriz:mat };
 }
-function demoGeralPR(ini, fim){
-  const rIni = addDias(ini, -28), rFim = addDias(ini, -1), proc = {}, pessoas = {};
+function demoGeralPR(ini, fim, ref){
+  const [rIni, rFim] = ref || [addDias(ini, -28), addDias(ini, -1)], proc = {}, pessoas = {};
   const res = (r, sep) => ({ vol:sep ? r.tot.pares : r.tot.vol, linhas:r.tot.linhas, pedidos:r.tot.pedidos, operadores:r.tot.operadores, dias:r.tot.dias, horas_ef:r.tot.horas_ef, por_hora:r.tot.horas_ef ? (sep ? r.tot.pares : r.tot.vol) / r.tot.horas_ef : null,
     acuracidade:r.tot.acuracidade ?? null, tempo_pedido:r.tot.tempo_pedido ?? null, dias_serie:r.dias.map(d => ({ dia:d.dia, vol:sep ? d.pares : d.vol, horas_ef:d.horas_ef, operadores:d.operadores })) });
   for (const [k, bs] of [['sep_cross', 'cross'], ['sep_full', 'full']]) { const p = demoCrossInd(ini, fim, bs), r = demoCrossInd(rIni, rFim, bs); proc[k] = { periodo:res(p, true), ref:res(r, true) }; (p.operadores || []).forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.pares, horas:o.horas_ef, dias:o.dias }; }); }
-  for (const k of ['conferencia', 'alocacao', 'inventario']) { const p = demoProcPR(k, ini, fim), r = demoProcPR(k, rIni, rFim); proc[k] = { periodo:res(p, false), ref:res(r, false) }; p.operadores.forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.vol, horas:o.horas_ef, dias:o.dias }; }); }
+  for (const [k, pr, bs] of [['conf_cross', 'conferencia', 'cross'], ['conf_full', 'conferencia', 'full'], ['alocacao', 'alocacao'], ['inventario', 'inventario']]) { const p = demoProcPR(pr, ini, fim, null, null, bs), r = demoProcPR(pr, rIni, rFim, null, null, bs);
+    proc[k] = { periodo:res(p, false), ref:res(r, false) }; p.operadores.forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.vol, horas:o.horas_ef, dias:o.dias }; }); }
   return { ini, fim, ref_ini:rIni, ref_fim:rFim, loja:'todos', hoje:hojeBRT(), processos:proc, pessoas:Object.entries(pessoas).sort(([a], [b]) => a.localeCompare(b)).map(([operador, p]) => ({ operador, ...p })) };
 }
 const tileCX = (rot, v, sub, cor, tit = '') => `<div class="rr-tile" style="--c:${cor}" title="${esc(tit)}"><span>${rot}</span><b>${v}</b><small>${sub}</small></div>`;
-const difPR = (a, b, menorMelhor = false) => { if (a == null || b == null || !b) return ''; const d = (a - b) / b * 100; if (Math.abs(d) < 0.5) return '<span class="info">= ref.</span>';
+const difPR = (a, b, menorMelhor = false) => { if (a == null || b == null || !b) return ''; const d = (a - b) / b * 100; if (Math.abs(d) < 0.5) return '<span class="info">= igual</span>';
   const bom = menorMelhor ? d < 0 : d > 0; return `<span style="color:${bom ? '#1f8a4c' : '#c0392b'};font-weight:600">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toLocaleString('pt-BR', { maximumFractionDigits:0 })}%</span>`; };
 async function carregarGeralPR(){
   const s = state.cons, $c = document.getElementById('cons');
-  if ($c) $c.innerHTML = '<div class="carregando">Juntando os 5 processos (período e as 4 semanas anteriores)…</div>';
-  try { const d = DEMO ? demoGeralPR(s.ini, s.fim) : await api(`/producao/geral?ini=${s.ini}&fim=${s.fim}&loja=${s.loja}`); if (s.aba !== 'geral') return; state.consGeral = d; renderGeralPR(); }
+  if ($c) $c.innerHTML = '<div class="carregando">Juntando os processos (período e comparação)…</div>';
+  const rr = refCons();
+  try { const d = DEMO ? demoGeralPR(s.ini, s.fim, rr) : await api(`/producao/geral?ini=${s.ini}&fim=${s.fim}&loja=${s.loja}${rr ? `&ref_ini=${rr[0]}&ref_fim=${rr[1]}` : ''}`); if (s.aba !== 'geral') return; state.consGeral = d; renderGeralPR(); }
   catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 function renderGeralPR(){
   const s = state.cons, G = state.consGeral, $c = document.getElementById('cons'); if (!$c || !G) return;
-  const umDia = s.ini === s.fim, P = GERAL_PR.map(([k, nome, un, cor, aba]) => ({ k, nome, un, cor, aba, p:G.processos[k].periodo, r:G.processos[k].ref }));
+  const umDia = s.ini === s.fim, P = GERAL_PR.filter(([k]) => G.processos[k]).map(([k, nome, un, cor, aba, base]) => ({ k, nome, un, cor, aba, base, p:G.processos[k].periodo, r:G.processos[k].ref }));
+  const Pk = k => P.find(x => x.k === k) || { p:{}, r:{}, cor:'#6b7280', nome:k, un:'' };
+  const cfC = Pk('conf_cross'), cfF = Pk('conf_full'), al = Pk('alocacao'), iv = Pk('inventario');
+  const tPed = x => { const a = [cfC, cfF].filter(c => c[x].tempo_pedido != null && c[x].pedidos); const n = a.reduce((t, c) => t + c[x].pedidos, 0); return n ? a.reduce((t, c) => t + c[x].tempo_pedido * c[x].pedidos, 0) / n : null; };
   const porDia = x => x.dias ? x.vol / x.dias : null, hDia = x => x.dias ? x.horas_ef / x.dias : null;
   const totH = P.reduce((t, x) => t + x.p.horas_ef, 0);
   // horas efetivas por dia e processo (onde foi o tempo do time)
@@ -4119,39 +4159,53 @@ function renderGeralPR(){
         return `<tr><td style="text-align:left">${esc(o.operador)}</td>${P.map((x, j) => { const c = o[x.k]; return `<td title="${c ? `${fmtN(Math.round(c.vol))} ${x.un} · ${n1CX(c.horas ? c.vol / c.horas : null)} ${x.un}/h · ${c.dias} dia(s)` : ''}" style="${c && t ? `background:rgba(23,79,122,${(0.05 + hs[j] / t * 0.35).toFixed(2)})` : ''}">${c ? n1CX(c.horas) : ''}</td>`; }).join('')}
           <td><b>${n1CX(t)}</b></td><td style="text-align:left">${t ? `<span style="color:${P[im].cor}">●</span> ${P[im].nome} <span class="info">${pctCX(hs[im], t)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   $c.innerHTML = `<div class="cs-bloco">
-    <div class="cs-cab"><h3>📊 Visão geral</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · comparado com a média das 4 semanas anteriores (${dataBR(G.ref_ini).slice(0, 5)} a ${dataBR(G.ref_fim).slice(0, 5)})</span></div>
+    <div class="cs-cab"><h3>📊 Visão geral</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · comparado com <b>${perTxtPR(G.ref_ini, G.ref_fim)}</b> (ritmos e médias por dia)</span></div>
     <div class="rr-res">
       ${tileCX('Horas efetivas do time', n1CX(totH), `${umDia ? 'no dia' : `${n1CX(totH / Math.max(1, diasT.length))} h por dia`} · soma das pessoas em todos os processos`, '#174f7a')}
-      ${P.slice(0, 3).map(x => tileCX(`${x.nome} · ${x.un}/h`, n1CX(x.p.por_hora), `${difPR(x.p.por_hora, x.r.por_hora)} vs ${n1CX(x.r.por_hora)} na referência`, x.cor)).join('')}
-      ${tileCX('Alocação · unidades/h', n1CX(P[3].p.por_hora), `${difPR(P[3].p.por_hora, P[3].r.por_hora)} vs ${n1CX(P[3].r.por_hora)} na referência`, P[3].cor)}
-      ${tileCX('Inventário · itens/h', n1CX(P[4].p.por_hora), `${difPR(P[4].p.por_hora, P[4].r.por_hora)} vs ${n1CX(P[4].r.por_hora)} na referência`, P[4].cor)}
-      ${tileCX('Acuracidade do inventário', P[4].p.acuracidade == null ? '–' : pctCX(P[4].p.acuracidade, 1), `contagens sem diferença · referência ${P[4].r.acuracidade == null ? '–' : pctCX(P[4].r.acuracidade, 1)}`, '#2a9d5c', 'Quantidade anterior = quantidade contada.')}
-      ${tileCX('Conferência · min por pedido', P[2].p.tempo_pedido == null ? '–' : n1CX(P[2].p.tempo_pedido), `${difPR(P[2].p.tempo_pedido, P[2].r.tempo_pedido, true)} vs ${n1CX(P[2].r.tempo_pedido)} na referência`, '#1aa0b5')}
+      ${P.map(x => tileCX(`${x.nome} · ${x.un}/h`, n1CX(x.p.por_hora), `${difPR(x.p.por_hora, x.r.por_hora)} vs ${n1CX(x.r.por_hora)} na comparação`, x.cor)).join('')}
+      ${tileCX('Acuracidade do inventário', iv.p.acuracidade == null ? '–' : pctCX(iv.p.acuracidade, 1), `contagens sem diferença · comparação ${iv.r.acuracidade == null ? '–' : pctCX(iv.r.acuracidade, 1)}`, '#2a9d5c', 'Quantidade anterior = quantidade contada.')}
+      ${tileCX('Conferência · min por pedido', tPed('p') == null ? '–' : n1CX(tPed('p')), `${difPR(tPed('p'), tPed('r'), true)} vs ${n1CX(tPed('r'))} na comparação · Cross ${n1CX(cfC.p.tempo_pedido)} · Full ${n1CX(cfF.p.tempo_pedido)}`, '#1aa0b5')}
     </div>
     <div class="painel" style="padding:0;overflow-x:auto"><h3 class="cs-sub" style="padding:10px 12px 0">Processos <span class="info">clique para abrir o processo</span></h3>
-      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Processo</th><th>Volume</th><th>Por dia</th><th>vs ref.</th><th>Pessoas</th><th>Horas efetivas</th><th>Horas/dia</th><th>Por hora efetiva</th><th>vs ref.</th><th>% do tempo do time</th></tr></thead><tbody>
-      ${P.map(x => `<tr data-prab="${x.aba}" style="cursor:pointer"><td style="text-align:left"><span style="color:${x.cor}">●</span> <b>${x.nome}</b></td><td>${fmtN(Math.round(x.p.vol))} <span class="info">${x.un}</span></td>
+      <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Processo</th><th>Volume</th><th>Por dia</th><th>vs comp.</th><th>Pessoas</th><th>Horas efetivas</th><th>Horas/dia</th><th>Por hora efetiva</th><th>vs comp.</th><th>% do tempo do time</th></tr></thead><tbody>
+      ${P.map(x => `<tr data-prab="${x.aba}" data-prbase="${x.base || ''}" style="cursor:pointer"><td style="text-align:left"><span style="color:${x.cor}">●</span> <b>${x.nome}</b></td><td>${fmtN(Math.round(x.p.vol))} <span class="info">${x.un}</span></td>
         <td>${fmtN(Math.round(porDia(x.p) || 0))}</td><td>${difPR(porDia(x.p), porDia(x.r))}</td><td>${fmtN(x.p.operadores)}</td><td>${n1CX(x.p.horas_ef)}</td><td>${n1CX(hDia(x.p))}</td>
         <td><b>${n1CX(x.p.por_hora)}</b></td><td>${difPR(x.p.por_hora, x.r.por_hora)}</td><td>${pctCX(x.p.horas_ef, totH)}</td></tr>`).join('')}</tbody></table></div>
     <div class="painel"><h3 class="cs-sub">Horas efetivas por dia · onde foi o tempo do time</h3>${barras}</div>
     ${pessoas}
     <div class="info cs-nota"><b>Como ler:</b> cada processo tem sua unidade (pares, unidades, itens), por isso o ritmo se compara só com o próprio processo. <b>Por dia</b> = volume ÷ dias com registro.
-      <b>Referência</b> = as 4 semanas antes do início do período; ▲ verde é melhor que a referência (no tempo por pedido, menor é melhor). Separação Cross e Full ficam separadas: o Full sai em onda e tem outro ritmo.
+      <b>Comparação</b> = o período escolhido em "Comparar com" (padrão: as 4 semanas antes do início); ▲ verde é melhor que a comparação (no tempo por pedido, menor é melhor). Cross e Full ficam separados na separação e na conferência: o Full sai em onda e tem outro ritmo.
       <b>Hora efetiva</b>: separação e conferência usam o início e o fim registrados no Seenc; alocação e inventário não têm início/fim, então valem os intervalos entre registros seguidos de até 30 min (+1 min por trecho).</div></div>`;
-  $c.querySelectorAll('[data-prab]').forEach(tr => tr.onclick = () => { s.aba = tr.dataset.prab; document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x.dataset.csa === s.aba)); carregarCons(); });
+  $c.querySelectorAll('[data-prab]').forEach(tr => tr.onclick = () => { s.aba = tr.dataset.prab; const bs = tr.dataset.prbase;
+    if (bs && s.aba === 'cross') s.cxBase = bs; if (bs && s.aba === 'conf') { s.pr ||= {}; (s.pr.conf ||= { bl:null, op:null, ab:new Set(), base:'cross' }).base = bs; } document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x.dataset.csa === s.aba)); carregarCons(); });
   $c.querySelector('#pr-csv-p')?.addEventListener('click', () => baixarCsv(`producao_pessoas_${s.ini}_${s.fim}.csv`, [['Pessoa', ...P.flatMap(x => [`${x.nome} horas`, `${x.nome} ${x.un}`]), 'Total horas'],
     ...G.pessoas.map(o => [o.operador, ...P.flatMap(x => [n1CX(o[x.k]?.horas ?? null), Math.round(o[x.k]?.vol || 0)]), n1CX(P.reduce((t, x) => t + (o[x.k]?.horas || 0), 0))])]));
 }
 async function carregarProcPR(){
-  const s = state.cons, U = PROC_PR[s.aba], $c = document.getElementById('cons'); s.pr ||= {}; const f = s.pr[s.aba] ||= { bl:null, op:null, ab:new Set() };
+  const s = state.cons, U = PROC_PR[s.aba], $c = document.getElementById('cons'); s.pr ||= {}; const f = s.pr[s.aba] ||= { bl:null, op:null, ab:new Set(), base:'cross' };
+  if (U.proc === 'conferencia') f.base ||= 'cross';
   if ($c) $c.innerHTML = `<div class="carregando">Lendo ${U.nome.toLowerCase()} do Seenc…</div>`;
-  try { const d = DEMO ? demoProcPR(U.proc, s.ini, s.fim, f.bl, f.op) : await api(`/producao/processo?proc=${U.proc}&ini=${s.ini}&fim=${s.fim}&loja=${s.loja}${f.bl != null ? `&bloco=${f.bl}` : ''}${f.op ? `&operador=${encodeURIComponent(f.op)}` : ''}`);
-    if (PROC_PR[s.aba]?.proc !== U.proc) return; state.consProc = d; renderProcPR(); }
+  const rr = refCons(), q = (a, b, leve) => `/producao/processo?proc=${U.proc}&ini=${a}&fim=${b}&loja=${s.loja}${f.bl != null ? `&bloco=${f.bl}` : ''}${f.op ? `&operador=${encodeURIComponent(f.op)}` : ''}${U.proc === 'conferencia' ? `&base=${f.base}` : ''}${leve ? '&leve=1' : ''}`;
+  try { const [d, r] = await Promise.all([DEMO ? demoProcPR(U.proc, s.ini, s.fim, f.bl, f.op, f.base) : api(q(s.ini, s.fim)),
+      !rr ? null : DEMO ? demoProcPR(U.proc, rr[0], rr[1], f.bl, f.op, f.base) : api(q(rr[0], rr[1], true)).catch(() => null)]);
+    if (PROC_PR[s.aba]?.proc !== U.proc) return; state.consProc = d; state.consProcRef = r ? { ...r, ri:rr[0], rf:rr[1] } : null; renderProcPR(); }
   catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 function renderProcPR(){
   const s = state.cons, R = state.consProc, $c = document.getElementById('cons'); if (!$c || !R) return;
-  const aba = ABA_PR[R.proc], U = PROC_PR[aba], f = s.pr[aba], T = R.tot, umDia = s.ini === s.fim, P = R.proc;
+  const aba = ABA_PR[R.proc], U = PROC_PR[aba], f = s.pr[aba], T = R.tot, umDia = s.ini === s.fim, P = R.proc, C = state.consProcRef;
+  const totBase = k => (R.classes || []).filter(c => k === 'todos' || c.classe === k).reduce((t, c) => t + c.vol, 0);
+  const chipsBase = P === 'conferencia' ? `<span class="is-chips"><span>Base</span>${BASES_CX.filter(([k]) => k !== 'sem_canal' || totBase('sem_canal')).map(([k, t]) => `<button class="is-chip ${f.base === k ? 'on' : ''}" data-prb="${k}">${t} <small>${fmtN(Math.round(totBase(k)))}</small></button>`).join('')}</span>` : '';
+  const pd = (x, k) => x && x.dias ? x[k] / x.dias : null, CT = C?.tot;
+  const cmp = !CT ? '' : cmpPainelPR([
+    [`${U.Un} por dia`, pd(T, 'vol'), pd(CT, 'vol'), v => fmtN(Math.round(v || 0)), false],
+    [`${U.Un} por hora efetiva`, T.por_hora, CT.por_hora, n1CX, false],
+    ['Horas efetivas por dia', pd(T, 'horas_ef'), pd(CT, 'horas_ef'), n1CX, null],
+    ...(P === 'conferencia' ? [['Pedidos por dia', pd(T, 'pedidos'), pd(CT, 'pedidos'), v => fmtN(Math.round(v || 0)), false], ['Tempo médio por pedido (min)', T.tempo_pedido, CT.tempo_pedido, n1CX, true], ['Abandonos por dia', pd(T, 'abandonos'), pd(CT, 'abandonos'), n1CX, true]]
+      : P === 'inventario' ? [['Acuracidade', T.acuracidade, CT.acuracidade, v => v == null ? '–' : pctCX(v, 1), false], ['Contagens por dia', pd(T, 'linhas'), pd(CT, 'linhas'), v => fmtN(Math.round(v || 0)), false]]
+      : [['Unidades por alocação', T.linhas ? T.vol / T.linhas : null, CT.linhas ? CT.vol / CT.linhas : null, n1CX, false]]),
+    ['Intervalo entre registros (min)', T.gap_min, CT.gap_min, n1CX, true],
+    ['1º registro (média)', T.primeira_media, CT.primeira_media, hmCX, null], ['Último registro (média)', T.ultima_media, CT.ultima_media, hmCX, null]], C.ri, C.rf);
   const maxH = Math.max(1, ...R.horas.map(h => h.vol / Math.max(1, umDia ? 1 : h.dias)));
   // por bloco › rua (alocação e inventário)
   const B = {}; for (const e of R.enderecos || []) { const b = B[e.bloco] ||= { vol:0, linhas:0, div:0, ruas:{} }; b.vol += e.vol; b.linhas += e.linhas; b.div += e.div;
@@ -4185,12 +4239,14 @@ function renderProcPR(){
       ${R.skus.map(x => `<tr><td style="text-align:left">${esc(x.sku || '–')}</td><td style="text-align:left">${esc(x.endereco || '(sem endereço)')}</td><td style="color:${x.aj < 0 ? '#c0392b' : '#1f8a4c'};font-weight:600">${x.aj > 0 ? '+' : ''}${fmtN(Math.round(x.aj))}</td><td>${fmtN(x.contagens)}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma diferença.</td></tr>'}</tbody></table></div>` : '';
   $c.innerHTML = `<div class="cs-bloco">
     <div class="cs-cab"><h3>${U.ico} ${U.nome}</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · relatório "Ações de usuários" do Seenc
-      ${R.cargas.length ? `(${R.cargas.map(c => `${esc(nomeLoja(c.cnpj_id))}: ${dataBR(c.de).slice(0, 5)} a ${dataBR(c.ate).slice(0, 5)}`).join(' · ')})` : `— <b>nenhum relatório de ${U.nome.toLowerCase()} carregado no período</b>`}</span></div>
+      ${R.cargas.length ? `(${R.cargas.map(c => `${esc(nomeLoja(c.cnpj_id))}: ${dataBR(c.de).slice(0, 5)} a ${dataBR(c.ate).slice(0, 5)}`).join(' · ')})` : `— <b>nenhum relatório de ${U.nome.toLowerCase()} carregado no período</b>`}</span>
+      ${chipsBase ? `<span style="flex:1"></span>${chipsBase}` : ''}</div>
     <div class="es-f">${P === 'conferencia' ? '' : `<label class="info" style="display:flex;gap:6px;align-items:center">Bloco <select id="pr-bl"><option value="">Todos</option>${(R.blocos || []).map(b => `<option value="${b.bloco}" ${f.bl === String(b.bloco) ? 'selected' : ''}>${b.bloco ? 'Bloco ' + b.bloco : 'Sem endereço (BL0)'}</option>`).join('')}</select></label>`}
       ${R.lista_operadores ? `<label class="info" style="display:flex;gap:6px;align-items:center">Funcionário <select id="pr-op"><option value="">Todos</option>${R.lista_operadores.map(o => `<option ${f.op === o.operador ? 'selected' : ''}>${esc(o.operador)}</option>`).join('')}</select></label>` : ''}
       ${f.bl != null || f.op ? `<span class="aviso" style="margin:0;padding:4px 10px">Filtrando: ${[f.bl != null ? (f.bl === '0' ? 'sem endereço' : 'Bloco ' + f.bl) : '', f.op ? esc(f.op) : ''].filter(Boolean).join(' · ')} <a href="#" id="pr-limpa">limpar</a></span>` : ''}</div>
-    ${!T.linhas ? `<div class="vazio">Sem registros de ${U.nome.toLowerCase()} no período.</div>` : `
+    ${!T.linhas ? `<div class="vazio">Sem registros de ${U.nome.toLowerCase()}${P === 'conferencia' && f.base !== 'todos' ? ` da base "${BASES_CX.find(b => b[0] === f.base)?.[1]}"` : ''} no período.</div>` : `
     <div class="rr-res">${tiles.join('')}</div>
+    ${cmp}
     <div class="painel"><h3 class="cs-sub">${U.Un} por hora do dia ${umDia ? '' : '(média por dia)'}</h3>
       <div class="cx-horas">${R.horas.map(h => { const v = h.vol / Math.max(1, umDia ? 1 : h.dias); return `<div title="${String(h.h).padStart(2, '0')}h: ${fmtN(Math.round(v))} ${U.un}"><b>${fmtN(Math.round(v))}</b><i style="height:${v / maxH * 120}px;background:${U.cor}"></i><span>${String(h.h).padStart(2, '0')}h</span></div>`; }).join('')}</div></div>
     ${umDia ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Dia a dia</h3><span style="flex:1"></span><button class="btn" id="pr-csv-d">⇩ CSV</button></div>
@@ -4204,11 +4260,12 @@ function renderProcPR(){
       <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Funcionário</th><th>Dias</th><th>${U.Un}</th><th>${U.ped}</th><th>Horas efetivas</th><th>Por hora efetiva</th><th>Intervalo (min)</th><th>Pausas &gt;30 min</th><th>1º registro</th><th>Último</th>${P === 'inventario' ? '<th>Acuracidade</th>' : ''}</tr></thead><tbody>
       ${R.operadores.map(o => `<tr><td style="text-align:left">${esc(o.operador)}</td><td>${o.dias}</td><td>${fmtN(Math.round(o.vol))}</td><td>${fmtN(P === 'conferencia' ? o.pedidos : o.linhas)}</td><td>${n1CX(o.horas_ef)}</td><td><b>${n1CX(o.horas_ef ? o.vol / o.horas_ef : null)}</b></td>
         <td>${n1CX(o.gap_min)}</td><td>${o.pausas}</td><td>${hmCX(o.primeira_media)}</td><td>${hmCX(o.ultima_media)}</td>${P === 'inventario' ? `<td>${pctCX(o.linhas - o.div, o.linhas)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}`}
-    <div class="info cs-nota"><b>Como ler:</b> ${P === 'conferencia' ? 'pares = quantidade conferida de cada item. <b>Hora efetiva</b> = união dos intervalos "conferência iniciada → finalizada" de cada pedido, por pessoa e dia (pausas entre pedidos não contam).'
+    <div class="info cs-nota"><b>Como ler:</b> ${P === 'conferencia' ? '<b>Cross × Full</b>: mesma regra da separação (forma de entrega, perfil ou canal com "full" = Full; ex.: "Envio fulfillment"). pares = quantidade conferida de cada item. <b>Hora efetiva</b> = união dos intervalos "conferência iniciada → finalizada" de cada pedido, por pessoa e dia (pausas entre pedidos não contam).'
       : P === 'alocacao' ? 'unidades = quantidade posterior − anterior no endereço (o que foi guardado). <b>Hora efetiva</b> = intervalos entre alocações seguidas da mesma pessoa de até 30 min, +1 min por trecho (o Seenc não grava início e fim da alocação).'
       : 'cada item contado (SKU × endereço) é uma contagem; <b>com diferença</b> = quantidade anterior (sistema) ≠ contada. Contagens canceladas ficam fora. <b>Hora efetiva</b> = intervalos entre contagens seguidas da mesma pessoa de até 30 min, +1 min por trecho.'}
       O Seenc grava o horário em minutos: vários registros no mesmo minuto contam juntos. O dia é o do registro.</div></div>`;
   const recarrega = () => carregarProcPR();
+  $c.querySelectorAll('[data-prb]').forEach(b => b.onclick = () => { f.base = b.dataset.prb; recarrega(); });
   $c.querySelector('#pr-bl')?.addEventListener('change', e => { f.bl = e.target.value === '' ? null : e.target.value; recarrega(); });
   $c.querySelector('#pr-op')?.addEventListener('change', e => { f.op = e.target.value || null; recarrega(); });
   $c.querySelector('#pr-limpa')?.addEventListener('click', e => { e.preventDefault(); f.bl = null; f.op = null; recarrega(); });
@@ -4227,7 +4284,10 @@ function renderProcPR(){
 async function carregarIndCX(){
   const s = state.cons, $c = document.getElementById('cons'); s.cxBase ||= 'cross';
   if ($c) $c.innerHTML = '<div class="carregando">Lendo a separação do Seenc…</div>';
-  try { const d = DEMO ? demoCrossInd(s.ini, s.fim, s.cxBase, s.cxBl, s.cxOp) : await api(`/cross/indicadores?ini=${s.ini}&fim=${s.fim}&loja=${s.loja}&base=${s.cxBase}${s.cxBl != null ? `&bloco=${s.cxBl}` : ''}${s.cxOp ? `&operador=${encodeURIComponent(s.cxOp)}` : ''}`); if (s.aba !== 'cross') return; state.consCross = d; renderIndCX(); }
+  const rr = refCons(), q = (a, b, leve) => `/cross/indicadores?ini=${a}&fim=${b}&loja=${s.loja}&base=${s.cxBase}${s.cxBl != null ? `&bloco=${s.cxBl}` : ''}${s.cxOp ? `&operador=${encodeURIComponent(s.cxOp)}` : ''}${leve ? '&leve=1' : ''}`;
+  try { const [d, r] = await Promise.all([DEMO ? demoCrossInd(s.ini, s.fim, s.cxBase, s.cxBl, s.cxOp) : api(q(s.ini, s.fim)),
+      !rr ? null : DEMO ? demoCrossInd(rr[0], rr[1], s.cxBase, s.cxBl, s.cxOp) : api(q(rr[0], rr[1], true)).catch(() => null)]);
+    if (s.aba !== 'cross') return; state.consCross = d; state.consCrossRef = r ? { ...r, ri:rr[0], rf:rr[1] } : null; renderIndCX(); }
   catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 // endereços em árvore: bloco › rua › prédio › andar (cada nível com o % do total e o % dentro do nível de cima)
@@ -4240,19 +4300,19 @@ function arvoreEndCX(L){
   return raiz;
 }
 // comparativo por funcionário (só gestão): operador × dia ou mês, numa métrica; dá para filtrar por bloco (ex.: produtividade no BL4)
-const METRICAS_CX = [['ph', 'Pares/h efetiva'], ['pares', 'Pares'], ['horas', 'Horas efetivas'], ['pedidos', 'Pedidos'], ['gap', 'Intervalo entre bipagens (min)'], ['primeira', '1º bipe (horário)'], ['ultima', 'Último bipe (horário)']];
+const METRICAS_CX = [['ph', 'Pares/h efetiva'], ['b4', '% dos pares do Bloco 4'], ['pares', 'Pares'], ['horas', 'Horas efetivas'], ['pedidos', 'Pedidos'], ['gap', 'Intervalo entre bipagens (min)'], ['primeira', '1º bipe (horário)'], ['ultima', 'Último bipe (horário)']];
 const CORES_OP_CX = ['#2f6fdf', '#e07b24', '#2a9d5c', '#c4378f', '#7a4fd0', '#c9a227', '#1aa0b5', '#d4483b', '#6b8e23', '#8c6d4f'];
 function juntarCX(L){ // soma dias de um operador (ou do time) num período
-  const t = L.reduce((a, x) => ({ pares:a.pares + x.pares, pedidos:a.pedidos + x.pedidos, horas:a.horas + x.horas_ef, gn:a.gn + x.gap_n, gs:a.gs + x.gap_soma, p:x.primeira != null ? [...a.p, x.primeira] : a.p, u:x.ultima != null ? [...a.u, x.ultima] : a.u, dias:a.dias + 1 }),
-    { pares:0, pedidos:0, horas:0, gn:0, gs:0, p:[], u:[], dias:0 });
+  const t = L.reduce((a, x) => ({ pares:a.pares + x.pares, bl4:a.bl4 + (x.bl4 || 0), pedidos:a.pedidos + x.pedidos, horas:a.horas + x.horas_ef, gn:a.gn + x.gap_n, gs:a.gs + x.gap_soma, p:x.primeira != null ? [...a.p, x.primeira] : a.p, u:x.ultima != null ? [...a.u, x.ultima] : a.u, dias:a.dias + 1 }),
+    { pares:0, bl4:0, pedidos:0, horas:0, gn:0, gs:0, p:[], u:[], dias:0 });
   const med = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
-  return { pares:t.pares, pedidos:t.pedidos, horas:t.horas, ph:t.horas ? t.pares / t.horas : null, gap:t.gn ? t.gs / t.gn : null, primeira:med(t.p), ultima:med(t.u), dias:t.dias };
+  return { pares:t.pares, pedidos:t.pedidos, horas:t.horas, b4:t.pares ? t.bl4 / t.pares * 100 : null, ph:t.horas ? t.pares / t.horas : null, gap:t.gn ? t.gs / t.gn : null, primeira:med(t.p), ultima:med(t.u), dias:t.dias };
 }
-const fmtMetCX = (k, v) => v == null ? '–' : k === 'primeira' || k === 'ultima' ? hmCX(v) : k === 'pares' || k === 'pedidos' ? fmtN(Math.round(v)) : n1CX(v);
+const fmtMetCX = (k, v) => v == null ? '–' : k === 'b4' ? v.toLocaleString('pt-BR', { maximumFractionDigits:1 }) + '%' : k === 'primeira' || k === 'ultima' ? hmCX(v) : k === 'pares' || k === 'pedidos' ? fmtN(Math.round(v)) : n1CX(v);
 function secFuncCX(R){
   const s = state.cons; if (!R.matriz) return '';
-  s.cxGran ||= 'dia'; s.cxMet ||= 'ph';
-  const U = PROC_PR[R.proc && ABA_PR[R.proc]], METRICAS = U ? METRICAS_CX.map(([m, t]) => [m, m === 'ph' ? `${U.Un}/h efetiva` : m === 'pares' ? U.Un : m === 'pedidos' ? U.ped : m === 'gap' ? 'Intervalo entre registros (min)' : m === 'primeira' ? '1º registro (horário)' : m === 'ultima' ? 'Último registro (horário)' : t]) : METRICAS_CX;
+  s.cxGran ||= 'dia'; s.cxMet ||= 'ph'; if (R.proc && s.cxMet === 'b4') s.cxMet = 'ph';
+  const U = PROC_PR[R.proc && ABA_PR[R.proc]], METRICAS = U ? METRICAS_CX.filter(([m]) => m !== 'b4').map(([m, t]) => [m, m === 'ph' ? `${U.Un}/h efetiva` : m === 'pares' ? U.Un : m === 'pedidos' ? U.ped : m === 'gap' ? 'Intervalo entre registros (min)' : m === 'primeira' ? '1º registro (horário)' : m === 'ultima' ? 'Último registro (horário)' : t]) : METRICAS_CX;
   const k = s.cxMet, gran = s.cxGran, chave = d => gran === 'mes' ? d.slice(0, 7) : d;
   const ops = [...new Set(R.matriz.map(x => x.operador))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const per = [...new Set(R.matriz.map(x => chave(x.dia)))].sort();
@@ -4286,14 +4346,53 @@ function secFuncCX(R){
     <div style="padding:6px 12px">${svg}<div class="cx-leg">${M.map((r, i) => `<button class="${s.cxFoco === r.op ? 'on' : ''}" data-cxfoco="${esc(r.op)}" title="Destacar no gráfico"><i style="background:${CORES_OP_CX[i % CORES_OP_CX.length]}"></i>${esc(r.op)}</button>`).join('')}<span><i style="border-top:2px dashed #1b2333;height:0;margin-top:6px"></i>Time (média por pessoa)</span><span class="info">clique no nome para destacar a linha</span></div></div>
     <div style="overflow-x:auto"><table class="tab-full cs-tab cx-mat"><thead><tr><th style="text-align:left">Funcionário</th><th>Período todo</th>${per.map(p => `<th>${rotP(p)}</th>`).join('')}</tr></thead><tbody>
       ${M.map(r => `<tr><td style="text-align:left"><a href="#" data-cxop="${esc(r.op)}" title="Ver só este funcionário em toda a tela">${esc(r.op)}</a></td><td><b>${fmtMetCX(k, r.tot[k])}</b></td>${r.v.map((c, i) => `<td style="${tom(c?.[k], i)}">${fmtMetCX(k, c?.[k])}</td>`).join('')}</tr>`).join('')}
-      <tr class="cx-n0"><td style="text-align:left"><b>Time</b> <span class="info">${k === 'ph' || k === 'gap' || k === 'primeira' || k === 'ultima' ? '' : 'média por pessoa'}</span></td><td><b>${fmtMetCX(k, (() => { const j = juntarCX(R.matriz), n = new Set(R.matriz.map(x => x.operador)).size; return ['pares', 'pedidos', 'horas'].includes(k) ? j[k] / Math.max(1, n) : j[k]; })())}</b></td>${T.map(c => `<td><b>${fmtMetCX(k, c?.[k])}</b></td>`).join('')}</tr>
+      <tr class="cx-n0"><td style="text-align:left"><b>Time</b> <span class="info">${k === 'ph' || k === 'b4' || k === 'gap' || k === 'primeira' || k === 'ultima' ? '' : 'média por pessoa'}</span></td><td><b>${fmtMetCX(k, (() => { const j = juntarCX(R.matriz), n = new Set(R.matriz.map(x => x.operador)).size; return ['pares', 'pedidos', 'horas'].includes(k) ? j[k] / Math.max(1, n) : j[k]; })())}</b></td>${T.map(c => `<td><b>${fmtMetCX(k, c?.[k])}</b></td>`).join('')}</tr>
     </tbody></table></div>
     <div class="info cs-nota" style="padding:6px 12px 10px">Visível só para a gestão e os líderes. ${R.bloco != null && !R.proc ? 'Com filtro de bloco, as horas efetivas de cada onda são divididas entre os blocos na proporção dos pares separados em cada um (o relatório não diz quanto tempo o separador ficou em cada bloco).' : ''}
       Clique no nome para ver a tela inteira só daquele funcionário. A cor só mostra quem ficou acima ou abaixo no período, sem ser nota.</div></div>`;
 }
+// evolução do % de pares que saíram do Bloco 4 (dia, semana ou mês), com a média do período e a da comparação
+function evolBl4CX(R, C){
+  const s = state.cons; s.cxB4g ||= 'dia'; const g = s.cxB4g;
+  const ch = d => g === 'mes' ? d.slice(0, 7) : g === 'sem' ? addDias(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7)) : d;
+  const G = new Map(); for (const d of R.dias || []) { const k = ch(d.dia), x = G.get(k) || { pares:0, bl4:0, dias:0 }; x.pares += d.pares; x.bl4 += d.bl4 || 0; x.dias++; G.set(k, x); }
+  const per = [...G.keys()].sort(), v = per.map(k => G.get(k).pares ? G.get(k).bl4 / G.get(k).pares * 100 : null);
+  const med = R.tot.pares ? R.tot.bl4 / R.tot.pares * 100 : null, medC = C?.tot?.pares ? C.tot.bl4 / C.tot.pares * 100 : null;
+  const rot = k => g === 'mes' ? mesBR(k + '-01') : dataBR(k).slice(0, 5);
+  const W = 900, H = 210, pl = 40, pr = 14, pt = 14, pb = 26, xs = per.length > 1 ? (W - pl - pr) / (per.length - 1) : 0;
+  const vals = [...v, med, medC].filter(x => x != null), mn = Math.max(0, Math.floor((Math.min(...vals, 100) - 5) / 10) * 10), mx = Math.min(100, Math.ceil((Math.max(...vals, 0) + 5) / 10) * 10);
+  const y = val => pt + (H - pt - pb) * (1 - (val - mn) / Math.max(1e-9, mx - mn)), x = i => pl + i * xs + (per.length === 1 ? (W - pl - pr) / 2 : 0);
+  let d = '', on = false; v.forEach((val, i) => { if (val == null) { on = false; return; } d += `${on ? 'L' : 'M'}${x(i).toFixed(1)},${y(val).toFixed(1)}`; on = true; });
+  const passo = Math.max(1, Math.ceil(per.length / 16)), fmtP = val => val == null ? '–' : val.toLocaleString('pt-BR', { maximumFractionDigits:1 }) + '%';
+  const passoT = mx - mn > 50 ? 20 : 10, ticks = []; for (let t = mn; t <= mx; t += passoT) ticks.push(t);
+  const svg = !per.length ? '<div class="vazio">Sem separação no período.</div>' : `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Evolução do % de pares do Bloco 4">
+    ${ticks.map(t => `<line x1="${pl}" x2="${W - pr}" y1="${y(t)}" y2="${y(t)}" stroke="#e6eaf0"/><text x="${pl - 6}" y="${y(t) + 4}" font-size="10" text-anchor="end" fill="#6b7a90">${Math.round(t)}%</text>`).join('')}
+    ${per.map((k, i) => i % passo ? '' : `<text x="${x(i)}" y="${H - 8}" font-size="10" text-anchor="middle" fill="#6b7a90">${rot(k)}</text>`).join('')}
+    ${medC != null ? `<line x1="${pl}" x2="${W - pr}" y1="${y(medC)}" y2="${y(medC)}" stroke="#c9a227" stroke-width="2" stroke-dasharray="2 4"/>` : ''}
+    ${med != null ? `<line x1="${pl}" x2="${W - pr}" y1="${y(med)}" y2="${y(med)}" stroke="#1b2333" stroke-width="1.5" stroke-dasharray="6 4"/>` : ''}
+    <path d="${d}" fill="none" stroke="#2a9d5c" stroke-width="2"/>
+    ${v.map((val, i) => val == null ? '' : `<g><circle cx="${x(i).toFixed(1)}" cy="${y(val).toFixed(1)}" r="10" fill="transparent"/><circle cx="${x(i).toFixed(1)}" cy="${y(val).toFixed(1)}" r="${per.length > 40 ? 2.5 : 4}" fill="#2a9d5c" stroke="#fff" stroke-width="2"/>
+      <title>${g === 'sem' ? 'Semana de ' : ''}${rot(per[i])}: ${fmtP(val)} do Bloco 4 · ${fmtN(Math.round(G.get(per[i]).bl4))} de ${fmtN(Math.round(G.get(per[i]).pares))} pares</title></g>`).join('')}
+    ${per.length <= 31 ? v.map((val, i) => val == null ? '' : `<text x="${x(i).toFixed(1)}" y="${(y(val) - 9).toFixed(1)}" font-size="10" text-anchor="middle" fill="#3b4656">${Math.round(val)}</text>`).join('') : ''}</svg>`;
+  return `<div class="painel"><div class="cs-cab" style="flex-wrap:wrap;gap:8px"><h3 class="cs-sub">Evolução do % de pares que saíram do Bloco 4</h3>
+      <span class="is-chips">${[['dia', 'Dia'], ['sem', 'Semana'], ['mes', 'Mês']].map(([k, t]) => `<button class="is-chip ${g === k ? 'on' : ''}" data-cxb4g="${k}">${t}</button>`).join('')}</span>
+      <span class="info">passe o mouse nos pontos para ver os pares</span></div>
+    ${svg}
+    <div class="cx-leg"><span><i style="background:#2a9d5c"></i>% do Bloco 4</span><span><i style="border-top:2px dashed #1b2333;height:0;margin-top:6px"></i>Média do período · ${fmtP(med)}</span>
+      ${medC != null ? `<span><i style="border-top:2px dotted #c9a227;height:0;margin-top:6px"></i>Comparação (${perTxtPR(C.ri, C.rf)}) · ${fmtP(medC)}</span>` : ''}</div></div>`;
+}
 function renderIndCX(){
   const s = state.cons, R = state.consCross, $c = document.getElementById('cons'); if (!$c || !R) return;
-  const T = R.tot, umDia = s.ini === s.fim, ef = T.horas_ef, mesmaBase = R.base === s.cxBase;
+  const T = R.tot, umDia = s.ini === s.fim, ef = T.horas_ef, mesmaBase = R.base === s.cxBase, C = state.consCrossRef, CT = C?.tot;
+  const pd = (x, k) => x && x.dias ? x[k] / x.dias : null, efC = CT?.horas_ef;
+  const cmp = !CT ? '' : cmpPainelPR([
+    ['Pares por dia', pd(T, 'pares'), pd(CT, 'pares'), v => fmtN(Math.round(v || 0)), false], ['Pedidos por dia', pd(T, 'pedidos'), pd(CT, 'pedidos'), v => fmtN(Math.round(v || 0)), false],
+    ['Pares por hora efetiva', ef ? T.pares / ef : null, efC ? CT.pares / efC : null, n1CX, false], ['Horas efetivas por dia', pd(T, 'horas_ef'), pd(CT, 'horas_ef'), n1CX, null],
+    ['Min por pedido', T.pedidos ? ef * 60 / T.pedidos : null, CT.pedidos ? efC * 60 / CT.pedidos : null, n1CX, true], ['Tempo médio por onda (min)', T.onda_min, CT.onda_min, n1CX, true],
+    ['Intervalo entre bipagens (min)', T.gap_min, CT.gap_min, n1CX, true],
+    ['Saiu do Bloco 4', T.pares ? T.bl4 / T.pares : null, CT.pares ? CT.bl4 / CT.pares : null, v => v == null ? '–' : pctCX(v, 1), false],
+    ['Sem endereço (BL0)', T.pares ? T.sem_end / T.pares : null, CT.pares ? CT.sem_end / CT.pares : null, v => v == null ? '–' : pctCX(v, 1), true],
+    ['1º bipe (média)', T.primeira_media, CT.primeira_media, hmCX, null], ['Último bipe (média)', T.ultima_media, CT.ultima_media, hmCX, null]], C.ri, C.rf);
   s.cxAb ||= new Set();
   const tile = (rot, v, sub, cor, tit = '') => `<div class="rr-tile" style="--c:${cor}" title="${esc(tit)}"><span>${rot}</span><b>${v}</b><small>${sub}</small></div>`;
   const totClasse = k => R.classes.filter(c => k === 'todos' || c.classe === k).reduce((t, c) => t + c.pares, 0);
@@ -4320,6 +4419,8 @@ function renderIndCX(){
       ${tile('Pedidos em mais de 1 bloco', pctCX(T.multi_bloco, T.pedidos_bloco), `${fmtN(T.multi_bloco)} pedido(s) · o separador cruzou blocos`, '#d4483b')}
       ${tile('Sem endereço (BL0)', pctCX(T.sem_end, T.pares), `${fmtN(Math.round(T.sem_end))} pares em posição zerada`, '#6b7280')}
     </div>
+    ${cmp}
+    ${s.cxBl == null ? evolBl4CX(R, C) : ''}
     <div class="painel"><h3 class="cs-sub">Pares por hora do dia ${umDia ? '' : '(média por dia)'}</h3>
       <div class="cx-horas">${R.horas.map(h => { const v = h.pares / Math.max(1, umDia ? 1 : h.dias); return `<div title="${String(h.h).padStart(2, '0')}h: ${fmtN(Math.round(v))} pares"><b>${fmtN(Math.round(v))}</b><i style="height:${v / maxH * 120}px"></i><span>${String(h.h).padStart(2, '0')}h</span></div>`; }).join('')}</div></div>
     ${umDia ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">Dia a dia</h3><span style="flex:1"></span><button class="btn" id="cx-csv-d">⇩ CSV</button></div>
@@ -4347,6 +4448,7 @@ function renderIndCX(){
       <b>Hora efetiva</b> = soma, por operador, do tempo dentro das ondas (as pausas entre ondas não contam); quando o Seenc grava início e fim quase iguais (comum no Full), vale o tempo entre os bipes da onda, sem as pausas acima de 30 min. <b>Intervalo entre bipagens</b> = tempo entre um "Separado em" e o próximo do mesmo operador; o Seenc grava em minutos, então várias bipagens no mesmo minuto contam 0.
       O "Separado em" define o dia.</div></div>`;
   $c.querySelectorAll('[data-cxb]').forEach(b => b.onclick = () => { s.cxBase = b.dataset.cxb; carregarIndCX(); });
+  $c.querySelectorAll('[data-cxb4g]').forEach(b => b.onclick = () => { s.cxB4g = b.dataset.cxb4g; renderIndCX(); });
   $c.querySelector('#cx-bl')?.addEventListener('change', e => { s.cxBl = e.target.value === '' ? null : e.target.value; carregarIndCX(); });
   $c.querySelector('#cx-op')?.addEventListener('change', e => { s.cxOp = e.target.value || null; carregarIndCX(); });
   $c.querySelector('#cx-limpa')?.addEventListener('click', e => { e.preventDefault(); s.cxBl = null; s.cxOp = null; carregarIndCX(); });
