@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261130-c';
+const VERSAO_PORTAL = '20261130-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -3886,7 +3886,7 @@ function demoConsolidado(ini, fim){
 async function apiCons(ini, fim){ return DEMO ? demoConsolidado(ini, fim) : api(`/consolidado?ini=${ini}&fim=${fim}`); }
 
 function telaConsolidado(){
-  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'geral'; s.cmp ||= '4sem';
+  const s = state.cons ||= { per:'hoje', ini:'', fim:'', loja:'todos' }; s.aba ||= 'geral'; s.cmp ||= '4sem'; s.tipo ||= 'todos';
   if (s.per !== 'outro') [s.ini, s.fim] = periodoCons(s.per);
   $app.innerHTML = `
     <div class="barra"><h2>Produção do time</h2><span class="is-chips" style="margin-left:12px">${ABAS_PROD.map(([k, t]) => `<button class="is-chip ${s.aba === k ? 'on' : ''}" data-csa="${k}">${t}</button>`).join('')}</span><span style="flex:1"></span>
@@ -3895,6 +3895,9 @@ function telaConsolidado(){
       <select id="cs-loja"><option value="todos">Todas as lojas</option>${state.cnpjs.map(c => `<option value="${c.id}" ${s.loja === c.id ? 'selected' : ''}>${esc(nomeLoja(c.id))}</option>`).join('')}</select>
       <button class="btn" id="cs-atualizar">Atualizar</button>
     </div>
+    <div class="barra" id="cs-tipobar" style="margin-top:-6px;${s.aba === 'full' ? 'display:none' : ''}"><span class="info">Tipo de expedição</span>
+      <span class="is-chips">${TIPOS_PR.map(([k, t]) => `<button class="is-chip ${s.tipo === k ? 'on' : ''}" data-cstipo="${k}">${t}</button>`).join('')}</span>
+      <span class="info" id="cs-tinfo"></span></div>
     <div class="barra" id="cs-cmpbar" style="margin-top:-6px;${s.aba === 'full' ? 'display:none' : ''}"><span class="info">Comparar com</span>
       <select id="cs-cmp">${Object.entries(ROT_CMP_CONS).map(([k, t]) => `<option value="${k}" ${s.cmp === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <span class="datas" id="cs-cdatas" style="${s.cmp === 'outro' ? '' : 'display:none'}"><input type="date" id="cs-cini" value="${s.cIni || ''}"> até <input type="date" id="cs-cfim" value="${s.cFim || ''}"></span>
@@ -3912,9 +3915,14 @@ function telaConsolidado(){
     carregarCons(); };
   const cdatas = () => { let a = $('cs-cini').value, b = $('cs-cfim').value; if (!a || !b) return; if (b < a) [a, b] = [b, a]; s.cIni = a; s.cFim = b; carregarCons(); };
   $('cs-cini').onchange = cdatas; $('cs-cfim').onchange = cdatas;
+  document.querySelectorAll('[data-cstipo]').forEach(b => b.onclick = () => { setTipoPR(b.dataset.cstipo); carregarCons(); });
   document.querySelectorAll('[data-csa]').forEach(b => b.onclick = () => { s.aba = b.dataset.csa; document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x === b)); carregarCons(); });
   carregarCons();
 }
+// tipo de expedição (Cross / Full) — um filtro só, que vale para todas as abas
+const TIPOS_PR = [['todos', 'Todos'], ['cross', 'Cross'], ['full', 'Full'], ['sem_canal', 'Sem canal']];
+function setTipoPR(t){ const s = state.cons; s.tipo = t; s.cxBase = t; s.pr ||= {}; (s.pr.conf ||= { bl:null, op:null, ab:new Set() }).base = t;
+  document.querySelectorAll('[data-cstipo]').forEach(x => x.classList.toggle('on', x.dataset.cstipo === t)); }
 // período de comparação (o mesmo para a Visão geral, os processos e a Separação)
 const ROT_CMP_CONS = { '4sem':'as 4 semanas antes do início', anterior:'o período anterior (mesmo nº de dias)', mes_ant:'o mesmo período do mês anterior', outro:'outro período (escolher datas)…' };
 const difDiasPR = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
@@ -3938,6 +3946,9 @@ function cmpPainelPR(linhas, ri, rf){
 }
 async function carregarCons(){
   const s = state.cons; const cb = document.getElementById('cs-cmpbar'); if (cb) cb.style.display = s.aba === 'full' ? 'none' : '';
+  const tb = document.getElementById('cs-tipobar'); if (tb) tb.style.display = s.aba === 'full' ? 'none' : '';
+  const ti = document.getElementById('cs-tinfo'); if (ti) ti.textContent = ['aloc', 'inv'].includes(s.aba) && s.tipo !== 'todos' ? 'alocação e inventário são do estoque: não se dividem em Cross e Full (mostra tudo)' : '';
+  s.cxBase = s.tipo; s.pr ||= {}; (s.pr.conf ||= { bl:null, op:null, ab:new Set() }).base = s.tipo;
   const ci = document.getElementById('cs-cinfo'), rr = refCons(); if (ci) ci.textContent = rr ? `(${perTxtPR(rr[0], rr[1])})` : 'escolha as duas datas';
   if (s.aba === 'cross') return carregarIndCX(); if (s.aba === 'geral') return carregarGeralPR(); if (PROC_PR[s.aba]) return carregarProcPR();
   try { const d = await apiCons(s.ini, s.fim); if (s.aba !== 'full') return; state.consDados = d; renderCons(); }
@@ -4141,7 +4152,7 @@ async function carregarGeralPR(){
 }
 function renderGeralPR(){
   const s = state.cons, G = state.consGeral, $c = document.getElementById('cons'); if (!$c || !G) return;
-  const umDia = s.ini === s.fim, P = GERAL_PR.filter(([k]) => G.processos[k]).map(([k, nome, un, cor, aba, base]) => ({ k, nome, un, cor, aba, base, p:G.processos[k].periodo, r:G.processos[k].ref }));
+  const tipo = s.tipo || 'todos', umDia = s.ini === s.fim, P = GERAL_PR.filter(([k, , , , , base]) => G.processos[k] && (tipo === 'todos' || !base || base === tipo)).map(([k, nome, un, cor, aba, base]) => ({ k, nome, un, cor, aba, base, p:G.processos[k].periodo, r:G.processos[k].ref }));
   const Pk = k => P.find(x => x.k === k) || { p:{}, r:{}, cor:'#6b7280', nome:k, un:'' };
   const cfC = Pk('conf_cross'), cfF = Pk('conf_full'), al = Pk('alocacao'), iv = Pk('inventario');
   const tPed = x => { const a = [cfC, cfF].filter(c => c[x].tempo_pedido != null && c[x].pedidos); const n = a.reduce((t, c) => t + c[x].pedidos, 0); return n ? a.reduce((t, c) => t + c[x].tempo_pedido * c[x].pedidos, 0) / n : null; };
@@ -4158,13 +4169,14 @@ function renderGeralPR(){
       ${G.pessoas.map(o => { const hs = P.map(x => o[x.k]?.horas || 0), t = hs.reduce((a, b) => a + b, 0), im = hs.indexOf(Math.max(...hs));
         return `<tr><td style="text-align:left">${esc(o.operador)}</td>${P.map((x, j) => { const c = o[x.k]; return `<td title="${c ? `${fmtN(Math.round(c.vol))} ${x.un} · ${n1CX(c.horas ? c.vol / c.horas : null)} ${x.un}/h · ${c.dias} dia(s)` : ''}" style="${c && t ? `background:rgba(23,79,122,${(0.05 + hs[j] / t * 0.35).toFixed(2)})` : ''}">${c ? n1CX(c.horas) : ''}</td>`; }).join('')}
           <td><b>${n1CX(t)}</b></td><td style="text-align:left">${t ? `<span style="color:${P[im].cor}">●</span> ${P[im].nome} <span class="info">${pctCX(hs[im], t)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '';
-  $c.innerHTML = `<div class="cs-bloco">
-    <div class="cs-cab"><h3>📊 Visão geral</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · comparado com <b>${perTxtPR(G.ref_ini, G.ref_fim)}</b> (ritmos e médias por dia)</span></div>
+  const notaTipo = tipo === 'todos' ? '' : `<div class="aviso" style="margin:0 0 8px">Mostrando só <b>${TIPOS_PR.find(t => t[0] === tipo)[1]}</b> na separação e na conferência${tipo === 'sem_canal' ? ' (a Visão geral não separa "sem canal": veja as abas Separação e Conferência)' : ''}. Alocação e inventário são do estoque e não se dividem por tipo: aparecem inteiros. As horas e o tempo do time somam só o que está na tela.</div>`;
+  $c.innerHTML = `<div class="cs-bloco">${notaTipo}
+    <div class="cs-cab"><h3>📊 Visão geral${tipo !== 'todos' ? ` · ${TIPOS_PR.find(t => t[0] === tipo)[1]}` : ''}</h3><span class="info">${umDia ? dataBR(s.ini) : `${dataBR(s.ini)} a ${dataBR(s.fim)}`}${s.loja !== 'todos' ? ' · ' + esc(nomeLoja(s.loja)) : ''} · comparado com <b>${perTxtPR(G.ref_ini, G.ref_fim)}</b> (ritmos e médias por dia)</span></div>
     <div class="rr-res">
       ${tileCX('Horas efetivas do time', n1CX(totH), `${umDia ? 'no dia' : `${n1CX(totH / Math.max(1, diasT.length))} h por dia`} · soma das pessoas em todos os processos`, '#174f7a')}
       ${P.map(x => tileCX(`${x.nome} · ${x.un}/h`, n1CX(x.p.por_hora), `${difPR(x.p.por_hora, x.r.por_hora)} vs ${n1CX(x.r.por_hora)} na comparação`, x.cor)).join('')}
       ${tileCX('Acuracidade do inventário', iv.p.acuracidade == null ? '–' : pctCX(iv.p.acuracidade, 1), `contagens sem diferença · comparação ${iv.r.acuracidade == null ? '–' : pctCX(iv.r.acuracidade, 1)}`, '#2a9d5c', 'Quantidade anterior = quantidade contada.')}
-      ${tileCX('Conferência · min por pedido', tPed('p') == null ? '–' : n1CX(tPed('p')), `${difPR(tPed('p'), tPed('r'), true)} vs ${n1CX(tPed('r'))} na comparação · Cross ${n1CX(cfC.p.tempo_pedido)} · Full ${n1CX(cfF.p.tempo_pedido)}`, '#1aa0b5')}
+      ${tipo === 'sem_canal' ? '' : tileCX('Conferência · min por pedido', tPed('p') == null ? '–' : n1CX(tPed('p')), `${difPR(tPed('p'), tPed('r'), true)} vs ${n1CX(tPed('r'))} na comparação${tipo === 'todos' ? ` · Cross ${n1CX(cfC.p.tempo_pedido)} · Full ${n1CX(cfF.p.tempo_pedido)}` : ''}`, '#1aa0b5')}
     </div>
     <div class="painel" style="padding:0;overflow-x:auto"><h3 class="cs-sub" style="padding:10px 12px 0">Processos <span class="info">clique para abrir o processo</span></h3>
       <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Processo</th><th>Volume</th><th>Por dia</th><th>vs comp.</th><th>Pessoas</th><th>Horas efetivas</th><th>Horas/dia</th><th>Por hora efetiva</th><th>vs comp.</th><th>% do tempo do time</th></tr></thead><tbody>
@@ -4177,13 +4189,13 @@ function renderGeralPR(){
       <b>Comparação</b> = o período escolhido em "Comparar com" (padrão: as 4 semanas antes do início); ▲ verde é melhor que a comparação (no tempo por pedido, menor é melhor). Cross e Full ficam separados na separação e na conferência: o Full sai em onda e tem outro ritmo.
       <b>Hora efetiva</b>: separação e conferência usam o início e o fim registrados no Seenc; alocação e inventário não têm início/fim, então valem os intervalos entre registros seguidos de até 30 min (+1 min por trecho).</div></div>`;
   $c.querySelectorAll('[data-prab]').forEach(tr => tr.onclick = () => { s.aba = tr.dataset.prab; const bs = tr.dataset.prbase;
-    if (bs && s.aba === 'cross') s.cxBase = bs; if (bs && s.aba === 'conf') { s.pr ||= {}; (s.pr.conf ||= { bl:null, op:null, ab:new Set(), base:'cross' }).base = bs; } document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x.dataset.csa === s.aba)); carregarCons(); });
+    if (bs && s.tipo !== bs) setTipoPR(bs); document.querySelectorAll('[data-csa]').forEach(x => x.classList.toggle('on', x.dataset.csa === s.aba)); carregarCons(); });
   $c.querySelector('#pr-csv-p')?.addEventListener('click', () => baixarCsv(`producao_pessoas_${s.ini}_${s.fim}.csv`, [['Pessoa', ...P.flatMap(x => [`${x.nome} horas`, `${x.nome} ${x.un}`]), 'Total horas'],
     ...G.pessoas.map(o => [o.operador, ...P.flatMap(x => [n1CX(o[x.k]?.horas ?? null), Math.round(o[x.k]?.vol || 0)]), n1CX(P.reduce((t, x) => t + (o[x.k]?.horas || 0), 0))])]));
 }
 async function carregarProcPR(){
   const s = state.cons, U = PROC_PR[s.aba], $c = document.getElementById('cons'); s.pr ||= {}; const f = s.pr[s.aba] ||= { bl:null, op:null, ab:new Set(), base:'cross' };
-  if (U.proc === 'conferencia') f.base ||= 'cross';
+  if (U.proc === 'conferencia') f.base = s.tipo || 'todos';
   if ($c) $c.innerHTML = `<div class="carregando">Lendo ${U.nome.toLowerCase()} do Seenc…</div>`;
   const rr = refCons(), q = (a, b, leve) => `/producao/processo?proc=${U.proc}&ini=${a}&fim=${b}&loja=${s.loja}${f.bl != null ? `&bloco=${f.bl}` : ''}${f.op ? `&operador=${encodeURIComponent(f.op)}` : ''}${U.proc === 'conferencia' ? `&base=${f.base}` : ''}${leve ? '&leve=1' : ''}`;
   try { const [d, r] = await Promise.all([DEMO ? demoProcPR(U.proc, s.ini, s.fim, f.bl, f.op, f.base) : api(q(s.ini, s.fim)),
@@ -4265,7 +4277,7 @@ function renderProcPR(){
       : 'cada item contado (SKU × endereço) é uma contagem; <b>com diferença</b> = quantidade anterior (sistema) ≠ contada. Contagens canceladas ficam fora. <b>Hora efetiva</b> = intervalos entre contagens seguidas da mesma pessoa de até 30 min, +1 min por trecho.'}
       O Seenc grava o horário em minutos: vários registros no mesmo minuto contam juntos. O dia é o do registro.</div></div>`;
   const recarrega = () => carregarProcPR();
-  $c.querySelectorAll('[data-prb]').forEach(b => b.onclick = () => { f.base = b.dataset.prb; recarrega(); });
+  $c.querySelectorAll('[data-prb]').forEach(b => b.onclick = () => { setTipoPR(b.dataset.prb); recarrega(); });
   $c.querySelector('#pr-bl')?.addEventListener('change', e => { f.bl = e.target.value === '' ? null : e.target.value; recarrega(); });
   $c.querySelector('#pr-op')?.addEventListener('change', e => { f.op = e.target.value || null; recarrega(); });
   $c.querySelector('#pr-limpa')?.addEventListener('click', e => { e.preventDefault(); f.bl = null; f.op = null; recarrega(); });
@@ -4282,7 +4294,7 @@ function renderProcPR(){
     ...R.dias.map(d => [d.dia, Math.round(d.vol), P === 'conferencia' ? d.pedidos : d.linhas, d.operadores, hmCX(d.primeira), hmCX(d.ultima), n1CX(d.horas_ef), n1CX(d.horas_ef ? d.vol / d.horas_ef : null), n1CX(d.gap_min), d.div])]));
 }
 async function carregarIndCX(){
-  const s = state.cons, $c = document.getElementById('cons'); s.cxBase ||= 'cross';
+  const s = state.cons, $c = document.getElementById('cons'); s.cxBase = s.tipo || 'todos';
   if ($c) $c.innerHTML = '<div class="carregando">Lendo a separação do Seenc…</div>';
   const rr = refCons(), q = (a, b, leve) => `/cross/indicadores?ini=${a}&fim=${b}&loja=${s.loja}&base=${s.cxBase}${s.cxBl != null ? `&bloco=${s.cxBl}` : ''}${s.cxOp ? `&operador=${encodeURIComponent(s.cxOp)}` : ''}${leve ? '&leve=1' : ''}`;
   try { const [d, r] = await Promise.all([DEMO ? demoCrossInd(s.ini, s.fim, s.cxBase, s.cxBl, s.cxOp) : api(q(s.ini, s.fim)),
@@ -4447,7 +4459,7 @@ function renderIndCX(){
     <div class="info cs-nota"><b>Como ler:</b> pares = quantidade separada no endereço (um item tirado de 2 endereços conta em cada um). <b>Onda</b> = o mesmo operador com o mesmo início e fim de separação.
       <b>Hora efetiva</b> = soma, por operador, do tempo dentro das ondas (as pausas entre ondas não contam); quando o Seenc grava início e fim quase iguais (comum no Full), vale o tempo entre os bipes da onda, sem as pausas acima de 30 min. <b>Intervalo entre bipagens</b> = tempo entre um "Separado em" e o próximo do mesmo operador; o Seenc grava em minutos, então várias bipagens no mesmo minuto contam 0.
       O "Separado em" define o dia.</div></div>`;
-  $c.querySelectorAll('[data-cxb]').forEach(b => b.onclick = () => { s.cxBase = b.dataset.cxb; carregarIndCX(); });
+  $c.querySelectorAll('[data-cxb]').forEach(b => b.onclick = () => { setTipoPR(b.dataset.cxb); carregarIndCX(); });
   $c.querySelectorAll('[data-cxb4g]').forEach(b => b.onclick = () => { s.cxB4g = b.dataset.cxb4g; renderIndCX(); });
   $c.querySelector('#cx-bl')?.addEventListener('change', e => { s.cxBl = e.target.value === '' ? null : e.target.value; carregarIndCX(); });
   $c.querySelector('#cx-op')?.addEventListener('change', e => { s.cxOp = e.target.value || null; carregarIndCX(); });
