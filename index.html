@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261201-a';
+const VERSAO_PORTAL = '20261201-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13356,8 +13356,8 @@ async function detalheEnderecoEST(P, titulo){
 }
 // ficha de inventário: data do inventário feito no Seenc e (se puder) registrar no portal
 function imprimirEnderecosEST(P){
-  const pe = pode('estoque', 'editar'), s = state.est; s.imp ||= { registrar:pe, por:'predio' };
-  const o = s.imp; if (!pe) o.registrar = false; o.data = hojeBRT();
+  const pe = pode('estoque', 'editar'), s = state.est; s.imp ||= { por:'predio' };
+  const o = s.imp; o.registrar = pe; o.data = hojeBRT();   // registrar vem sempre marcado (antes lembrava o "desmarcado" da vez anterior)
   const nPr = new Set(P.map(predioEST)).size;
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg);
   const D = state.estDados, velho = (D?.estoques || []).filter(e => (Date.now() - new Date(e.em)) / 3.6e6 > 6);
@@ -13371,8 +13371,18 @@ function imprimirEnderecosEST(P){
       ${pe ? `<label><input type="checkbox" id="ei-reg" ${o.registrar ? 'checked' : ''}><span>Registrar no portal como inventariado nesta data<br><small>Fica no histórico e marca o prédio como inventariado na tela.</small></span></label>` : ''}
     </div>
     ${velho.length ? `<div class="aviso">O estoque no portal é de ${velho.map(e => `${esc(nomeLoja(e.loja))} ${quando(e.em)}`).join(', ')}. Se o inventário foi ajustado no Seenc depois disso, a ficha sai com o saldo antigo: suba antes o "Estoque alocado por posição" do Seenc em Ressuprimento - Cross.</div>` : ''}
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn pri" id="ei-ok">🖨 Imprimir</button></div></div>`;
+    ${pe ? '' : '<div class="aviso">Seu acesso a Gestão - Estoque é só de visualização: a ficha sai, mas o inventário <b>não fica registrado</b> no portal. Peça a um administrador o nível "editar".</div>'}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">${pe ? '<button class="btn" id="ei-so">✓ Só registrar (sem imprimir)</button>' : ''}<button class="btn pri" id="ei-ok">🖨 Imprimir</button></div></div>`;
   dlg.querySelector('[data-x]').onclick = () => dlg.remove();
+  const soReg = dlg.querySelector('#ei-so'); if (soReg) soReg.onclick = async () => {
+    o.data = dlg.querySelector('#ei-data').value; const qs = dlg.querySelector('#ei-quem'); o.quemId = qs.value || null;
+    if (!o.data || o.data > hojeBRT()) return avisar('Informe a data do inventário (hoje ou antes)', true);
+    if (!o.quemId) return avisar('Escolha quem fez o inventário', true);
+    soReg.disabled = true; soReg.textContent = 'Registrando…';
+    try { await apiEST('/estoque/inventario', { loja:s.loja, posicoes:P, data:o.data, pessoa:o.quemId }); dlg.remove();
+      avisar(`Inventário de ${dataBR(o.data)} registrado em ${fmtN(nPr)} prédio(s)`); P.forEach(p => s.sel.delete(p)); carregarEST(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); soReg.disabled = false; soReg.textContent = '✓ Só registrar (sem imprimir)'; }
+  };
   dlg.querySelector('#ei-ok').onclick = async ev => {
     const b = ev.target; o.data = dlg.querySelector('#ei-data').value; o.por = dlg.querySelector('#ei-por').value; o.registrar = !!dlg.querySelector('#ei-reg')?.checked; const qs = dlg.querySelector('#ei-quem'); o.quemId = qs.value || null; o.quem = o.quemId ? qs.selectedOptions[0].textContent : '';
     if (!o.data || o.data > hojeBRT()) return avisar('Informe a data do inventário (hoje ou antes)', true);
@@ -13547,11 +13557,13 @@ async function corpoMapaEST(){
   catch (e) { if (e instanceof SemSessao) throw e; $b.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 // andares que existem no estoque do bloco (ex.: Bloco 4 = A1, A2, A3)
-const andaresMapaEST = M => [...new Set(M.linhas.map(l => +partesPosPk(l.pos).andar).filter(a => a > 0))].sort((a, b) => a - b);
+// andares do bloco: o que o croqui diz (desenho.andares); sem isso, Bloco 4 = 3 (A1 a A3) e os outros = 1 (prédio = um andar só)
+const nAndaresEST = M => Number(M.layout?.desenho?.andares) || (String(M.layout?.bloco) === '4' ? 3 : 1);
+const andaresMapaEST = M => { const n = nAndaresEST(M); return n > 1 ? Array.from({ length:n }, (_, i) => i + 1) : []; };
 // junta estoque, vendas, marcas, bloqueios e inventário por prédio do croqui
 // andar = só aquele andar (cada prédio vira o andar escolhido; a capacidade é a do prédio dividida pelos andares)
 function prepararMapaEST(M, andar = ''){
-  const nAnd = Math.max(1, andaresMapaEST(M).length);
+  const nAnd = nAndaresEST(M), foraAndar = nAnd > 1 ? M.linhas.filter(l => +partesPosPk(l.pos).andar > nAnd) : [];
   if (andar) M = { ...M, linhas:M.linhas.filter(l => +partesPosPk(l.pos).andar === +andar) };
   const D = M.layout.desenho, cap0 = (Number(M.layout.cap_padrao) || 360) / (andar ? nAnd : 1), ent = D.entrada?.x ?? D.largura / 2, cel = 12.45;
   const P = new Map(); D.posicoes.forEach(p => P.set(`${p.rua}-${p.predio}`, { ...p, key:`${p.rua}-${p.predio}`, cx:p.x + p.w / 2, linhas:[], pares:0, bloq:null, inv:null, pos:null }));
@@ -13580,7 +13592,8 @@ function prepararMapaEST(M, andar = ''){
   pos.filter(p => p.bloq).forEach(p => p.zona = 'bloqueado');
   const marcas = [...new Set(ord.map(m => m.marca))].map(n => ({ n, pares:ord.filter(m => m.marca === n).reduce((t, m) => t + m.pares, 0) })).sort((a, b) => b.pares - a.pares);
   const corMarca = {}; marcas.forEach((m, i) => corMarca[m.n] = i < CORES_MARCA.length ? CORES_MARCA[i] : '#9aa5b5');
-  return { M, D, cap0, P, pos, MOD, modelos:ord, marcas, corMarca, fora:[...fora.values()].sort((a, b) => b.pares - a.pares), dias, andar, nAnd };
+  return { M, D, cap0, P, pos, MOD, modelos:ord, marcas, corMarca, fora:[...fora.values()].sort((a, b) => b.pares - a.pares), dias, andar, nAnd,
+    foraAndar:{ end:new Set(foraAndar.map(l => l.pos)).size, pares:foraAndar.reduce((t, l) => t + l.q, 0) } };
 }
 // conteúdo de um prédio: modelos com pares, marca e curva
 const modelosDoPredioEST = (Z, p) => [...Z.MOD.values()].filter(m => m.frag.has(p.key)).map(m => ({ m, q:m.frag.get(p.key) })).sort((a, b) => b.q - a.q);
@@ -13638,7 +13651,8 @@ function desenhaMapaEST(){
       <span class="is-chips">${[['ocupacao', 'Ocupação'], ['curva', 'Curva'], ['marca', 'Marca'], ['inventario', 'Inventário'], ['zona', 'Frente / fundo']].map(([k, t]) => `<button class="is-chip ${s.mmodo === k ? 'on' : ''}" data-mm="${k}">${t}</button>`).join('')}</span>
       <input id="mp-q" placeholder="Destacar SKU, modelo ou marca" value="${esc(s.mq || '')}" style="width:220px">
       <button class="is-chip ${s.mfull ? 'on' : ''}" id="mp-full" title="Por padrão a curva usa só as vendas do Cross (API + Seenc). Ligue para somar as vendas Full.">${s.mfull ? '✓' : '+'} vendas Full na curva</button>
-      ${Z.nAnd > 1 ? `<span class="is-chips"><span>Andar</span>${['', ...andaresMapaEST(M)].map(a => `<button class="is-chip ${String(s.mandar || '') === String(a) ? 'on' : ''}" data-ma="${a}">${a ? 'A' + a : 'Todos'}</button>`).join('')}</span>` : ''}
+      ${Z.nAnd > 1 ? `<span class="is-chips"><span>Andar</span>${['', ...andaresMapaEST(M)].map(a => `<button class="is-chip ${String(s.mandar || '') === String(a) ? 'on' : ''}" data-ma="${a}">${a ? 'A' + a : 'Todos'}</button>`).join('')}</span>
+        ${Z.foraAndar.pares ? `<span class="info" title="O Bloco ${esc(M.layout.bloco)} tem ${Z.nAnd} andares; esses endereços aparecem só em &quot;Todos&quot;. Confira o cadastro de endereços no Seenc.">⚠ ${fmtN(Z.foraAndar.pares)} pares em ${fmtN(Z.foraAndar.end)} endereço(s) acima do A${Z.nAnd}</span>` : ''}` : ''}
       <span class="is-chips"><span>Zoom</span>${[1, 2, 3].map(z => `<button class="is-chip ${s.mzoom === z ? 'on' : ''}" data-mz="${z}">${z === 1 ? 'inteiro' : z + '×'}</button>`).join('')}</span>
       <span style="flex:1"></span>
       ${ed ? `<button class="btn ${s.mbloq ? 'pri' : ''}" id="mp-bq">${s.mbloq ? '✓ Selecionando prédios' : '⛔ Bloquear prédios'}</button>` : ''}
@@ -13752,7 +13766,7 @@ function planoReorgEST(Z, fases, alvo = 0.9, ordem){
     const ch = `${l.sku}|${l.pos}`, it = S.get(ch) || S.set(ch, { sku:l.sku, produto:l.produto, pos:l.pos, q:0 }).get(ch); it.q += l.q; };
   // endereço de destino: o mesmo andar de onde o SKU sai (Bloco 4: A1/A2/A3), no prédio novo
   const paraEnd = (k, i) => { if (ehFora(k)) return k.slice(2); const P0 = Z.P.get(k), a = (String(i.pos || '').match(/-A(\d+)$/) || [])[1];
-    if (a && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
+    if (a && Z.nAnd > 1 && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
     return endReal(k); };
   Z.pos.forEach(p => p.linhas.forEach(l => { if (l.q > 0) addP(p.key, l); }));
   Z.fora.forEach(f => f.linhas.forEach(l => { if (l.q > 0) addP('F|' + f.pos, l); }));
