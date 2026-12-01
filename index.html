@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261130-d';
+const VERSAO_PORTAL = '20261201-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -1318,6 +1318,7 @@ function telaFull(){
   if (params.get('romaneio') && !s.linkRomUsado) { s.vista = 'romaneios'; s.romIr = params.get('romaneio').replace(/\D/g, ''); s.linkRomUsado = true; }
   if (s.vista === 'romaneios') return telaRomaneios();
   if (s.vista === 'resumo') return telaResumoFull();
+  if (s.vista === 'detalhe') return telaDetalheFull();
   if (s.vista === 'meli') return telaMeliFull();
   if (s.vista === 'pont') return telaPontualFull();
   if (s.vista === 'plan' && pode('full_plan', 'ver')) return telaPlanejamento();
@@ -1972,7 +1973,76 @@ function barraRomaneios(s){
     <div id="rom"><div class="carregando">Carregando romaneios…</div></div>
     <div id="gaveta" hidden></div>`;
 }
-const abasVistaFull = s => `<div class="abas vista-full">${[...(pode('full_plan', 'ver') ? [['plan','🗂 Planejamento']] : []), ['envios','Envios'],['romaneios','🚚 Romaneios'],['pont','🕒 Pontualidade'],['meli','📥 MELI'],['resumo','📊 Resumo'], ...(pode('full_comercial', 'ver') ? [['comercial','💰 Comercial']] : []), ...(pode('full', 'gerir') ? [['tempos','⏱ Tempos e equipe']] : [])].map(([k, t]) => `<button data-vista="${k}" class="${s.vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+const abasVistaFull = s => `<div class="abas vista-full">${[...(pode('full_plan', 'ver') ? [['plan','🗂 Planejamento']] : []), ['envios','Envios'],['detalhe','🔎 Detalhado'],['romaneios','🚚 Romaneios'],['pont','🕒 Pontualidade'],['meli','📥 MELI'],['resumo','📊 Resumo'], ...(pode('full_comercial', 'ver') ? [['comercial','💰 Comercial']] : []), ...(pode('full', 'gerir') ? [['tempos','⏱ Tempos e equipe']] : [])].map(([k, t]) => `<button data-vista="${k}" class="${s.vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+/* =================== FULL · DETALHADO: item a item de cada envio ("esse SKU foi? em qual pedido?") =================== */
+const FONTES_DF = { plano:['Plano', '#566074', 'o que estava no plano aprovado'], seenc:['Seenc · conferido', '#1a7a3e', 'bipado na conferência do Seenc (forma/perfil Full)'], meli:['MELI · recebido', '#c9a400', 'relatório de recebimento do Mercado Livre'] };
+function telaDetalheFull(){
+  const s = state.full, d = s.df ||= { ini:addDias(hojeBRT(), -60), fim:hojeBRT(), loja:'todos', st:'todos', fonte:'todos', ped:'', q:'' };
+  $app.innerHTML = `
+    <div class="barra"><h2>Gestão - FULL</h2>${abasVistaFull(s)}</div>
+    <div class="barra" style="flex-wrap:wrap;gap:8px">
+      <span class="datas" title="Data de expedição">Expedição <input type="date" id="df-ini" value="${d.ini}"> até <input type="date" id="df-fim" value="${d.fim}"></span>
+      <select id="df-loja"><option value="todos">Todas as lojas</option>${state.cnpjs.map(c => `<option value="${c.id}" ${d.loja === c.id ? 'selected' : ''}>${esc(nomeLoja(c.id))}</option>`).join('')}</select>
+      <select id="df-st"><option value="todos">Todos os status</option>${ORDEM_FULL.filter(k => k !== 'cancelado').map(k => `<option value="${k}" ${d.st === k ? 'selected' : ''}>${ST_FULL[k].rot}</option>`).join('')}<option value="sem" ${d.st === 'sem' ? 'selected' : ''}>Sem envio cadastrado</option></select>
+      <select id="df-fonte"><option value="todos">Todas as fontes</option>${Object.entries(FONTES_DF).map(([k, f]) => `<option value="${k}" ${d.fonte === k ? 'selected' : ''}>${f[0]}</option>`).join('')}</select>
+      <input id="df-ped" class="campo" placeholder="Pedido" value="${esc(d.ped)}" style="width:120px">
+      <input id="df-q" class="campo" placeholder="SKU, produto, cor ou MLB" value="${esc(d.q)}" style="width:220px">
+      <span style="flex:1"></span><button class="btn" id="df-csv">⇩ CSV</button><button class="btn" id="df-atu">Atualizar</button></div>
+    <div id="df"><div class="carregando">Carregando os itens dos envios…</div></div>`;
+  ligarAbasVista();
+  const $ = k => document.getElementById(k);
+  const per = () => { let a = $('df-ini').value, b = $('df-fim').value; if (!a || !b) return; if (b < a) [a, b] = [b, a]; d.ini = a; d.fim = b; carregarDetalheFull(); };
+  $('df-ini').onchange = per; $('df-fim').onchange = per; $('df-atu').onclick = carregarDetalheFull;
+  $('df-loja').onchange = () => { d.loja = $('df-loja').value; carregarDetalheFull(); };
+  $('df-st').onchange = () => { d.st = $('df-st').value; renderDetalheFull(); };
+  $('df-fonte').onchange = () => { d.fonte = $('df-fonte').value; renderDetalheFull(); };
+  let t; const dig = (id, k) => { $(id).oninput = () => { d[k] = $(id).value; clearTimeout(t); t = setTimeout(renderDetalheFull, 250); }; };
+  dig('df-ped', 'ped'); dig('df-q', 'q');
+  $('df-csv').onclick = () => { const L = filtraDetalheFull(); if (!L.length) return avisar('Nada para baixar com esses filtros', true);
+    baixarCsv(`full_detalhado_${d.ini}_${d.fim}.csv`, [['Loja', 'Pedido', 'Plataforma', 'Expedição', 'Status', 'Fonte', 'SKU', 'Produto', 'Cor', 'Tamanho', 'MLB', 'Qtd', 'Observação'],
+      ...L.map(l => [l.loja, l.pedido || '', l.plataforma ? nomePlat(l.plataforma) : '', l.data || '', l.status ? ST_FULL[l.status]?.rot || l.status : 'sem envio', FONTES_DF[l.fonte][0], l.sku || '', l.produto, l.cor, l.tam, l.mlb, l.qtd, l.obs])]); };
+  carregarDetalheFull();
+}
+function demoDetalheFull(ini, fim){
+  demoPlanIni(); const L = [], r = i => ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+  DEMO_FULL.envios.filter(e => e.data_expedicao >= ini && e.data_expedicao <= fim && e.status !== 'cancelado').forEach((e, n) => {
+    const cab = { loja:e.cnpj_id, pedido:e.pedido, plataforma:e.plataforma || 'meli', data:e.data_expedicao, status:e.status, envio_id:e.id };
+    for (let k = 0; k < 6; k++) { const mod = ['5469-121-26528', '7088-100-20081', '1389-133-28864', '5800-105-7815', '1220-315-7286', '8384-768-28134'][(n + k) % 6], cor = ['PTO', 'BCO', 'NUDE', 'CAR'][(n + k) % 4];
+      for (const tam of ['34', '35', '36', '37']) { const q = 1 + Math.floor(r(n * 31 + k * 7 + +tam) * 6);
+        L.push({ ...cab, fonte:'plano', sku:null, produto:mod, cor, tam, mlb:`MLB${3400000000 + n * 100 + k}`, qtd:q, obs:'' });
+        if (['aguardando_envio', 'expedido', 'etiquetagem'].includes(e.status)) L.push({ ...cab, fonte:'seenc', sku:`${mod}-${cor}-${tam}`, produto:`Sandália ${mod}`, cor:'', tam, mlb:'', qtd:q - (r(n + k + +tam) > .9 ? 1 : 0), obs:`conferido ${dataBR(e.data_expedicao)} · Nathan Marques` });
+        if (e.status === 'expedido' && e.meli) L.push({ ...cab, fonte:'meli', sku:`${mod}-${cor}-${tam}`, produto:`${mod} ${cor} ${tam}`, cor:'', tam:'', mlb:`MLB${3400000000 + n * 100 + k}`, qtd:q, obs:`processadas ${q} · aptas ${q}` }); } } });
+  return { ini, fim, linhas:L };
+}
+async function carregarDetalheFull(){
+  const d = state.full.df, $c = document.getElementById('df'); if ($c) $c.innerHTML = '<div class="carregando">Carregando os itens dos envios…</div>';
+  try { const R = DEMO ? demoDetalheFull(d.ini, d.fim) : await apiFull(`/full/detalhado?ini=${d.ini}&fim=${d.fim}${d.loja !== 'todos' ? `&loja=${d.loja}` : ''}`);
+    if (state.full.vista !== 'detalhe') return; state.fullDet = R; renderDetalheFull(); }
+  catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
+}
+function filtraDetalheFull(){
+  const d = state.full.df, R = state.fullDet; if (!R) return [];
+  const q = semAcento(d.q || '').toUpperCase().trim().split(/\s+/).filter(Boolean), ped = String(d.ped || '').replace(/\D/g, '');
+  return R.linhas.filter(l => (d.loja === 'todos' || l.loja === d.loja) && (d.fonte === 'todos' || l.fonte === d.fonte)
+    && (d.st === 'todos' || (d.st === 'sem' ? !l.status : l.status === d.st)) && (!ped || String(l.pedido || '').replace(/\D/g, '').includes(ped))
+    && (!q.length || (t => q.every(w => t.includes(w)))(semAcento(`${l.sku || ''} ${l.produto} ${l.cor} ${l.tam} ${l.mlb}`).toUpperCase())));
+}
+function renderDetalheFull(){
+  const d = state.full.df, R = state.fullDet, $c = document.getElementById('df'); if (!$c || !R) return;
+  const L = filtraDetalheFull(), MAX = 1500, peds = new Set(L.map(l => `${l.loja}|${l.pedido}`)), soma = f => L.filter(l => l.fonte === f).reduce((t, l) => t + l.qtd, 0);
+  $c.innerHTML = `<div class="info" style="margin:4px 0 8px">${fmtN(L.length)} linha(s) em ${fmtN(peds.size)} pedido(s) · plano ${fmtN(soma('plano'))} pares · conferido no Seenc ${fmtN(soma('seenc'))} · declarado no MELI ${fmtN(soma('meli'))}
+      ${R.limite ? ' · <b>a conferência do Seenc passou do limite de linhas: encurte o período</b>' : ''}${L.length > MAX ? ` · mostrando as ${fmtN(MAX)} primeiras (use os filtros ou baixe o CSV)` : ''}</div>
+    ${L.length ? `<div class="es-wrap" style="max-height:68vh"><table class="es-tab"><thead><tr><th>Loja</th><th>Pedido</th><th>Expedição</th><th>Status</th><th>Fonte</th><th>SKU / produto</th><th>Cor</th><th>Tam.</th><th>MLB</th><th class="n">Qtd</th><th>Observação</th></tr></thead><tbody>
+      ${L.slice(0, MAX).map(l => { const f = FONTES_DF[l.fonte], st = l.status ? ST_FULL[l.status] : null;
+        return `<tr><td>${tagLoja(l.loja)}</td><td class="end">${l.envio_id ? `<a href="#" data-dfe="${esc(String(l.pedido || '').replace(/\D/g, ''))}" data-dfl="${esc(l.loja)}">${esc(l.pedido || '')}</a>` : esc(l.pedido || '')} ${chipPlat(l.plataforma)}</td><td>${l.data ? dataBR(l.data) : ''}</td>
+          <td>${st ? `<span style="color:${st.cor};background:${st.fundo};padding:2px 7px;border-radius:10px;white-space:nowrap;font-size:12px">${st.rot}</span>` : '<span class="info">sem envio</span>'}</td>
+          <td><span title="${esc(f[2])}" style="color:#fff;background:${f[1]};padding:2px 7px;border-radius:10px;white-space:nowrap;font-size:12px">${f[0]}</span></td>
+          <td class="end">${l.sku ? `<b>${esc(l.sku)}</b>${l.produto ? `<br><span class="info" style="font-family:inherit">${esc(l.produto)}</span>` : ''}` : esc(l.produto)}</td><td>${esc(l.cor)}</td><td>${esc(l.tam)}</td><td class="end">${esc(l.mlb)}</td>
+          <td class="n">${fmtN(l.qtd)}</td><td class="info">${esc(l.obs || '')}</td></tr>`; }).join('')}</tbody></table></div>`
+      : '<div class="vazio">Nenhum item com esses filtros.</div>'}
+    <div class="info cs-nota"><b>Fontes:</b> <b>Plano</b> = o que estava no plano aprovado da coleta (produto, cor e numeração) · <b>Seenc · conferido</b> = SKU bipado na conferência para expedição com forma/perfil Full (o que de fato foi; vem do robô/upload do Seenc) · <b>MELI · recebido</b> = o relatório de recebimento importado no envio. Clique no pedido para abrir o envio.</div>`;
+  $c.querySelectorAll('[data-dfe]').forEach(a => a.onclick = ev => { ev.preventDefault(); const s = state.full; s.vista = 'envios'; s.aba = 'todos'; s.per = 'outro'; s.ini = d.ini; s.fim = d.fim; s.irPara = { pedido:a.dataset.dfe, loja:a.dataset.dfl }; telaFull(); });
+}
 function ligarAbasVista(){
   document.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { if (state.full.vista === b.dataset.vista) return;
     if (state.planSujo && !confirmaDupla(b, 'Coleta sem salvar: clique de novo para sair')) return; state.planSujo = false; if (state.full.plan) state.full.plan.aberto = null; state.full.vista = b.dataset.vista; state.full.aberto = null; state.full.romAberto = null; telaFull(); });
@@ -13051,13 +13121,22 @@ const DEMO_MAPA = (() => {
   const inventarios = {}; pos.forEach((p, i) => { if (r(i, 41) < .4) inventarios[`AR2-BL1-RUA${p.rua}-P${p.predio}-A1`] = { em:addDias(hojeBRT(), -Math.floor(r(i, 42) * 150)), por:'Ana Lima' }; });
   return { layout:{ bloco:'1', nome:'Bloco 1', cnpj_id:'DIGOS', cap_padrao:360, desenho }, linhas, por_sku, inventarios, bloqueios:[{ id:1, rua:1, predio:61, motivo:'infiltração', desde:addDias(hojeBRT(), -3), por:'douglas' }], marcas:{}, seq:2 };
 })();
+// Bloco 4 da demonstração: o mesmo croqui do script 68, com 3 andares por prédio
+const DEMO_MAPA4 = (() => {
+  const r = (i, k) => { const x = Math.sin(i * 7.77 + k * 31.1) * 43758.5453; return x - Math.floor(x); }, desenho = {"largura":229.2,"altura":190,"contorno":[5,56,224.2,130],"ruas":[{"nome":"R12","x":10.0,"y":58,"w":24.8,"h":6},{"nome":"R11","x":42.8,"y":58,"w":24.8,"h":6},{"nome":"R10","x":75.6,"y":58,"w":24.8,"h":6},{"nome":"R9","x":108.39999999999999,"y":58,"w":24.8,"h":6},{"nome":"R8","x":141.2,"y":58,"w":24.8,"h":6},{"nome":"R7","x":10.0,"y":124,"w":24.8,"h":6},{"nome":"R6","x":42.8,"y":124,"w":24.8,"h":6},{"nome":"R5","x":75.6,"y":124,"w":24.8,"h":6},{"nome":"R4","x":108.39999999999999,"y":124,"w":24.8,"h":6},{"nome":"R3","x":141.2,"y":124,"w":24.8,"h":6},{"nome":"R2","x":174.0,"y":124,"w":24.8,"h":6},{"nome":"R1","x":206.79999999999998,"y":124,"w":12.4,"h":6}],"portas":[{"nome":"ENTRADA BLOCO 4","x":99.6,"y":180,"w":30,"h":5,"principal":true}],"entrada":{"x":114.6,"y":182},"posicoes":[{"rua":12,"predio":14,"x":10.0,"y":65.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":13,"x":22.4,"y":65.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":12,"x":10.0,"y":72.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":11,"x":22.4,"y":72.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":10,"x":10.0,"y":79.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":9,"x":22.4,"y":79.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":8,"x":10.0,"y":86.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":7,"x":22.4,"y":86.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":6,"x":10.0,"y":93.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":5,"x":22.4,"y":93.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":4,"x":10.0,"y":101.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":3,"x":22.4,"y":101.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":12,"predio":2,"x":10.0,"y":108.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":12,"predio":1,"x":22.4,"y":108.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":14,"x":42.8,"y":65.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":13,"x":55.2,"y":65.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":12,"x":42.8,"y":72.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":11,"x":55.2,"y":72.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":10,"x":42.8,"y":79.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":9,"x":55.2,"y":79.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":8,"x":42.8,"y":86.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":7,"x":55.2,"y":86.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":6,"x":42.8,"y":93.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":5,"x":55.2,"y":93.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":4,"x":42.8,"y":101.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":3,"x":55.2,"y":101.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":11,"predio":2,"x":42.8,"y":108.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":11,"predio":1,"x":55.2,"y":108.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":14,"x":75.6,"y":65.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":13,"x":88.0,"y":65.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":12,"x":75.6,"y":72.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":11,"x":88.0,"y":72.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":10,"x":75.6,"y":79.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":9,"x":88.0,"y":79.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":8,"x":75.6,"y":86.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":7,"x":88.0,"y":86.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":6,"x":75.6,"y":93.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":5,"x":88.0,"y":93.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":4,"x":75.6,"y":101.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":3,"x":88.0,"y":101.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":10,"predio":2,"x":75.6,"y":108.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":10,"predio":1,"x":88.0,"y":108.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":14,"x":108.4,"y":65.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":13,"x":120.8,"y":65.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":12,"x":108.4,"y":72.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":11,"x":120.8,"y":72.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":10,"x":108.4,"y":79.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":9,"x":120.8,"y":79.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":8,"x":108.4,"y":86.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":7,"x":120.8,"y":86.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":6,"x":108.4,"y":93.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":5,"x":120.8,"y":93.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":4,"x":108.4,"y":101.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":3,"x":120.8,"y":101.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":9,"predio":2,"x":108.4,"y":108.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":9,"predio":1,"x":120.8,"y":108.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":14,"x":141.2,"y":65.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":13,"x":153.6,"y":65.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":12,"x":141.2,"y":72.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":11,"x":153.6,"y":72.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":10,"x":141.2,"y":79.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":9,"x":153.6,"y":79.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":8,"x":141.2,"y":86.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":7,"x":153.6,"y":86.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":6,"x":141.2,"y":93.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":5,"x":153.6,"y":93.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":4,"x":141.2,"y":101.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":3,"x":153.6,"y":101.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":8,"predio":2,"x":141.2,"y":108.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":8,"predio":1,"x":153.6,"y":108.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":12,"x":10.0,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":7,"predio":9,"x":22.4,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":10,"x":10.0,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":7,"predio":7,"x":22.4,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":8,"x":10.0,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":7,"predio":5,"x":22.4,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":6,"x":10.0,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":7,"predio":3,"x":22.4,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":4,"x":10.0,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":7,"predio":1,"x":22.4,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":7,"predio":2,"x":10.0,"y":167.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":10,"x":42.8,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":11,"x":55.2,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":6,"predio":8,"x":42.8,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":9,"x":55.2,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":6,"predio":6,"x":42.8,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":7,"x":55.2,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":6,"predio":4,"x":42.8,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":5,"x":55.2,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":6,"predio":2,"x":42.8,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":6,"predio":3,"x":55.2,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":6,"predio":1,"x":55.2,"y":167.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":12,"x":75.6,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":13,"x":88.0,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":10,"x":75.6,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":11,"x":88.0,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":8,"x":75.6,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":9,"x":88.0,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":6,"x":75.6,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":7,"x":88.0,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":4,"x":75.6,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":5,"x":88.0,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":5,"predio":2,"x":75.6,"y":167.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":5,"predio":3,"x":88.0,"y":167.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":14,"x":108.4,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":13,"x":120.8,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":12,"x":108.4,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":11,"x":120.8,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":10,"x":108.4,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":9,"x":120.8,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":8,"x":108.4,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":7,"x":120.8,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":6,"x":108.4,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":5,"x":120.8,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":4,"predio":4,"x":108.4,"y":167.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":4,"predio":3,"x":120.8,"y":167.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":14,"x":141.2,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":13,"x":153.6,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":12,"x":141.2,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":11,"x":153.6,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":10,"x":141.2,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":9,"x":153.6,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":8,"x":141.2,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":7,"x":153.6,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":6,"x":141.2,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":5,"x":153.6,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":3,"predio":4,"x":141.2,"y":167.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":3,"predio":3,"x":153.6,"y":167.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":14,"x":174.0,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":2,"predio":11,"x":186.4,"y":131.0,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":12,"x":174.0,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":2,"predio":9,"x":186.4,"y":138.2,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":10,"x":174.0,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":2,"predio":7,"x":186.4,"y":145.4,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":8,"x":174.0,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":2,"predio":5,"x":186.4,"y":152.6,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":6,"x":174.0,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"},{"rua":2,"predio":3,"x":186.4,"y":159.8,"w":12.4,"h":7.2,"lado":"dir"},{"rua":2,"predio":4,"x":174.0,"y":167.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":1,"predio":6,"x":206.8,"y":131.0,"w":12.4,"h":7.2,"lado":"esq"},{"rua":1,"predio":5,"x":206.8,"y":138.2,"w":12.4,"h":7.2,"lado":"esq"},{"rua":1,"predio":4,"x":206.8,"y":145.4,"w":12.4,"h":7.2,"lado":"esq"},{"rua":1,"predio":3,"x":206.8,"y":152.6,"w":12.4,"h":7.2,"lado":"esq"},{"rua":1,"predio":2,"x":206.8,"y":159.8,"w":12.4,"h":7.2,"lado":"esq"}]};
+  const P = [['5338-211', 'Bota Moleca 5338-211'], ['5561-101', 'Sandália Moleca 5561-101'], ['2740-201', 'Tênis Molekinha 2740-201'], ['7226-102', 'Tamanco Modare 7226-102'], ['1230-112', 'Sandália Vizzano 1230-112'], ['4290-110', 'Chinelo Beira Rio 4290-110']];
+  const linhas = []; desenho.posicoes.forEach((p, i) => { for (let a = 1; a <= 3; a++) { if (r(i, a) < .25) continue; const m = P[Math.floor(r(i, a + 9) * P.length)], cor = ['PT', 'BC'][a % 2];
+    for (let t = 34; t <= 38; t++) if (r(i * 3 + a, t) > .3) linhas.push({ pos:`AR2-BL4-RUA${p.rua}-P${p.predio}-A${a}`, sku:`${m[0]}-${cor}-${t}`, produto:m[1], q:(a === 3 ? 1 : 3) + Math.floor(r(i + a, t) * (a === 3 ? 3 : 8)) }); } });
+  const por_sku = {}; linhas.forEach((l, i) => { const v = Math.floor(r(i, 5) ** 3 * 30); if (v) por_sku[l.sku] = (por_sku[l.sku] || 0) + v; });
+  return { layout:{ bloco:'4', nome:'Bloco 4', cnpj_id:'DIGOS', cap_padrao:180, desenho }, linhas, por_sku, inventarios:{}, bloqueios:[], marcas:{}, seq:2 };
+})();
 function demoMapaEST(path, corpo){
-  const D = DEMO_MAPA;
+  const bl = String(corpo?.bloco || new URLSearchParams(path.split('?')[1] || '').get('bloco') || '1'), D = bl === '4' ? DEMO_MAPA4 : DEMO_MAPA; path = path.split('?')[0];
   if (path === '/estoque/bloqueio') { (corpo.predios || []).forEach(p => { if (!D.bloqueios.some(b => b.rua === corpo.rua && b.predio === p)) D.bloqueios.push({ id:D.seq++, rua:corpo.rua, predio:p, motivo:corpo.motivo, desde:hojeBRT(), por:'demonstracao' }); }); return { ok:true }; }
   if (path === '/estoque/bloqueio/liberar') { D.bloqueios = D.bloqueios.filter(b => !corpo.ids.includes(b.id)); return { ok:true }; }
   if (path === '/estoque/capacidade') { D.layout.cap_padrao = corpo.cap_padrao; D.layout.params = { ...(D.layout.params || {}), alvo:corpo.alvo, vagas:corpo.vagas }; return { ok:true }; }
   if (path === '/estoque/marca') { if (corpo.marca) D.marcas[corpo.pai] = corpo.marca; else delete D.marcas[corpo.pai]; return { ok:true }; }
-  return { hoje:hojeBRT(), bloco:'1', blocos:[{ bloco:'1', nome:'Bloco 1' }], layout:D.layout, estoque:{ em:DEMO_EST.em, origem:'agendada' }, linhas:D.linhas,
+  return { hoje:hojeBRT(), bloco:D.layout.bloco, blocos:[{ bloco:'1', nome:'Bloco 1' }, { bloco:'4', nome:'Bloco 4' }], layout:D.layout, estoque:{ em:DEMO_EST.em, origem:'agendada' }, linhas:D.linhas,
     vendas:{ dias:28, de:addDias(hojeBRT(), -28), ate:addDias(hojeBRT(), -1), por_sku:D.por_sku }, bloqueios:[...D.bloqueios], marcas:{ ...D.marcas }, inventarios:D.inventarios };
 }
 const nomeDemoEST = login => ({ 'ana.lima@valenro':'Ana Lima', 'bruno.costa@valenro':'Bruno Costa', 'carla.nunes@valenro':'Carla Nunes', 'diego.alves@valenro':'Diego Alves', 'fernanda.rocha@valenro':'Fernanda Rocha' })[login] || null;
@@ -13066,7 +13145,7 @@ async function apiEST(path, corpo){
   if (path.startsWith('/ressuprimento/estoque')) return { ok:true, lojas:(corpo.lojas || []).map(l => ({ loja:l, status:'parcial', ate:3000, total:4821 })) };
   if (path.startsWith('/ressuprimento/arquivo')) { DEMO_EST.em = new Date().toISOString(); return { ok:true, sync_id:9, gravadas:corpo.linhas.length }; }
   await new Promise(r => setTimeout(r, 120));
-  if (path.startsWith('/estoque/mapa') || path.startsWith('/estoque/bloqueio') || path === '/estoque/marca' || path === '/estoque/capacidade') return demoMapaEST(path.split('?')[0], corpo);
+  if (path.startsWith('/estoque/mapa') || path.startsWith('/estoque/bloqueio') || path === '/estoque/marca' || path === '/estoque/capacidade') return demoMapaEST(path, corpo);
   const D = DEMO_EST, qs = new URLSearchParams(path.split('?')[1] || ''), loja = (qs.get('loja') || corpo?.loja || 'todas').toUpperCase();
   const lojas = loja === 'TODAS' ? ORDEM_LOJAS : [loja], L = D.L.filter(x => lojas.includes(x.loja)), est = lojas.map(l => ({ loja:l, em:D.em, origem:l === 'DIGOS' ? 'agendada' : 'arquivo' }));
   if (path.startsWith('/estoque/busca')) { const q = (qs.get('q') || '').toUpperCase(); if (q.length < 3) throw new Error('Digite pelo menos 3 caracteres (SKU, EAN, nome ou endereço)');
@@ -13463,12 +13542,18 @@ const CORES_MARCA = ['#2f6fdf', '#e07b24', '#2a9d5c', '#c4378f', '#7a4fd0', '#c9
 async function corpoMapaEST(){
   const s = state.est, $b = document.getElementById('es-corpo'); s.mb ||= '1'; s.mmodo ||= 'ocupacao';
   $b.innerHTML = '<div class="carregando">Carregando o mapa…</div>';
-  try { const M = await apiEST(`/estoque/mapa?bloco=${s.mb}${s.mfull ? '&full=1' : ''}`); if (s.aba !== 'mapa') return; s.mapa = prepararMapaEST(M); desenhaMapaEST(); }
+  try { const M = await apiEST(`/estoque/mapa?bloco=${s.mb}${s.mfull ? '&full=1' : ''}`); if (s.aba !== 'mapa') return; s.mapaM = M;
+    const ands = andaresMapaEST(M); if (!ands.includes(+s.mandar)) s.mandar = ''; s.mapa = prepararMapaEST(M, s.mandar); desenhaMapaEST(); }
   catch (e) { if (e instanceof SemSessao) throw e; $b.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
+// andares que existem no estoque do bloco (ex.: Bloco 4 = A1, A2, A3)
+const andaresMapaEST = M => [...new Set(M.linhas.map(l => +partesPosPk(l.pos).andar).filter(a => a > 0))].sort((a, b) => a - b);
 // junta estoque, vendas, marcas, bloqueios e inventário por prédio do croqui
-function prepararMapaEST(M){
-  const D = M.layout.desenho, cap0 = Number(M.layout.cap_padrao) || 360, ent = D.entrada?.x ?? D.largura / 2, cel = 12.45;
+// andar = só aquele andar (cada prédio vira o andar escolhido; a capacidade é a do prédio dividida pelos andares)
+function prepararMapaEST(M, andar = ''){
+  const nAnd = Math.max(1, andaresMapaEST(M).length);
+  if (andar) M = { ...M, linhas:M.linhas.filter(l => +partesPosPk(l.pos).andar === +andar) };
+  const D = M.layout.desenho, cap0 = (Number(M.layout.cap_padrao) || 360) / (andar ? nAnd : 1), ent = D.entrada?.x ?? D.largura / 2, cel = 12.45;
   const P = new Map(); D.posicoes.forEach(p => P.set(`${p.rua}-${p.predio}`, { ...p, key:`${p.rua}-${p.predio}`, cx:p.x + p.w / 2, linhas:[], pares:0, bloq:null, inv:null, pos:null }));
   const fora = new Map();
   for (const l of M.linhas) { const x = partesPosPk(l.pos), k = `${+x.rua}-${+x.predio}`, alvo = P.get(k);
@@ -13488,13 +13573,14 @@ function prepararMapaEST(M){
   const ord = [...MOD.values()].sort((a, b) => b.vdia - a.vdia), tot = ord.reduce((t, m) => t + m.vdia, 0); let ac = 0;
   for (const m of ord) { const antes = tot ? ac / tot * 100 : 100; ac += m.vdia; m.curva = m.vdia <= 0 ? 'S' : antes < 80 ? 'A' : antes < 95 ? 'B' : 'C'; }
   // distância até a entrada (em prédios): ao longo do corredor + a passagem para a Rua 2
-  const pos = [...P.values()]; pos.forEach(p => { p.dist = Math.abs(p.cx - ent) / cel + (p.rua === 2 ? 3 : 0); p.vagas = Number(M.layout.params?.vagas?.[p.key] ?? p.vagas) || 1; p.cap = p.bloq ? 0 : Math.max(cap0 * p.vagas, p.pares); });
+  // com a entrada marcada em x e y (ex.: Bloco 4), é a distância em linha reta; no Bloco 1, ao longo do corredor + a passagem para a Rua 2
+  const pos = [...P.values()]; pos.forEach(p => { p.dist = D.entrada?.y != null ? Math.hypot(p.cx - ent, p.y + p.h / 2 - D.entrada.y) / cel : Math.abs(p.cx - ent) / cel + (p.rua === 2 ? 3 : 0); p.vagas = Number(M.layout.params?.vagas?.[p.key] ?? p.vagas) || 1; p.cap = p.bloq ? 0 : Math.max(cap0 * p.vagas, p.pares); });
   const ordD = [...pos].filter(p => !p.bloq).sort((a, b) => a.dist - b.dist), capT = ordD.reduce((t, p) => t + p.cap, 0); let c = 0;
   ordD.forEach(p => { const f = capT ? c / capT : 0; c += p.cap; p.zona = f < 0.35 ? 'frente' : f < 0.65 ? 'meio' : 'fundo'; });
   pos.filter(p => p.bloq).forEach(p => p.zona = 'bloqueado');
   const marcas = [...new Set(ord.map(m => m.marca))].map(n => ({ n, pares:ord.filter(m => m.marca === n).reduce((t, m) => t + m.pares, 0) })).sort((a, b) => b.pares - a.pares);
   const corMarca = {}; marcas.forEach((m, i) => corMarca[m.n] = i < CORES_MARCA.length ? CORES_MARCA[i] : '#9aa5b5');
-  return { M, D, cap0, P, pos, MOD, modelos:ord, marcas, corMarca, fora:[...fora.values()].sort((a, b) => b.pares - a.pares), dias };
+  return { M, D, cap0, P, pos, MOD, modelos:ord, marcas, corMarca, fora:[...fora.values()].sort((a, b) => b.pares - a.pares), dias, andar, nAnd };
 }
 // conteúdo de um prédio: modelos com pares, marca e curva
 const modelosDoPredioEST = (Z, p) => [...Z.MOD.values()].filter(m => m.frag.has(p.key)).map(m => ({ m, q:m.frag.get(p.key) })).sort((a, b) => b.q - a.q);
@@ -13530,7 +13616,7 @@ function svgMapaEST(Z, o = {}){
     ${Z.pos.map(rect).join('')}${o.janela ? `<rect x="${o.janela[0]}" y="${y0 + 1}" width="${o.janela[1] - o.janela[0]}" height="${H - 2}" fill="rgba(224,123,36,.12)" stroke="#e07b24" stroke-width="1.2"/>` : ''}</svg>`;
 }
 function desenhaMapaEST(){
-  const s = state.est, Z = s.mapa, $b = document.getElementById('es-corpo'); if (!$b || !Z) return; s.mzoom ||= 2;
+  const s = state.est, Z = s.mapa, $b = document.getElementById('es-corpo'); if (!$b || !Z) return; s.mzoom ||= Z.D.largura < 400 ? 1 : 2;
   const sc = $b.querySelector('.mp-wrap')?.scrollLeft;
   const ed = pode('estoque', 'editar'), M = Z.M, pos = Z.pos;
   const ocup = pos.filter(p => p.pares > 0), bloq = pos.filter(p => p.bloq), paresBloq = bloq.reduce((t, p) => t + p.pares, 0);
@@ -13552,6 +13638,7 @@ function desenhaMapaEST(){
       <span class="is-chips">${[['ocupacao', 'Ocupação'], ['curva', 'Curva'], ['marca', 'Marca'], ['inventario', 'Inventário'], ['zona', 'Frente / fundo']].map(([k, t]) => `<button class="is-chip ${s.mmodo === k ? 'on' : ''}" data-mm="${k}">${t}</button>`).join('')}</span>
       <input id="mp-q" placeholder="Destacar SKU, modelo ou marca" value="${esc(s.mq || '')}" style="width:220px">
       <button class="is-chip ${s.mfull ? 'on' : ''}" id="mp-full" title="Por padrão a curva usa só as vendas do Cross (API + Seenc). Ligue para somar as vendas Full.">${s.mfull ? '✓' : '+'} vendas Full na curva</button>
+      ${Z.nAnd > 1 ? `<span class="is-chips"><span>Andar</span>${['', ...andaresMapaEST(M)].map(a => `<button class="is-chip ${String(s.mandar || '') === String(a) ? 'on' : ''}" data-ma="${a}">${a ? 'A' + a : 'Todos'}</button>`).join('')}</span>` : ''}
       <span class="is-chips"><span>Zoom</span>${[1, 2, 3].map(z => `<button class="is-chip ${s.mzoom === z ? 'on' : ''}" data-mz="${z}">${z === 1 ? 'inteiro' : z + '×'}</button>`).join('')}</span>
       <span style="flex:1"></span>
       ${ed ? `<button class="btn ${s.mbloq ? 'pri' : ''}" id="mp-bq">${s.mbloq ? '✓ Selecionando prédios' : '⛔ Bloquear prédios'}</button>` : ''}
@@ -13578,11 +13665,13 @@ function desenhaMapaEST(){
   $b.querySelector('#mp-full').onclick = () => { s.mfull = !s.mfull; s.mplano = null; corpoMapaEST(); };
   $b.querySelectorAll('[data-md]').forEach(x => x.onclick = () => { s.mdepois = x.dataset.md === '1'; re(); });
   $b.querySelectorAll('[data-mz]').forEach(x => x.onclick = () => { s.mzoom = +x.dataset.mz; re(); });
+  $b.querySelectorAll('[data-ma]').forEach(x => x.onclick = () => { s.mandar = x.dataset.ma; s.mplano = null; s.mapa = prepararMapaEST(s.mapaM, s.mandar); re(); });
   const wr = $b.querySelector('.mp-wrap'); if (sc != null) wr.scrollLeft = sc; else if (s.mzoom > 1) { const e = Z.D.entrada?.x ?? Z.D.largura / 2; wr.scrollLeft = Math.max(0, wr.scrollWidth * e / Z.D.largura - wr.clientWidth / 2); }
   const mq = $b.querySelector('#mp-q'); mq.oninput = () => { s.mq = mq.value; clearTimeout(s.tmq); s.tmq = setTimeout(() => { re(); const n = document.getElementById('mp-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
   $b.querySelector('#mp-imp').onclick = () => imprimirMapaEST(Z);
   $b.querySelector('#mp-par')?.addEventListener('click', () => parametrosMapaEST(Z));
-  $b.querySelector('#mp-plano').onclick = () => { s.mplano = s.mplano ? null : planoReorgEST(Z, s.mfases || { bloq:true, fora:true, cons:true, frente:true, fundo:true }, s.malvo || (Number(Z.M.layout.params?.alvo) || 90) / 100, s.mordem); re(); };
+  $b.querySelector('#mp-plano').onclick = () => { if (!s.mplano && s.mandar) { s.mandar = ''; s.mapa = prepararMapaEST(s.mapaM); avisar('O plano olha o prédio inteiro (todos os andares): voltei para "Todos"'); }
+    const Zp = s.mapa; s.mplano = s.mplano ? null : planoReorgEST(Zp, s.mfases || { bloq:true, fora:true, marca:true, cons:true, frente:true, fundo:true }, s.malvo || (Number(Zp.M.layout.params?.alvo) || 90) / 100, s.mordem); re(); };
   $b.querySelector('#mp-bq')?.addEventListener('click', () => { s.mbloq = !s.mbloq; s.msel.clear(); re(); });
   $b.querySelector('#mp-bqx')?.addEventListener('click', () => { s.mbloq = false; s.msel.clear(); re(); });
   $b.querySelector('#mp-bqok')?.addEventListener('click', async ev => { const mot = $b.querySelector('#mp-mot').value.trim(); if (!s.msel.size) return avisar('Selecione os prédios no mapa', true); if (!mot) return avisar('Informe o motivo', true);
@@ -13643,87 +13732,138 @@ function detalhePredioEST(Z, p){
   dlg.querySelectorAll('[data-mc]').forEach(b => b.onclick = async () => { const pai = b.dataset.mc, atual = Z.MOD.get(pai)?.marca || ''; const nova = prompt(`Marca do modelo ${pai} (vazio = voltar à detecção automática):`, atual); if (nova === null) return;
     try { await apiEST('/estoque/marca', { pai, marca:nova.trim() }); fechar(); avisar('Marca salva'); corpoMapaEST(); } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } });
 }
-// Plano de reorganização (por modelo = SKU pai, levando todos os tamanhos que estão no prédio). Ordem da diretoria: esvaziar o fundo e
-// ocupar do centro (entrada) para as pontas. Primeiro calcula a "área de uso": os prédios mais perto da entrada que, cheios até o
-// limite escolhido (ex.: 90%), comportam todo o estoque do bloco + o das ruas fora do croqui. O resto é área a esvaziar.
-//  1) tirar dos prédios bloqueados · 2) trazer o que está nas ruas fora do croqui (3 e 4) · 3) juntar os pedaços de cada modelo
-//  4) curva A que está longe vai para a frente (troca com prédio da frente que só tem C / sem venda) · 5) esvaziar o fundo
-// Destino: só prédio da área de uso, com espaço; preferência pelo mesmo modelo, depois mesma marca (no prédio ou ao lado);
-// A/B o mais perto da entrada, C/sem venda no primeiro lugar livre depois da frente.
-const FASES_EST = [['bloq', 'Tirar dos bloqueados'], ['fora', 'Trazer das ruas fora do croqui'], ['cons', 'Juntar modelos espalhados'], ['frente', 'Curva A para a frente'], ['fundo', 'Esvaziar o fundo']];
-function planoReorgEST(Z, fases, alvo = 0.9, ordem = FASES_EST.map(f => f[0])){
+// Plano de reorganização (por modelo = SKU pai, levando todos os tamanhos juntos). Revisto em 01/12/2026 com o retorno dos líderes:
+// o plano antigo andava fase a fase e mandava o mesmo modelo para 2-3 lugares (um pedaço em cada prédio com folga) e de novo na fase
+// seguinte. Agora ele calcula primeiro COMO O BLOCO DEVE FICAR e só depois gera as movimentações:
+//  · cada modelo tem UM endereço (todos os tamanhos juntos); só ocupa mais de um prédio quando não cabe em um, e aí em prédios vizinhos;
+//  · cada prédio fica com UMA marca (a que mais tem pares nele hoje): modelo de outra marca sai para um prédio da marca dele
+//    (mesma marca = mesmo padrão de caixa, empilha melhor); prédio vazio passa a ser da primeira marca que entrar;
+//  · cada pedaço se move no máximo uma vez (do lugar de hoje direto para o lugar final);
+//  · o que já está inteiro no lugar certo fica (mesmo acima do limite de enchimento).
+// "Área de uso": os prédios mais perto da entrada que, cheios até o limite (ex.: 90%), comportam todo o estoque; o resto é área a esvaziar.
+// As fases viraram os MOTIVOS de cada movimentação (desligar uma fase = não mexer por aquele motivo); a ordem define a ordem da lista.
+const FASES_EST = [['bloq', 'Tirar dos bloqueados'], ['fora', 'Trazer das ruas fora do croqui'], ['marca', 'Separar por marca'], ['cons', 'Juntar modelos espalhados'], ['frente', 'Curva A para a frente'], ['fundo', 'Esvaziar o fundo']];
+function planoReorgEST(Z, fases, alvo = 0.9, ordem){
+  const TODAS = FASES_EST.map(f => f[0]); ordem = [...(ordem || []).filter(k => TODAS.includes(k)), ...TODAS.filter(k => !(ordem || []).includes(k))];
+  fases = { ...Object.fromEntries(TODAS.map(k => [k, true])), ...(fases || {}) };
   const ehFora = k => k.startsWith('F|'), endReal = k => ehFora(k) ? k.slice(2) : (Z.P.get(k)?.pos || `AR2-BL${Z.M.bloco}-RUA${k.split('-')[0]}-P${k.split('-')[1]}-A1`);
-  const cap = new Map(Z.pos.map(p => [p.key, p.cap])), ocup = new Map(), sk = new Map(), frag = new Map(), mp = new Map();
-  const add = (k, l, q) => { const pai = paiEST(l.sku), m = Z.MOD.get(pai); if (!m) return;
-    const S = sk.get(k) || sk.set(k, new Map()).get(k), it = S.get(l.sku) || S.set(l.sku, { sku:l.sku, produto:l.produto, pai, q:0, orig:[] }).get(l.sku); it.q += q;
-    ocup.set(k, (ocup.get(k) || 0) + q); const f = frag.get(pai) || frag.set(pai, new Map()).get(pai); f.set(k, (f.get(k) || 0) + q);
-    const t = mp.get(k) || mp.set(k, new Map()).get(k); t.set(m.marca, (t.get(m.marca) || 0) + q); };
-  Z.pos.forEach(p => { ocup.set(p.key, 0); p.linhas.forEach(l => { if (l.q > 0) add(p.key, l, l.q); }); });
-  Z.fora.forEach(f => f.linhas.forEach(l => { if (l.q > 0) add('F|' + f.pos, l, l.q); }));
-  const temMarca = (k, marca) => (mp.get(k)?.get(marca) || 0) > 0.001;
-  const viz = new Map(Z.pos.map(p => [p.key, Z.pos.filter(o => o.rua === p.rua && o.lado === p.lado && !o.bloq && o.key !== p.key && Math.abs(o.predio - p.predio) <= 4).map(o => o.key)]));
+  const cap = new Map(Z.pos.map(p => [p.key, p.cap])), PC = new Map();   // modelo → prédio → SKU → { sku, produto, q }
+  const addP = (k, l) => { const pai = paiEST(l.sku); if (!Z.MOD.get(pai)) return; const A = PC.get(pai) || PC.set(pai, new Map()).get(pai), S = A.get(k) || A.set(k, new Map()).get(k);
+    const ch = `${l.sku}|${l.pos}`, it = S.get(ch) || S.set(ch, { sku:l.sku, produto:l.produto, pos:l.pos, q:0 }).get(ch); it.q += l.q; };
+  // endereço de destino: o mesmo andar de onde o SKU sai (Bloco 4: A1/A2/A3), no prédio novo
+  const paraEnd = (k, i) => { if (ehFora(k)) return k.slice(2); const P0 = Z.P.get(k), a = (String(i.pos || '').match(/-A(\d+)$/) || [])[1];
+    if (a && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
+    return endReal(k); };
+  Z.pos.forEach(p => p.linhas.forEach(l => { if (l.q > 0) addP(p.key, l); }));
+  Z.fora.forEach(f => f.linhas.forEach(l => { if (l.q > 0) addP('F|' + f.pos, l); }));
+  const qS = S => [...S.values()].reduce((t, i) => t + i.q, 0), ocup0 = new Map();
+  for (const A of PC.values()) for (const [k, S] of A) ocup0.set(k, (ocup0.get(k) || 0) + qS(S));
   // área de uso × área a esvaziar
-  const totPares = [...ocup.values()].reduce((t, v) => t + v, 0), esvaziar = new Set(); let acum = 0;
+  const totPares = [...ocup0.values()].reduce((t, v) => t + v, 0), esvaziar = new Set(); let acum = 0;
   if (fases.fundo) for (const p of Z.pos.filter(x => !x.bloq).sort((a, b) => a.dist - b.dist)) { if (acum >= totPares) esvaziar.add(p.key); else acum += cap.get(p.key) * alvo; }
-  const livre = k => (cap.get(k) || 0) * alvo - (ocup.get(k) || 0), moves = [];
-  const mover = (m, de, para, fase, motivo, so) => { const S = sk.get(de), itens = [...S.values()].filter(i => i.pai === m.pai && i.q > 0.001 && (!so || so.includes(i.sku))); if (!itens.length) return;
-    const q = itens.reduce((t, i) => t + i.q, 0), D = sk.get(para) || sk.set(para, new Map()).get(para);
-    for (const i of itens) { S.delete(i.sku); const j = D.get(i.sku) || D.set(i.sku, { ...i, q:0 }).get(i.sku); j.q += i.q; }
-    const f = frag.get(m.pai); f.set(de, (f.get(de) || 0) - q); if (f.get(de) <= 0.001) f.delete(de); f.set(para, (f.get(para) || 0) + q); ocup.set(de, ocup.get(de) - q); ocup.set(para, (ocup.get(para) || 0) + q);
-    const a = mp.get(de); a.set(m.marca, (a.get(m.marca) || 0) - q); const b = mp.get(para) || mp.set(para, new Map()).get(para); b.set(m.marca, (b.get(m.marca) || 0) + q);
-    moves.push({ fase, pai:m.pai, marca:m.marca, curva:m.curva, produto:m.produto, q, de, para, motivo, itens:itens.map(i => ({ sku:i.sku, produto:i.produto, q:i.q, de:endReal(de), para:endReal(para) })) }); };
-  const semLugar = (m, de, fase) => { const q = frag.get(m.pai).get(de) || 0; moves.push({ fase, pai:m.pai, marca:m.marca, curva:m.curva, produto:m.produto, q, de, para:null, motivo:'sem espaço na área de uso', itens:[] }); };
-  const nota = (m, p, quente) => ((frag.get(m.pai).get(p.key) || 0) > 0 ? -1000 : 0) + (temMarca(p.key, m.marca) || viz.get(p.key).some(v => temMarca(v, m.marca)) ? -40 : 0)
-    + (quente ? p.dist : p.zona === 'frente' ? 30 + p.dist : p.dist) + ((ocup.get(p.key) || 0) > 0.001 ? 0 : 5);
-  const usavel = p => !p.bloq && !esvaziar.has(p.key);
-  const melhor = (m, q, ok = () => true) => { const quente = m.curva === 'A' || m.curva === 'B'; let best = null, n0 = Infinity;
-    for (const p of Z.pos) { if (!usavel(p) || livre(p.key) < q || !ok(p)) continue; const n = nota(m, p, quente); if (n < n0) { n0 = n; best = p.key; } } return best; };
-  const noPredio = k => [...(sk.get(k)?.values() || [])].reduce((a, i) => (a.set(i.pai, (a.get(i.pai) || 0) + i.q), a), new Map());
-  const modelosEm = k => [...noPredio(k)].filter(([, q]) => q > 0.001).map(([pai, q]) => ({ m:Z.MOD.get(pai), q })).sort((a, b) => b.q - a.q);
-  // leva o modelo inteiro para um prédio; se não couber em nenhum, divide por SKU (cada cor/tamanho inteiro) entre prédios, de preferência vizinhos
-  const levar = (m, k, fase, motivo) => { const q = frag.get(m.pai)?.get(k) || 0; if (q <= 0.001) return true; const d = melhor(m, q, o => o.key !== k);
-    if (d) { mover(m, k, d, fase, motivo); return true; }
-    for (const i of [...sk.get(k).values()].filter(i => i.pai === m.pai && i.q > 0.001).sort((a, b) => b.q - a.q)) { const dd = melhor(m, i.q, o => o.key !== k); if (!dd) return false; mover(m, k, dd, fase, motivo + ' (modelo dividido)', [i.sku]); }
-    return true; };
-  const tirarTudo = (k, fase, motivo) => { for (const { m } of modelosEm(k)) if (!levar(m, k, fase, motivo)) semLugar(m, k, fase); };
-  // as fases rodam na ordem escolhida na tela (o número da fase é a posição dela na ordem)
-  const RODA = {};
-  // tirar dos prédios bloqueados
-  RODA.bloq = n => { for (const p of Z.pos.filter(x => x.bloq)) tirarTudo(p.key, n, `prédio bloqueado: ${p.bloq.motivo}`); };
-  // ruas fora do croqui (vão ser desativadas)
-  RODA.fora = n => { for (const f of Z.fora) tirarTudo('F|' + f.pos, n, 'rua fora do croqui (desativar)'); };
-  // juntar modelos espalhados (os que mais vendem primeiro); o principal é o maior pedaço que fica na área de uso
-  RODA.cons = n => { for (const m of Z.modelos) { const f = frag.get(m.pai); if (!f || f.size < 2) continue;
-    const ok = [...f.entries()].filter(([k]) => !ehFora(k) && !esvaziar.has(k) && !Z.P.get(k)?.bloq).sort((a, b) => b[1] - a[1] || Z.P.get(a[0]).dist - Z.P.get(b[0]).dist); if (ok.length < 2) continue;
-    const [principal] = ok[0], pp = Z.P.get(principal);
-    for (const [k, q] of ok.slice(1).sort((a, b) => a[1] - b[1])) {
-      if (livre(principal) >= q) { mover(m, k, principal, n, `juntar com ${rpEST(principal)}`); continue; }
-      if (viz.get(principal).includes(k)) continue;   // já está ao lado
-      const v = viz.get(principal).filter(x => usavel(Z.P.get(x)) && livre(x) >= q).sort((a, b) => Math.abs(Z.P.get(a).predio - pp.predio) - Math.abs(Z.P.get(b).predio - pp.predio))[0];
-      if (v) mover(m, k, v, n, `ao lado de ${rpEST(principal)}`); } } };
-  // curva A longe da entrada → frente
-  RODA.frente = n => { for (const m of Z.modelos.filter(x => x.curva === 'A')) { const f = frag.get(m.pai); if (!f || !f.size) continue; const tot = [...f.values()].reduce((t, v) => t + v, 0);
-    const [prin] = [...f.entries()].sort((a, b) => b[1] - a[1])[0], pz = Z.P.get(prin); if (!pz || pz.zona === 'frente') continue;
-    let d = melhor(m, tot, o => o.zona === 'frente');
-    if (!d) { // troca com um prédio da frente que só tem C / sem venda
-      const paraLonge = esvaziar.has(prin) || pz.bloq, cabe = livre(prin) + (f.get(prin) || 0);
-      const cand = Z.pos.filter(p => p.zona === 'frente' && usavel(p) && ocup.get(p.key) > 0.001 && (paraLonge || ocup.get(p.key) <= cabe) && cap.get(p.key) * alvo >= tot && modelosEm(p.key).every(x => ['C', 'S'].includes(x.m.curva))).sort((a, b) => a.dist - b.dist)[0];
-      if (cand) { const ida = modelosEm(cand.key).map(x => [x, paraLonge ? melhor(x.m, x.q, o => o.zona !== 'frente' && o.key !== cand.key) : prin]);
-        if (ida.every(([, dd]) => dd)) { for (const [x, dd] of ida) mover(x.m, cand.key, dd, n, `troca: libera a frente para ${m.pai}`); d = cand.key; } } }
-    if (d) for (const k of [...f.keys()]) if (k !== d) mover(m, k, d, n, 'curva A para perto da entrada'); } };
-  // esvaziar o fundo: do prédio mais longe para o mais perto
-  // se um modelo não couber, o prédio mais perto da entrada que ainda estava na lista para esvaziar passa a ser área de uso (fica como está)
-  RODA.fundo = n => { const fila = [...esvaziar].sort((a, b) => Z.P.get(b).dist - Z.P.get(a).dist);
-    while (fila.length) { const k = fila[0];
-      for (const { m } of modelosEm(k)) { let ok = levar(m, k, n, 'esvaziar o fundo');
-        while (!ok && fila.length > 1) { const solto = fila.pop(); esvaziar.delete(solto); ok = levar(m, k, n, 'esvaziar o fundo'); }
-        if (!ok) break; }
-      if (modelosEm(k).length) { esvaziar.delete(k); } fila.shift(); } };
-  ordem.forEach((k, i) => { if (fases[k]) RODA[k](i + 1); });
-  const validos = moves.filter(x => x.para), antes = new Set(Z.pos.filter(p => p.pares > 0).map(p => p.key)), depois = new Set(Z.pos.filter(p => (ocup.get(p.key) || 0) > 0.001).map(p => p.key));
+  const usavel = k => !ehFora(k) && !Z.P.get(k)?.bloq && !esvaziar.has(k);
+  // dono de cada prédio da área de uso: a marca com mais pares nele hoje
+  const dono = new Map();
+  if (fases.marca) for (const p of Z.pos) { if (!usavel(p.key)) continue; const t = new Map();
+    for (const [pai, A] of PC) { const S = A.get(p.key); if (S) { const mc = Z.MOD.get(pai).marca; t.set(mc, (t.get(mc) || 0) + qS(S)); } }
+    const top = [...t].sort((a, b) => b[1] - a[1])[0]; if (top) dono.set(p.key, top[0]); }
+  const daMarca = (k, marca) => !fases.marca || !dono.has(k) || dono.get(k) === marca;
+  // por que um pedaço sai de onde está (null = pode ficar)
+  const sai = (k, m) => ehFora(k) ? (fases.fora ? 'fora' : null) : Z.P.get(k)?.bloq ? (fases.bloq ? 'bloq' : null) : esvaziar.has(k) ? 'fundo' : !daMarca(k, m.marca) ? 'marca' : null;
+  const carga = new Map(), lim = k => (cap.get(k) || 0) * alvo, livre = k => lim(k) - (carga.get(k) || 0), pesa = (k, q) => carga.set(k, (carga.get(k) || 0) + q);
+  const viz = (a, b) => { const x = Z.P.get(a), y = Z.P.get(b); return x && y && x.rua === y.rua && Math.abs(x.predio - y.predio) <= 4; };
+  const final = new Map();   // modelo → [{ de, para, itens, motivo, obs }]
+  const prioridade = { A:0, B:1, C:2, S:3 };
+  const modelos = [...PC.keys()].map(pai => { const m = Z.MOD.get(pai), A = PC.get(pai), pc = [...A].map(([k, S]) => ({ k, S, q:qS(S) })), tot = pc.reduce((t, x) => t + x.q, 0);
+    return { pai, m, pc, tot, maior:Math.max(0, ...pc.filter(x => !sai(x.k, m) && usavel(x.k)).map(x => x.q)) }; });
+  const pend = [];
+  // 1) quem já tem onde ficar: o maior pedaço que está num prédio bom vira o endereço do modelo (os maiores escolhem primeiro)
+  for (const md of [...modelos].sort((a, b) => b.maior - a.maior || b.tot - a.tot)) {
+    const { m, pc, tot } = md, F = []; final.set(md.pai, F);
+    const bons = pc.filter(x => !sai(x.k, m) && usavel(x.k)).sort((a, b) => b.q - a.q);
+    const fixos = pc.filter(x => !sai(x.k, m) && !usavel(x.k));   // ex.: bloqueado com a fase desligada: fica
+    fixos.forEach(x => { F.push({ de:x.k, para:x.k, itens:[...x.S.values()] }); pesa(x.k, x.q); });
+    const resto = pc.filter(x => !fixos.includes(x));
+    let casa = null;
+    if (fases.cons && bons.length) casa = bons.find(x => (pc.length === 1 && x.q >= tot - 0.001) || (carga.get(x.k) || 0) + (tot - fixos.reduce((t, y) => t + y.q, 0)) <= lim(x.k) + 0.001)?.k || null;
+    if (casa) { for (const x of resto) { F.push({ de:x.k, para:casa, itens:[...x.S.values()], motivo:x.k === casa ? null : sai(x.k, m) || 'cons' }); } pesa(casa, resto.reduce((t, x) => t + x.q, 0)); md.casa = casa; continue; }
+    // não cabe inteiro em nenhum lugar onde já está: com "juntar" ligado, o modelo inteiro procura um prédio novo (passo 3);
+    // com "juntar" desligado, o que está em prédio bom fica e só o resto procura lugar
+    if (fases.cons && bons.length) { pend.push({ md, vai:resto, bons }); md.casa = null; continue; }
+    for (const x of bons) { F.push({ de:x.k, para:x.k, itens:[...x.S.values()] }); pesa(x.k, x.q); }
+    md.casa = bons[0]?.k || null;
+    const vai = resto.filter(x => !bons.includes(x)); if (vai.length) pend.push({ md, vai });
+  }
+  // escolhe um prédio novo para q pares do modelo: da mesma marca (ou vazio), perto dos prédios da marca/do modelo; A e B perto da entrada
+  const novoLugar = (md, q, perto, so = null) => { const m = md.m, quente = m.curva === 'A' || m.curva === 'B'; let best = null, n0 = Infinity, mix = false;
+    const daMarcaPerto = k => [...dono].some(([o, mc]) => mc === m.marca && o !== k && viz(o, k));
+    for (const tenta of [false, true]) { for (const p of Z.pos) { const k = p.key; if (!usavel(k) || livre(k) < q - 0.001 || (so && !so(p))) continue; if (!tenta && !daMarca(k, m.marca)) continue;
+        const n = (tenta ? 200 : 0) + (dono.get(k) === m.marca ? 0 : 25) + (perto && viz(perto, k) ? -60 : daMarcaPerto(k) ? -20 : 0) + (quente ? p.dist : p.zona === 'frente' ? 30 + p.dist : p.dist) + ((carga.get(k) || 0) > 0.001 ? 0 : 3);
+        if (n < n0) { n0 = n; best = k; mix = tenta; } } if (best) break; }
+    if (best && fases.marca && !dono.has(best)) dono.set(best, m.marca);
+    return best ? { k:best, mix } : null; };
+  const tirar = (md, k) => { const F = final.get(md.pai); for (let i = F.length - 1; i >= 0; i--) if (F[i].para === k) { pesa(k, -F[i].itens.reduce((t, x) => t + x.q, 0)); F.splice(i, 1); } };
+  // 2) curva A longe da entrada: o modelo inteiro vai para um prédio da frente (da marca ou vazio) se houver espaço
+  if (fases.frente) for (const md of modelos.filter(x => x.m.curva === 'A' && x.casa && Z.P.get(x.casa)?.zona !== 'frente').sort((a, b) => b.m.vdia - a.m.vdia)) {
+    const F = final.get(md.pai); if (pend.some(p => p.md === md)) continue;
+    const L = novoLugar(md, md.tot, null, p => p.zona === 'frente'); if (!L || L.mix) continue;
+    const velhos = F.splice(0); velhos.forEach(x => pesa(x.para, -x.itens.reduce((t, i) => t + i.q, 0)));
+    for (const x of velhos) F.push({ de:x.de, para:L.k, itens:x.itens, motivo:x.de === L.k ? null : x.motivo && x.motivo !== 'cons' ? x.motivo : 'frente' });
+    pesa(L.k, md.tot); md.casa = L.k; }
+  // 3) o que precisa sair e ainda não tem destino: vai para o endereço do modelo se couber; senão, um prédio da marca perto dele;
+  //    se o modelo não couber em um prédio, divide por SKU (cada cor/tamanho inteiro) em prédios vizinhos
+  const sem = [];
+  for (let { md, vai, bons } of pend.sort((a, b) => b.md.tot - a.md.tot)) { const F = final.get(md.pai), qv = vai.reduce((t, x) => t + x.q, 0);
+    // o modelo ainda não tem endereço: tenta levar tudo junto para um prédio só (de preferência um dos que ele já ocupa)
+    if (!md.casa) { const meus = (bons || []).filter(x => livre(x.k) >= qv - x.q - 0.001).sort((a, b) => b.q - a.q)[0];
+      const L = meus ? { k:meus.k, mix:false } : novoLugar(md, qv, bons?.[0]?.k || null);
+      if (L && !L.mix) { for (const x of vai) F.push({ de:x.k, para:L.k, itens:[...x.S.values()], motivo:x.k === L.k ? null : sai(x.k, md.m) || 'cons' }); pesa(L.k, qv); md.casa = L.k; continue; }
+      // não cabe inteiro em nenhum prédio: dois prédios vizinhos da marca (o modelo dividido por SKU, cada cor/tamanho inteiro);
+      // se nem assim, solta o prédio da área a esvaziar mais perto da entrada e tenta de novo
+      let par = null;
+      for (;;) { let n0 = Infinity;
+        for (const p of Z.pos) { const k = p.key; if (!usavel(k) || !daMarca(k, md.m.marca) || livre(k) <= 0) continue;
+          for (const q of Z.pos) { const j = q.key; if (j === k || !viz(k, j) || !usavel(j) || !daMarca(j, md.m.marca)) continue;
+            const meu = vai.filter(x => x.k === k || x.k === j).reduce((t, x) => t + x.q, 0);
+            if (livre(k) + livre(j) + meu < qv - 0.001) continue; const n = p.dist + q.dist - meu / 50 + (dono.get(k) === md.m.marca ? 0 : 10); if (n < n0) { n0 = n; par = [k, j]; } } }
+        if (par || !esvaziar.size) break; const solto = [...esvaziar].sort((a, b) => Z.P.get(a).dist - Z.P.get(b).dist)[0]; esvaziar.delete(solto); }
+      if (par) { if (fases.marca) par.forEach(k => { if (!dono.has(k)) dono.set(k, md.m.marca); });
+        const its = vai.flatMap(x => [...x.S.values()].map(i => ({ x, i }))).sort((a, b) => (par.includes(b.x.k) ? 1 : 0) - (par.includes(a.x.k) ? 1 : 0) || b.i.q - a.i.q);
+        // o que já está num dos dois fica; o resto enche o primeiro e depois o segundo
+        for (const { x, i } of its.filter(t => par.includes(t.x.k))) { F.push({ de:x.k, para:x.k, itens:[i] }); pesa(x.k, i.q); }
+        let ok = true;
+        for (const { x, i } of its.filter(t => !par.includes(t.x.k))) { const t = par.find(k => livre(k) >= i.q - 0.001) || par.sort((a, b) => livre(b) - livre(a))[0];
+          F.push({ de:x.k, para:t, itens:[i], motivo:sai(x.k, md.m) || 'cons', obs:'modelo dividido em 2 prédios vizinhos: não cabe num só' }); pesa(t, i.q); }
+        md.casa = par[0]; if (ok) continue; }
+      // não cabe em lugar nenhum: os pedaços que estão em prédio bom ficam; o resto vai para perto deles
+      if (bons) { for (const x of bons) { F.push({ de:x.k, para:x.k, itens:[...x.S.values()] }); pesa(x.k, x.q); } md.casa = bons[0].k; vai = vai.filter(x => !bons.includes(x)); } }
+    for (const x of vai) { const mot = sai(x.k, md.m) || 'cons';
+      if (md.casa && livre(md.casa) >= x.q - 0.001) { F.push({ de:x.k, para:md.casa, itens:[...x.S.values()], motivo:mot }); pesa(md.casa, x.q); continue; }
+      let L = novoLugar(md, x.q, md.casa);
+      while (!L && esvaziar.size) { const solto = [...esvaziar].sort((a, b) => Z.P.get(a).dist - Z.P.get(b).dist)[0]; esvaziar.delete(solto); L = novoLugar(md, x.q, md.casa); }
+      if (L) { F.push({ de:x.k, para:L.k, itens:[...x.S.values()], motivo:mot, obs:L.mix ? 'misturado: a marca não tem mais espaço' : '' }); pesa(L.k, x.q); md.casa ||= L.k; continue; }
+      for (const it of [...x.S.values()].sort((a, b) => b.q - a.q)) { const L2 = novoLugar(md, it.q, md.casa);
+        if (L2) { F.push({ de:x.k, para:L2.k, itens:[it], motivo:mot, obs:'modelo dividido: não cabe num prédio só' + (L2.mix ? ' · misturado' : '') }); pesa(L2.k, it.q); md.casa ||= L2.k; }
+        else { F.push({ de:x.k, para:x.k, itens:[it] }); pesa(x.k, it.q); sem.push({ md, k:x.k, q:it.q }); } } } }
+  // movimentações (cada pedaço uma vez, do lugar de hoje para o final)
+  const fNum = k => ordem.indexOf(k) + 1, motTxt = (mot, x) => ({ bloq:`prédio bloqueado: ${Z.P.get(x.de)?.bloq?.motivo || ''}`, fora:'rua fora do croqui (desativar)', fundo:'esvaziar o fundo',
+    marca:`prédio da ${dono.get(x.de) || 'outra marca'}: vai para a ${Z.MOD.get(x.pai).marca}`, cons:`juntar com ${rpEST(x.para)}`, frente:'curva A para perto da entrada' })[mot];
+  const moves = [], ocupFinal = new Map(), fragFinal = new Map();
+  for (const [pai, F] of final) { const m = Z.MOD.get(pai), G = new Map();
+    for (const x of F) { const q = x.itens.reduce((t, i) => t + i.q, 0); ocupFinal.set(x.para, (ocupFinal.get(x.para) || 0) + q);
+      const fr = fragFinal.get(pai) || fragFinal.set(pai, new Map()).get(pai); fr.set(x.para, (fr.get(x.para) || 0) + q);
+      if (x.de === x.para) continue; const ch = `${x.de}>${x.para}`, g = G.get(ch) || G.set(ch, { de:x.de, para:x.para, motivo:x.motivo, obs:x.obs, itens:[] }).get(ch); g.itens.push(...x.itens); }
+    for (const g of G.values()) { const q = g.itens.reduce((t, i) => t + i.q, 0);
+      moves.push({ fase:fNum(g.motivo), pai, marca:m.marca, curva:m.curva, produto:m.produto, q, de:g.de, para:g.para, motivo:motTxt(g.motivo, { ...g, pai }) + (g.obs ? ` (${g.obs})` : ''),
+        itens:g.itens.map(i => ({ sku:i.sku, produto:i.produto, q:i.q, de:i.pos || endReal(g.de), para:paraEnd(g.para, i) })) }); } }
+  for (const x of sem) moves.push({ fase:fNum(sai(x.k, x.md.m) || 'cons'), pai:x.md.pai, marca:x.md.m.marca, curva:x.md.m.curva, produto:x.md.m.produto, q:x.q, de:x.k, para:null, motivo:'sem espaço na área de uso', itens:[] });
+  moves.sort((a, b) => a.fase - b.fase || (Z.P.get(b.de)?.dist ?? 999) - (Z.P.get(a.de)?.dist ?? 999) || a.pai.localeCompare(b.pai));
+  const validos = moves.filter(x => x.para), antes = new Set([...ocup0].filter(([k, v]) => v > 0.001 && !ehFora(k)).map(([k]) => k)), depois = new Set([...ocupFinal].filter(([k, v]) => v > 0.001 && !ehFora(k)).map(([k]) => k));
   const porFase = ordem.map((k, i) => { const v = validos.filter(x => x.fase === i + 1); return { f:i + 1, k, n:v.length, pares:v.reduce((t, x) => t + x.q, 0) }; });
+  // conferência: nenhum modelo em mais prédios do que precisa
+  const espalhadosDepois = [...fragFinal.values()].filter(f => [...f.values()].filter(v => v > 0.001).length > 1).length;
   return { moves, validos, porFase, alvo, ordem, esvaziar, pares:validos.reduce((t, x) => t + x.q, 0), liberados:[...antes].filter(k => !depois.has(k)).length, ocupados_depois:depois.size, fases,
-    ocupFinal:ocup, fragFinal:frag };
+    ocupFinal, fragFinal, espalhadosDepois, marcasMistas:[...depois].filter(k => { const t = new Set(); for (const [pai, f] of fragFinal) if ((f.get(k) || 0) > 0.001) t.add(Z.MOD.get(pai).marca); return t.size > 1; }).length };
 }
 const rpEST = k => !k ? '—' : k.startsWith('F|') ? curtoEnd(k.slice(2)).replace(/^BL\d+-/, '').replace('RUA', 'R') : `R${k.replace('-', '-P')}`;
 function desenhaPlanoEST(Z){
@@ -13739,7 +13879,7 @@ function desenhaPlanoEST(Z){
         <span class="info">(a área de uso é calculada com esse limite; folga para receber mercadoria nova)</span>
         <span style="flex:1"></span><button class="btn" id="pl-csv">⇩ CSV</button><button class="btn pri" id="pl-imp">🖨 Imprimir lista</button></div>
       <div class="info">${fmtN(PL.validos.length)} movimentação(ões) · <strong>${fmtN(Math.round(PL.pares))} pares</strong> · ${fmtN(PL.liberados)} prédio(s) liberado(s) · ${fmtN(PL.ocupados_depois)} prédios ocupados depois${PL.fases.fundo ? ` · <strong>área a esvaziar: ${fmtN(PL.esvaziar.size)} prédio(s)</strong> nas pontas (com borda laranja no mapa)` : ''}${sem.length ? ` · <span style="color:#a11d1d">${sem.length} sem destino (falta espaço: suba o limite ou libere prédios)</span>` : ''}.
-        Cada linha leva o modelo inteiro que está no prédio (todos os tamanhos); quando não cabe num prédio só, é dividido por SKU. Faça a movimentação de endereço no Seenc junto com a física.</div></div>
+        Cada modelo vai para <strong>um endereço só</strong> (todos os tamanhos juntos) e cada prédio fica com <strong>uma marca</strong>; cada pedaço se move no máximo uma vez. Depois do plano: ${fmtN(PL.espalhadosDepois)} modelo(s) em mais de um prédio (não cabem em um) · ${fmtN(PL.marcasMistas)} prédio(s) com mais de uma marca. Faça a movimentação de endereço no Seenc junto com a física.</div></div>
     ${PL.moves.length ? `<div class="es-wrap" style="max-height:50vh"><table class="es-tab"><thead><tr><th>Fase</th><th>Tirar de</th><th>Colocar em</th><th>Modelo</th><th>Marca</th><th>Curva</th><th class="n">Pares</th><th>Por quê</th></tr></thead><tbody>
       ${PL.moves.map(x => `<tr><td>${x.fase}</td><td class="end"><b>${rpEST(x.de)}</b></td><td class="end"><b>${x.para ? rpEST(x.para) : '<span style="color:#a11d1d">sem espaço</span>'}</b></td><td class="end">${esc(x.pai)}</td><td>${esc(x.marca)}</td><td>${x.curva === 'S' ? '—' : x.curva}</td><td class="n">${fmtN(Math.round(x.q))}</td><td class="info">${esc(x.motivo)}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="vazio" style="padding:16px">Nada a movimentar com as fases escolhidas.</div>'}`;
