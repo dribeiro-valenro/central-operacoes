@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261201-b';
+const VERSAO_PORTAL = '20261201-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -1977,6 +1977,8 @@ const abasVistaFull = s => `<div class="abas vista-full">${[...(pode('full_plan'
 /* =================== FULL · DETALHADO: item a item de cada envio ("esse SKU foi? em qual pedido?") =================== */
 const FONTES_DF = { plano:['Plano', '#566074', 'o que estava no plano aprovado'], seenc:['Seenc · conferido', '#1a7a3e', 'bipado na conferência do Seenc (forma/perfil Full)'], meli:['MELI · recebido', '#c9a400', 'relatório de recebimento do Mercado Livre'] };
 function telaDetalheFull(){
+  // usa a tabela da Gestão - Estoque (.es-tab/.es-wrap): injeta o estilo se a pessoa ainda não abriu aquela tela
+  if (!document.getElementById('css-est')) { const st = document.createElement('style'); st.id = 'css-est'; st.textContent = CSS_EST; document.head.appendChild(st); }
   const s = state.full, d = s.df ||= { ini:addDias(hojeBRT(), -60), fim:hojeBRT(), loja:'todos', st:'todos', fonte:'todos', ped:'', q:'' };
   $app.innerHTML = `
     <div class="barra"><h2>Gestão - FULL</h2>${abasVistaFull(s)}</div>
