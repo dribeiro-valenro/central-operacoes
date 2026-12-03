@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261201-c';
+const VERSAO_PORTAL = '20261203-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13202,7 +13202,7 @@ function renderEST(){
   const ed = pode('estoque', 'editar') || pode('ressuprimento', 'editar');
   $c.innerHTML = `<div class="es-top"><b>Estoque do sistema</b>${D.lojas.map(l => { const x = D.estoques.find(e => e.loja === l), a = (D.atualizacoes || []).find(e => e.loja === l), andando = a && ['parcial', 'rodando'].includes(a.status);
       return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.origem === 'arquivo' ? 'arquivo do Seenc' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
-        ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : ''}</span>`; }).join('')}
+        ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
       ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-api" title="Busca agora o estoque por endereço na API Weesu (vai em etapas; a automática roda toda madrugada)">⟳ Atualizar pela API</button>
         <button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
