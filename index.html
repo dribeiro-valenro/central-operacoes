@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261203-a';
+const VERSAO_PORTAL = '20261203-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13588,7 +13588,10 @@ function prepararMapaEST(M, andar = ''){
   for (const m of ord) { const antes = tot ? ac / tot * 100 : 100; ac += m.vdia; m.curva = m.vdia <= 0 ? 'S' : antes < 80 ? 'A' : antes < 95 ? 'B' : 'C'; }
   // distância até a entrada (em prédios): ao longo do corredor + a passagem para a Rua 2
   // com a entrada marcada em x e y (ex.: Bloco 4), é a distância em linha reta; no Bloco 1, ao longo do corredor + a passagem para a Rua 2
-  const pos = [...P.values()]; pos.forEach(p => { p.dist = D.entrada?.y != null ? Math.hypot(p.cx - ent, p.y + p.h / 2 - D.entrada.y) / cel : Math.abs(p.cx - ent) / cel + (p.rua === 2 ? 3 : 0); p.vagas = Number(M.layout.params?.vagas?.[p.key] ?? p.vagas) || 1; p.cap = p.bloq ? 0 : Math.max(cap0 * p.vagas, p.pares); });
+  const pos = [...P.values()]; pos.forEach(p => { p.dist = D.entrada?.y != null ? Math.hypot(p.cx - ent, p.y + p.h / 2 - D.entrada.y) / cel : Math.abs(p.cx - ent) / cel + (p.rua === 2 ? 3 : 0); p.vagas = Number(M.layout.params?.vagas?.[p.key] ?? p.vagas) || 1;
+    // capacidade própria do prédio no croqui (ex.: mini porta-paletes do Bloco 2 com 6 andares de 20/80 pares)
+    const ca = Array.isArray(p.cap_andares) ? p.cap_andares.map(Number) : null;
+    p.capBase = ca ? (andar ? ca[andar - 1] || 0 : ca.reduce((t, x) => t + x, 0)) : cap0 * p.vagas; p.cap = p.bloq ? 0 : Math.max(p.capBase, p.pares); });
   const ordD = [...pos].filter(p => !p.bloq).sort((a, b) => a.dist - b.dist), capT = ordD.reduce((t, p) => t + p.cap, 0); let c = 0;
   ordD.forEach(p => { const f = capT ? c / capT : 0; c += p.cap; p.zona = f < 0.35 ? 'frente' : f < 0.65 ? 'meio' : 'fundo'; });
   pos.filter(p => p.bloq).forEach(p => p.zona = 'bloqueado');
@@ -13602,7 +13605,7 @@ const modelosDoPredioEST = (Z, p) => [...Z.MOD.values()].filter(m => m.frag.has(
 function corPredioEST(Z, p, modo){
   if (p.bloq) return '#fbe3e3';
   if (!p.pares) return '#ffffff';
-  if (modo === 'ocupacao') { const f = Math.min(1, p.pares / (Z.cap0 * p.vagas)); return f > .85 ? '#0b4fa8' : f > .5 ? '#4f86d6' : f > .2 ? '#9dbbe8' : '#d6e3f6'; }
+  if (modo === 'ocupacao') { const f = Math.min(1, p.pares / (p.capBase || Z.cap0 * p.vagas)); return f > .85 ? '#0b4fa8' : f > .5 ? '#4f86d6' : f > .2 ? '#9dbbe8' : '#d6e3f6'; }
   if (modo === 'curva') { const c = modelosDoPredioEST(Z, p).reduce((a, x) => ({ ...a, [x.m.curva]:(a[x.m.curva] || 0) + x.q }), {}); const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0];
     return { A:'#0f7b6c', B:'#7fc4b8', C:'#e3c77d', S:'#c9cfd8' }[top] || '#eee'; }
   if (modo === 'marca') { const t = modelosDoPredioEST(Z, p).reduce((a, x) => ({ ...a, [x.m.marca]:(a[x.m.marca] || 0) + x.q }), {}); const top = Object.entries(t).sort((a, b) => b[1] - a[1])[0]?.[0]; return Z.corMarca[top] || '#ccc'; }
@@ -13621,8 +13624,8 @@ function svgMapaEST(Z, o = {}){
       <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${cor}" stroke="${st}" stroke-width="${sw}"/>
       ${p.bloq ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="url(#hach)" stroke="none"/>` : ''}
       ${p.vertical ? `<text x="${p.x + p.w / 2}" y="${p.y + p.h / 2}" font-size="2.6" text-anchor="middle" dominant-baseline="middle" fill="${txt}" transform="rotate(-90 ${meio})">R${p.rua}-P${p.predio}${p.pares ? ` · ${fmtN(p.pares)}` : ''}</text>`
-        : o.mini ? '' : o.impressao ? `<text x="${p.x + p.w / 2}" y="${p.y + 2.2}" font-size="2" text-anchor="middle" fill="${txt}">P${p.predio}</text>${p.pares ? `<text x="${p.x + p.w / 2}" y="${p.y + 4.6}" font-size="2.3" font-weight="700" text-anchor="middle" fill="${txt}">${fmtN(Math.round(p.pares))}</text>` : ''}<text x="${p.x + p.w / 2}" y="${p.y + 6.7}" font-size="1.75" text-anchor="middle" fill="${txt}">${p.inv ? dataBR(String(p.inv.em).slice(0, 10)).slice(0, 5) + '/' + String(p.inv.em).slice(2, 4) : '—'}</text>`
-        : `<text x="${p.x + p.w / 2}" y="${p.y + 2.6}" font-size="2.5" text-anchor="middle" fill="${txt}">P${p.predio}</text>${p.pares ? `<text x="${p.x + p.w / 2}" y="${p.y + 5.4}" font-size="2.4" font-weight="700" text-anchor="middle" fill="${txt}">${p.pares >= 1000 ? (p.pares / 1000).toFixed(1).replace('.', ',') + 'k' : Math.round(p.pares)}</text>` : ''}`}</g>`; };
+        : o.mini ? '' : o.impressao ? `<text x="${p.x + p.w / 2}" y="${p.y + 2.2}" font-size="${p.nome ? 1.7 : 2}" text-anchor="middle" fill="${txt}">${p.nome ? `R${p.rua}-P${p.predio} ${esc(p.nome)}` : `P${p.predio}`}</text>${p.pares ? `<text x="${p.x + p.w / 2}" y="${p.y + 4.6}" font-size="2.3" font-weight="700" text-anchor="middle" fill="${txt}">${fmtN(Math.round(p.pares))}</text>` : ''}<text x="${p.x + p.w / 2}" y="${p.y + 6.7}" font-size="1.75" text-anchor="middle" fill="${txt}">${p.inv ? dataBR(String(p.inv.em).slice(0, 10)).slice(0, 5) + '/' + String(p.inv.em).slice(2, 4) : '—'}</text>`
+        : `<text x="${p.x + p.w / 2}" y="${p.y + 2.6}" font-size="${p.nome ? 2 : 2.5}" text-anchor="middle" fill="${txt}">${p.nome ? `R${p.rua}-P${p.predio} ${esc(p.nome)}` : `P${p.predio}`}</text>${p.pares ? `<text x="${p.x + p.w / 2}" y="${p.y + 5.4}" font-size="2.4" font-weight="700" text-anchor="middle" fill="${txt}">${p.pares >= 1000 ? (p.pares / 1000).toFixed(1).replace('.', ',') + 'k' : Math.round(p.pares)}</text>` : ''}`}</g>`; };
   return `<svg class="mp-svg" viewBox="${x0} ${y0} ${W} ${H}" ${o.impressao ? '' : `style="width:${(o.zoom || 1) * 100}%;min-width:${(o.zoom || 1) * 900}px"`} preserveAspectRatio="xMinYMin meet">
     <defs><pattern id="hach" width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="2.2" stroke="#c0392b" stroke-width=".9"/></pattern></defs>
     <rect x="${D.contorno[0]}" y="${D.contorno[1]}" width="${D.contorno[2]}" height="${D.contorno[3]}" fill="none" stroke="#1b2333" stroke-width=".6"/>
@@ -13635,7 +13638,7 @@ function desenhaMapaEST(){
   const sc = $b.querySelector('.mp-wrap')?.scrollLeft;
   const ed = pode('estoque', 'editar'), M = Z.M, pos = Z.pos;
   const ocup = pos.filter(p => p.pares > 0), bloq = pos.filter(p => p.bloq), paresBloq = bloq.reduce((t, p) => t + p.pares, 0);
-  const pares = pos.reduce((t, p) => t + p.pares, 0), cap = pos.filter(p => !p.bloq).reduce((t, p) => t + Z.cap0 * p.vagas, 0);
+  const pares = pos.reduce((t, p) => t + p.pares, 0), cap = pos.filter(p => !p.bloq).reduce((t, p) => t + (p.capBase ?? Z.cap0 * p.vagas), 0);
   const espalhados = Z.modelos.filter(m => m.frag.size > 1), A = Z.modelos.filter(m => m.curva === 'A');
   const aFundo = A.filter(m => { const pr = [...m.frag.entries()].sort((a, b) => b[1] - a[1])[0]; return Z.P.get(pr[0])?.zona === 'fundo'; });
   // "como fica depois do plano": o mesmo mapa com o conteúdo final de cada prédio (todas as visões: ocupação, curva, marca…)
@@ -13762,13 +13765,13 @@ const FASES_EST = [['bloq', 'Tirar dos bloqueados'], ['fora', 'Trazer das ruas f
 function planoReorgEST(Z, fases, alvo = 0.9, ordem){
   const TODAS = FASES_EST.map(f => f[0]); ordem = [...(ordem || []).filter(k => TODAS.includes(k)), ...TODAS.filter(k => !(ordem || []).includes(k))];
   fases = { ...Object.fromEntries(TODAS.map(k => [k, true])), ...(fases || {}) };
-  const ehFora = k => k.startsWith('F|'), endReal = k => ehFora(k) ? k.slice(2) : (Z.P.get(k)?.pos || `AR2-BL${Z.M.bloco}-RUA${k.split('-')[0]}-P${k.split('-')[1]}-A1`);
+  const ehFora = k => k.startsWith('F|'), endReal = k => ehFora(k) ? k.slice(2) : (Z.P.get(k)?.pos || `AR2-BL${Z.M.bloco_num || Z.M.bloco}-RUA${k.split('-')[0]}-P${k.split('-')[1]}-A1`);
   const cap = new Map(Z.pos.map(p => [p.key, p.cap])), PC = new Map();   // modelo → prédio → SKU → { sku, produto, q }
   const addP = (k, l) => { const pai = paiEST(l.sku); if (!Z.MOD.get(pai)) return; const A = PC.get(pai) || PC.set(pai, new Map()).get(pai), S = A.get(k) || A.set(k, new Map()).get(k);
     const ch = `${l.sku}|${l.pos}`, it = S.get(ch) || S.set(ch, { sku:l.sku, produto:l.produto, pos:l.pos, q:0 }).get(ch); it.q += l.q; };
   // endereço de destino: o mesmo andar de onde o SKU sai (Bloco 4: A1/A2/A3), no prédio novo
   const paraEnd = (k, i) => { if (ehFora(k)) return k.slice(2); const P0 = Z.P.get(k), a = (String(i.pos || '').match(/-A(\d+)$/) || [])[1];
-    if (a && Z.nAnd > 1 && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
+    if (a && Z.nAnd > 1 && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco_num || Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
     return endReal(k); };
   Z.pos.forEach(p => p.linhas.forEach(l => { if (l.q > 0) addP(p.key, l); }));
   Z.fora.forEach(f => f.linhas.forEach(l => { if (l.q > 0) addP('F|' + f.pos, l); }));
