@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261203-d';
+const VERSAO_PORTAL = '20261204-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13465,7 +13465,9 @@ function desenhaInventariosEST(){
   sb.innerHTML = `<option value="">Todos os blocos</option>${blocos.map(b => `<option value="${b}" ${s.ibl === b ? 'selected' : ''}>${b === '' ? 'Sem bloco' : `Bloco ${b}`}</option>`).join('')}`;
   sp.innerHTML = `<option value="">Todas as pessoas</option>${pessoas.map(p => `<option ${s.ipes === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}`;
   const f = semAcento(s.ifl || '').toUpperCase();
-  const L = R.linhas.filter(x => (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
+  // loja (botões do topo): o dono do prédio pelo croqui; sem croqui, as lojas gravadas no inventário
+  const daLoja = x => !s.loja || s.loja === 'todas' || (x.dono ? x.dono === s.loja : (x.lojas || []).includes(s.loja));
+  const L = R.linhas.filter(x => daLoja(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
   // agrupa por lote (uma impressão) — o filtro de endereço/bloco mostra só as linhas que batem
   const G = new Map(); L.forEach(x => (G.get(x.lote) || G.set(x.lote, []).get(x.lote)).push(x));
   const lotes = [...G.values()].map(xs => ({ xs, ids:xs.map(x => x.id), data:dInv(xs[0]), quem:xs[0].inventariado_por, feito_em:xs[0].feito_em, feito_por:xs[0].feito_por,
@@ -13473,7 +13475,7 @@ function desenhaInventariosEST(){
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.feito_em).localeCompare(String(a.feito_em)));
   s.ivAberto ||= new Set();
   const nPr = new Set(L.map(x => predioEST(x.pos))).size;
-  document.getElementById('iv').innerHTML = `<div class="info" style="margin-bottom:6px">${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
+  document.getElementById('iv').innerHTML = `<div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(nomeLoja(s.loja))}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
     ${lotes.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Registrado por</th><th></th></tr></thead><tbody>
       ${lotes.map((g, k) => `<tr class="lk" data-lt="${k}"><td><b>${dataBR(g.data)}</b>${g.datas > 1 ? ' <span class="es-inv med">datas diferentes</span>' : ''}</td>
         <td class="end">${esc(g.predios.slice(0, 4).map(curtoEnd).join(', '))}${g.predios.length > 4 ? ` <span class="info">+${g.predios.length - 4}</span>` : ''}</td><td class="n">${fmtN(g.xs.length)}</td><td class="n">${fmtN(g.pares)}</td>
