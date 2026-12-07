@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261204-a';
+const VERSAO_PORTAL = '20261207-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -727,7 +727,7 @@ async function api(path, { metodo = 'GET', corpo } = {}){
     ({ r, j } = await chamar(path, { metodo, corpo, token: s.access_token }));
   }
   if (r.status === 401) { gravarSessao(null); throw new SemSessao('Sessão expirada'); }
-  if (!r.ok) throw new Error((j && j.error) || ('Erro ' + r.status));
+  if (!r.ok) throw new Error((j && j.error) || ([502, 503, 504, 546].includes(r.status) ? `Erro ${r.status} do servidor do portal (Supabase), não da Weesu: a função não respondeu a tempo ou caiu. Tente de novo em 1 minuto.` : 'Erro ' + r.status));
   return j;
 }
 
@@ -8190,6 +8190,52 @@ function baixarCsv(nome, L){
   const csv = '﻿' + L.map(l => l.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const x = document.createElement('a'); x.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); x.download = nome; document.body.appendChild(x); x.click(); x.remove();
 }
+// ---- exportar tabela em Excel (.xlsx) ou PDF — bibliotecas carregadas só no 1º uso (versão fixa + integridade SRI)
+const LIBS_EXP = {
+  xlsx:{ url:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', sri:'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw', ok:() => window.XLSX },
+  jspdf:{ url:'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js', sri:'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk', ok:() => window.jspdf },
+  autotable:{ url:'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js', sri:'sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3', ok:() => window.jspdf?.jsPDF?.API?.autoTable } };
+const cargaLibExp = {};
+function libExp(k){ const L = LIBS_EXP[k]; if (L.ok()) return Promise.resolve();
+  return cargaLibExp[k] ||= new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = L.url; sc.integrity = L.sri; sc.crossOrigin = 'anonymous';
+    sc.onload = () => L.ok() ? ok() : erro(new Error('Biblioteca de exportação não carregou'));
+    sc.onerror = () => { delete cargaLibExp[k]; sc.remove(); erro(new Error('Não consegui carregar a biblioteca de exportação (sem internet ou bloqueada pela rede). Use o CSV.')); };
+    document.head.appendChild(sc); }); }
+// T = { nome (sem extensão), titulo, sub (filtros aplicados), cab:[...], linhas:[[...]], num:[índices numéricos], larg:[pesos das colunas no PDF] }
+async function exportarTabela(fmt, T, btn){
+  const t0 = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Gerando…'; }
+  try {
+    if (!T.linhas.length) throw new Error('Nada para exportar neste filtro');
+    const quem = state.usuario?.nome || state.usuario?.login || '', geradoEm = new Date().toLocaleString('pt-BR');
+    const num = new Set(T.num || []), val = (v, j) => v == null ? '' : num.has(j) && v !== '' && !isNaN(+v) ? +v : String(v);
+    if (fmt === 'csv') return baixarCsv(`${T.nome}.csv`, [T.cab, ...T.linhas]);
+    if (fmt === 'xlsx') { await libExp('xlsx');
+      const X = window.XLSX, aoa = [T.cab, ...T.linhas.map(l => l.map(val))], ws = X.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = T.cab.map((c, j) => ({ wch:Math.min(60, Math.max(8, ...aoa.slice(0, 500).map(l => String(l[j] ?? '').length + 2))) }));
+      ws['!autofilter'] = { ref:X.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:aoa.length - 1, c:T.cab.length - 1 } }) };
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Dados');
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[T.titulo], ['Filtros', T.sub || 'nenhum'], ['Linhas', T.linhas.length], ['Gerado em', geradoEm], ['Por', quem], ['Origem', 'Central de Operações · Grupo Valenro']]), 'Info');
+      X.writeFile(wb, `${T.nome}.xlsx`, { compression:true }); return; }
+    if (fmt === 'pdf') { await libExp('jspdf'); await libExp('autotable');
+      const doc = new window.jspdf.jsPDF({ orientation:'landscape', unit:'mm', format:'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(T.titulo, 10, 12);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+      const sub = doc.splitTextToSize(`${T.sub ? T.sub + ' · ' : ''}${fmtN(T.linhas.length)} linha(s) · gerado em ${geradoEm}${quem ? ` por ${quem}` : ''}`, W - 20); doc.text(sub, 10, 17.5);
+      const tot = (T.larg || T.cab.map(() => 1)).reduce((a, b) => a + b, 0), cs = {};
+      T.cab.forEach((c, j) => { cs[j] = { cellWidth:(W - 20) * ((T.larg || [])[j] || 1) / tot, halign:num.has(j) ? 'right' : 'left' }; });
+      doc.autoTable({ head:[T.cab], body:T.linhas.map(l => l.map((v, j) => v == null ? '' : num.has(j) && v !== '' && !isNaN(+v) ? fmtN(+v) : String(v))),
+        startY:17.5 + sub.length * 3.8, margin:{ left:10, right:10, bottom:12 }, theme:'grid', columnStyles:cs,
+        styles:{ font:'helvetica', fontSize:7.5, cellPadding:1.3, overflow:'linebreak', lineColor:[215, 215, 215], lineWidth:0.1, textColor:30 },
+        headStyles:{ fillColor:[40, 40, 40], textColor:255, fontStyle:'bold' }, alternateRowStyles:{ fillColor:[246, 246, 246] },
+        didParseCell:d => { if (d.section === 'head' && num.has(d.column.index)) d.cell.styles.halign = 'right'; if (T.destaque && d.section === 'body' && T.destaque(d.row.index)) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [232, 232, 232]; } },
+        didDrawPage:() => { doc.setFontSize(7.5); doc.setTextColor(120); doc.text('Central de Operações · Grupo Valenro', 10, H - 6); doc.text(`Página ${doc.internal.getNumberOfPages()}`, W - 10, H - 6, { align:'right' }); } });
+      doc.save(`${T.nome}.pdf`); return; }
+  } catch (e) { avisar(e.message, true); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
+}
+// botões padrão "⇩ Excel" e "⇩ PDF"; pref = prefixo do id (ex.: 'es' → #es-xlsx, #es-pdf)
+const botoesExp = pref => `<span class="exp-bts"><button class="btn" id="${pref}-xlsx" title="Baixar em Excel (tudo o que está no filtro)">⇩ Excel</button><button class="btn" id="${pref}-pdf" title="Baixar em PDF (tudo o que está no filtro)">⇩ PDF</button></span>`;
+function ligaExp($c, pref, montar){ ['xlsx', 'pdf'].forEach(f => { const b = $c.querySelector(`#${pref}-${f}`); if (b) b.onclick = () => exportarTabela(f, montar(), b); }); }
 function gavetaPonto(titulo, sub, corpo){
   const g = document.getElementById('gaveta'); g.hidden = false; document.body.classList.add('gaveta-aberta');
   g.innerHTML = `<div class="gv-fundo" id="gv-fundo"></div><aside class="gv"><div class="gv-cab"><div><div class="info">${sub}</div><h3>${titulo}</h3></div><span style="flex:1"></span><button class="btn" id="gv-fechar">✕</button></div>
@@ -13046,6 +13092,10 @@ async function carregarMovsIns(){
 // Todo o estoque por endereço (o mesmo do Ressuprimento: última atualização completa de cada loja), busca de item,
 // e a folha do endereço: registro do inventário (com quantidades, para afixar no endereço) ou contagem cega (sem quantidades).
 const CSS_EST = `
+  .is-chips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center} .is-chips>span{font-size:13px;color:var(--mute);margin-right:2px}
+  .is-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;font-size:12.5px;cursor:pointer;color:inherit}
+  .is-chip.on{background:#02285a;border-color:#02285a;color:#fff} .is-chip.on .info{color:#cfdcee} .is-chip .info{font-size:11px}
+  .exp-bts{display:inline-flex;gap:6px;flex-wrap:wrap}
   .es-top{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:10px}
   .es-top .velho{color:#a11d1d;font-weight:700}
   .es-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:10px}
@@ -13076,6 +13126,10 @@ const CSS_EST = `
   .es-op input[type=text],.es-op select,.es-op input[type=date]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:100%;max-width:100%}
   .es-op>span{display:flex;flex-direction:column;gap:3px;font-weight:600} .es-op>span small{font-weight:400}`;
 const ROT_LOJA_EST = { todas:'Todas as lojas' };
+// lojas escolhidas no topo da Gestão - Estoque: 'todas', uma ('DIGOS') ou várias ('DIGOS,DROSA') — a API aceita os três formatos
+const lojasSelEST = () => { const l = state.est?.loja || 'todas'; return l === 'todas' ? [...ORDEM_LOJAS] : l.split(',').filter(Boolean); };
+const umaLojaEST = () => { const L = lojasSelEST(); return L.length === 1 ? L[0] : null; };
+const rotLojasEST = () => state.est?.loja === 'todas' || !state.est?.loja ? 'todas as lojas' : lojasSelEST().map(nomeLoja).join(' + ');
 const curtoEnd = p => String(p || '').replace(/^AR\d+-/, '');
 const cmpEnd = (a, b) => String(a).localeCompare(String(b), 'pt', { numeric:true });
 const descEnd = p => { const x = partesPosPk(p), t = [];
@@ -13149,7 +13203,7 @@ async function apiEST(path, corpo){
   await new Promise(r => setTimeout(r, 120));
   if (path.startsWith('/estoque/mapa') || path.startsWith('/estoque/bloqueio') || path === '/estoque/marca' || path === '/estoque/capacidade') return demoMapaEST(path, corpo);
   const D = DEMO_EST, qs = new URLSearchParams(path.split('?')[1] || ''), loja = (qs.get('loja') || corpo?.loja || 'todas').toUpperCase();
-  const lojas = loja === 'TODAS' ? ORDEM_LOJAS : [loja], L = D.L.filter(x => lojas.includes(x.loja)), est = lojas.map(l => ({ loja:l, em:D.em, origem:l === 'DIGOS' ? 'agendada' : 'arquivo' }));
+  const lojas = loja === 'TODAS' ? ORDEM_LOJAS : loja.split(','), L = D.L.filter(x => lojas.includes(x.loja)), est = lojas.map(l => ({ loja:l, em:D.em, origem:l === 'DIGOS' ? 'agendada' : 'arquivo' }));
   if (path.startsWith('/estoque/busca')) { const q = (qs.get('q') || '').toUpperCase(); if (q.length < 3) throw new Error('Digite pelo menos 3 caracteres (SKU, EAN, nome ou endereço)');
     return { linhas:L.filter(x => x.sku.startsWith(q) || x.sku.includes('-' + q) || x.gtin === q || x.produto.toUpperCase().includes(q) || x.pos.includes(q)).sort((a, b) => a.sku.localeCompare(b.sku) || cmpEnd(a.pos, b.pos)) }; }
   if (path.startsWith('/estoque/enderecos')) { const P = corpo.posicoes;
@@ -13175,13 +13229,17 @@ function telaEstoque(){
   if (!document.getElementById('css-est')) { const st = document.createElement('style'); st.id = 'css-est'; st.textContent = CSS_EST; document.head.appendChild(st); }
   const s = state.est ||= { loja:'todas', aba:'enderecos', bloco:'', rua:'', inv:'', filtro:'', q:'', sel:new Set() };
   $app.innerHTML = `<div class="barra"><h2>Gestão - Estoque</h2><span style="flex:1"></span>
-      <span class="is-chips">${['todas', ...ORDEM_LOJAS].map(l => `<button class="is-chip ${s.loja === l ? 'on' : ''}" data-lj="${l}">${esc(ROT_LOJA_EST[l] || nomeLoja(l))}</button>`).join('')}</span></div>
+      <span class="is-chips">${['todas', ...ORDEM_LOJAS].map(l => `<button class="is-chip ${(l === 'todas' ? s.loja === 'todas' : s.loja !== 'todas' && lojasSelEST().includes(l)) ? 'on' : ''}" data-lj="${l}" title="${l === 'todas' ? 'Juntar as três lojas' : 'Clique em mais de uma loja para ver juntas'}">${esc(ROT_LOJA_EST[l] || nomeLoja(l))}</button>`).join('')}</span></div>
     <div id="es"><div class="carregando">Carregando…</div></div>`;
-  document.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { s.loja = b.dataset.lj; s.sel.clear(); s.res = null; telaEstoque(); });
+  document.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { const l = b.dataset.lj;
+    if (l === 'todas') s.loja = 'todas';
+    else { const S = new Set(s.loja === 'todas' ? [] : lojasSelEST()); S.has(l) ? S.delete(l) : S.add(l);
+      s.loja = !S.size || S.size === ORDEM_LOJAS.length ? 'todas' : ORDEM_LOJAS.filter(x => S.has(x)).join(','); }
+    s.sel.clear(); s.res = null; telaEstoque(); });
   carregarEST();
 }
 async function carregarEST(){
-  try { const D = await apiEST(`/estoque?loja=${state.est.loja}`); if (state.view !== 'estoque') return; state.estDados = D; renderEST(); }
+  try { const D = await apiEST(`/estoque?loja=${encodeURIComponent(state.est.loja)}`); if (state.view !== 'estoque') return; state.estDados = D; renderEST(); }
   catch (e) { if (e instanceof SemSessao) throw e; const c = document.getElementById('es'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 // endereços (um endereço físico pode ter mais de uma loja)
@@ -13228,15 +13286,15 @@ function renderEST(){
 const predioEST = p => String(p || '').replace(/-A\d+$/, '');
 // ---------- atualizar o estoque: API Weesu (em etapas) ou arquivo do Seenc ----------
 function escolherLojaEST(titulo, txt){
-  return new Promise(ok => { const l0 = state.est.loja; if (l0 !== 'todas') return ok(l0);
+  return new Promise(ok => { const l0 = umaLojaEST(), opc = lojasSelEST(); if (l0) return ok(l0);
     const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg);
     dlg.innerHTML = `<div class="painel" style="width:min(420px,100%)"><div class="barra" style="margin:0 0 4px"><h3 style="margin:0">${titulo}</h3><span style="flex:1"></span><button class="btn" data-x>Fechar</button></div>
-      <div class="info">${txt}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${ORDEM_LOJAS.map(l => `<button class="btn" data-l="${l}">${esc(nomeLoja(l))}</button>`).join('')}</div></div>`;
+      <div class="info">${txt}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${opc.map(l => `<button class="btn" data-l="${l}">${esc(nomeLoja(l))}</button>`).join('')}</div></div>`;
     const fecha = v => { dlg.remove(); ok(v); }; dlg.querySelector('[data-x]').onclick = () => fecha(null); dlg.onclick = e => { if (e.target === dlg) fecha(null); };
     dlg.querySelectorAll('[data-l]').forEach(b => b.onclick = () => fecha(b.dataset.l)); });
 }
 async function atualizarApiEST(btn){
-  const lojas = state.est.loja === 'todas' ? ORDEM_LOJAS : [state.est.loja], txt0 = btn.textContent; btn.disabled = true; btn.textContent = 'Buscando na Weesu… (até 2 min)';
+  const lojas = lojasSelEST(), txt0 = btn.textContent; btn.disabled = true; btn.textContent = 'Buscando na Weesu… (até 2 min)';
   try { const r = await apiEST('/ressuprimento/estoque', { lojas });
     const msg = (r.lojas || []).map(l => `${nomeLoja(l.loja)}: ${l.status === 'ok' ? `atualizado (${fmtN(l.total ?? l.ate)} linhas)` : l.status === 'parcial' ? `em etapas, ${fmtN(l.ate)} de ${fmtN(l.total)}` : l.status === 'descartada' ? 'já havia um estoque mais recente' : l.status === 'sem_credencial' ? 'sem credencial da Weesu' : (l.erro || l.status)}`).join(' · ');
     avisar(r.pulou || msg || 'Nada a fazer'); if ((r.lojas || []).some(l => l.status === 'parcial')) avisar((r.pulou || msg) + '. A busca continua sozinha a cada 5–10 min; até terminar, vale o estoque anterior.');
@@ -13288,13 +13346,21 @@ function corpoEnderecosEST(E){
       <select id="es-rua"><option value="">Todas as ruas</option>${ruas.map(r => `<option value="${r}" ${s.rua === r ? 'selected' : ''}>${r === '' ? 'Sem rua' : `Rua ${r}`}</option>`).join('')}</select>
       <select id="es-inv">${[['', 'Inventário: todos'], ['nunca', 'Nunca inventariados'], ['m30', 'Sem inventário há +30 dias'], ['m90', 'Sem inventário há +90 dias'], ['30', 'Inventariados em 30 dias']].map(([k, t]) => `<option value="${k}" ${s.inv === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <input id="es-filtro" placeholder="Filtrar (ex.: RUA3-P5)" value="${esc(s.filtro || '')}" style="width:180px">
-      <span class="info">${fmtN(L.length)} ${porPredio ? 'prédio(s)' : 'endereço(s)'} · ${fmtN(L.reduce((t, x) => t + x.pares, 0))} pares</span></div>
+      <span class="info">${fmtN(L.length)} ${porPredio ? 'prédio(s)' : 'endereço(s)'} · ${fmtN(L.reduce((t, x) => t + x.pares, 0))} pares</span><span style="flex:1"></span>${botoesExp('esn')}</div>
     ${L.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th><input type="checkbox" id="es-todos" ${todosSel ? 'checked' : ''} title="Selecionar tudo o que está no filtro"></th><th>${porPredio ? 'Prédio' : 'Endereço'}</th><th>Local</th>${porPredio ? '<th class="n">Andares</th>' : ''}<th>Loja</th><th class="n">SKUs</th><th class="n">Pares</th><th>Último inventário</th></tr></thead><tbody>
       ${L.slice(0, lim).map((x, k) => `<tr class="lk" data-i="${k}"><td><input type="checkbox" data-ck="${k}" ${marcado(x) ? 'checked' : ''}></td><td class="end"><b>${esc(curtoEnd(x.pos))}</b></td><td>${esc(descEnd(x.pos))}</td>
         ${porPredio ? `<td class="n">${x.posicoes.length}</td>` : ''}<td>${x.lojas.map(tagLoja).join(' ')}</td><td class="n">${fmtN(x.skus)}</td><td class="n ${x.neg ? 'es-neg' : ''}">${fmtN(x.pares)}${x.neg ? ' ⚠' : ''}</td>
         <td>${tagInvEST(x.inv)}${x.parcial ? ' <span class="es-inv med" title="Algum andar já tem inventário, outro não">parcial</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div>${L.length > lim ? `<div class="info">Mostrando ${lim} de ${fmtN(L.length)}: filtre por bloco ou rua.</div>` : ''}` : '<div class="vazio" style="padding:16px">Nada neste filtro.</div>'}`;
   const re = () => corpoEnderecosEST(E);
+  ligaExp($b, 'esn', () => { const INV = { nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '30':'inventariados em 30 dias' };
+    const lj = rotLojasEST(), hj = hojeBRT();
+    return { nome:`enderecos_${porPredio ? 'predios' : 'andares'}${s.bloco ? '_BL' + s.bloco : ''}${s.rua ? '_RUA' + s.rua : ''}_${hj}`, titulo:`Estoque por ${porPredio ? 'prédio' : 'endereço (andar)'} — ${lj}`,
+      sub:[s.bloco ? `Bloco ${s.bloco}` : 'todos os blocos', s.rua ? `Rua ${s.rua}` : '', INV[s.inv] || '', s.filtro ? `filtro "${s.filtro}"` : ''].filter(Boolean).join(' · '),
+      cab:[porPredio ? 'Prédio' : 'Endereço', 'Local', ...(porPredio ? ['Andares'] : []), 'Lojas', 'SKUs', 'Pares', 'Último inventário', 'Inventariado por', 'Dias desde o inventário'],
+      num:porPredio ? [2, 4, 5, 8] : [3, 4, 7], larg:porPredio ? [1.3, 2.6, 0.7, 1.2, 0.7, 0.8, 1.1, 1.4, 0.9] : [1.6, 2.6, 1.2, 0.7, 0.8, 1.1, 1.4, 0.9],
+      linhas:L.map(x => [curtoEnd(x.pos), descEnd(x.pos), ...(porPredio ? [x.posicoes.length] : []), x.lojas.map(nomeLoja).join(', '), x.skus, x.pares,
+        x.inv ? dataBR(String(x.inv.em).slice(0, 10)) + (x.parcial ? ' (parcial)' : '') : 'nunca', x.inv?.por || '', x.inv ? Math.max(0, diasEST(x.inv.em)) : '']) }; });
   $b.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { s.nivel = b.dataset.nv; re(); });
   $b.querySelector('#es-bloco').onchange = e => { s.bloco = e.target.value; s.rua = ''; renderEST(); };
   $b.querySelector('#es-rua').onchange = e => { s.rua = e.target.value; re(); };
@@ -13307,25 +13373,53 @@ function corpoEnderecosEST(E){
 function corpoBuscaEST(){
   const s = state.est, $b = document.getElementById('es-corpo');
   $b.innerHTML = `<div class="es-f"><input id="es-q" placeholder="SKU, SKU pai, EAN, nome do produto ou endereço" value="${esc(s.q || '')}" style="flex:1;min-width:260px;max-width:520px"><button class="btn pri" id="es-ir">Localizar</button>
-      <span class="info">Mostra todos os endereços onde o item tem saldo${state.est.loja === 'todas' ? ', nas três lojas' : ''}.</span></div><div id="es-res"></div>`;
+      <span class="info">Mostra todos os endereços onde o item tem saldo${state.est.loja === 'todas' ? ', nas três lojas' : lojasSelEST().length > 1 ? `, em ${esc(rotLojasEST())}` : ''}.</span></div><div id="es-res"></div>`;
   const ir = async () => { s.q = $b.querySelector('#es-q').value.trim(); const $r = document.getElementById('es-res'); if (!s.q) return;
     $r.innerHTML = '<div class="carregando">Procurando…</div>';
-    try { s.res = await apiEST(`/estoque/busca?loja=${s.loja}&q=${encodeURIComponent(s.q)}`); desenhaBuscaEST(); }
+    try { s.res = await apiEST(`/estoque/busca?loja=${encodeURIComponent(s.loja)}&q=${encodeURIComponent(s.q)}`); s.bf = null; desenhaBuscaEST(); }
     catch (e) { if (e instanceof SemSessao) throw e; $r.innerHTML = `<div class="erro">${esc(e.message)}</div>`; } };
   $b.querySelector('#es-ir').onclick = ir; $b.querySelector('#es-q').onkeydown = e => { if (e.key === 'Enter') ir(); };
   if (s.res) desenhaBuscaEST(); else $b.querySelector('#es-q').focus();
 }
+// SKU → modelo (SKU pai), cor e tamanho (mesma regra do Venda a funcionários: ...-COR-TAM)
+const partesSkuEST = sku => { const ct = corTamVF(sku), s = String(sku || '').toUpperCase().split('-'); if (ct.tamanho) s.pop(); if (ct.cor) s.splice(s.length - ct.cor.split('-').length);
+  return { pai:s.join('-') || String(sku || ''), cor:ct.cor, tamanho:ct.tamanho }; };
 function desenhaBuscaEST(){
   const s = state.est, $r = document.getElementById('es-res'); if (!$r || !s.res) return;
-  const L = s.res.linhas; if (!L.length) { $r.innerHTML = '<div class="vazio" style="padding:16px">Nada encontrado com saldo.</div>'; return; }
+  const T = s.res.linhas; if (!T.length) { $r.innerHTML = '<div class="vazio" style="padding:16px">Nada encontrado com saldo.</div>'; return; }
+  const bf = s.bf ||= { loja:'', pai:'', bloco:'', cor:new Set(), tam:new Set() };
+  const X = T.map(l => ({ ...l, ...partesSkuEST(l.sku), bloco:partesPosPk(l.pos).bloco }));
+  // opções de cada filtro saem do resultado da busca (com a contagem de pares)
+  const conta = (k, xs) => { const m = new Map(); xs.forEach(x => m.set(x[k] || '', (m.get(x[k] || '') || 0) + x.q)); return m; };
+  const passa = (x, sem) => (sem === 'loja' || !bf.loja || x.loja === bf.loja) && (sem === 'pai' || !bf.pai || x.pai === bf.pai) && (sem === 'bloco' || !bf.bloco || x.bloco === bf.bloco)
+    && (sem === 'cor' || !bf.cor.size || bf.cor.has(x.cor)) && (sem === 'tam' || !bf.tam.size || bf.tam.has(x.tamanho));
+  const opc = k => conta(k === 'tam' ? 'tamanho' : k, X.filter(x => passa(x, k)));
+  const numTam = t => parseFloat(String(t).replace(',', '.')) || 999;
+  const oLoja = opc('loja'), oPai = opc('pai'), oBl = opc('bloco'), oCor = opc('cor'), oTam = opc('tam');
+  const L = X.filter(x => passa(x)), ativos = !!(bf.loja || bf.pai || bf.bloco || bf.cor.size || bf.tam.size);
   const G = new Map(); L.forEach(l => (G.get(l.sku) || G.set(l.sku, []).get(l.sku)).push(l));
   const inv = state.estDados?.inventarios || {};
-  $r.innerHTML = `<div class="info" style="margin-bottom:6px">${fmtN(G.size)} SKU(s) em ${fmtN(new Set(L.map(l => l.pos)).size)} endereço(s) · ${fmtN(L.reduce((t, l) => t + l.q, 0))} pares${s.res.limite ? ' · <b>mostrando as primeiras 3.000 linhas: refine a busca</b>' : ''}</div>
-    <div class="es-wrap"><table class="es-tab"><thead><tr><th></th><th>Loja</th><th>Endereço</th><th>Local</th><th class="n">Pares</th><th>Último inventário</th></tr></thead><tbody>
-    ${[...G.entries()].map(([sku, ls]) => { const ct = corTamVF(sku), t = ls.reduce((a, l) => a + l.q, 0);
-      return `<tr class="grp"><td colspan="4">${esc(sku)} · ${esc(ls[0].produto || 'sem nome')}${ct.cor ? ` · ${esc(ct.cor)}` : ''}${ct.tamanho ? ` · nº ${esc(ct.tamanho)}` : ''}${ls[0].gtin ? ` <span class="info">EAN ${esc(ls[0].gtin)}</span>` : ''}</td><td class="n">${fmtN(t)}</td><td class="info">${ls.length} endereço(s)</td></tr>
+  const chips = (k, m, rot, ord) => m.size > 1 || s.bf[k].size ? `<span class="is-chips" title="${rot}: clique para filtrar (mais de um vale)"><span class="info" style="margin-right:2px">${rot}</span>${[...new Set([...m.keys(), ...s.bf[k]])].sort(ord).map(v => `<button class="is-chip ${bf[k].has(v) ? 'on' : ''}" data-f="${k}" data-v="${esc(v)}">${esc(v || '—')} <span class="info">${fmtN(m.get(v) || 0)}</span></button>`).join('')}</span>` : '';
+  const sel = (k, m, todos, rot) => m.size > 1 || bf[k] ? `<select data-fs="${k}"><option value="">${todos}</option>${[...m.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric:true })).map(v => `<option value="${esc(v)}" ${bf[k] === v ? 'selected' : ''}>${esc(rot(v))} (${fmtN(m.get(v))})</option>`).join('')}</select>` : '';
+  $r.innerHTML = `<div class="es-f" style="row-gap:6px">${sel('loja', oLoja, 'Todas as lojas', nomeLoja)}${sel('pai', oPai, 'Todos os modelos', v => v)}${sel('bloco', oBl, 'Todos os blocos', v => v === '' ? 'Sem bloco' : `Bloco ${v}`)}
+      ${chips('tam', oTam, 'Nº', (a, b) => numTam(a) - numTam(b))}${chips('cor', oCor, 'Cor', (a, b) => a.localeCompare(b))}
+      ${ativos ? '<button class="btn" id="bf-limpa">✕ Limpar filtros</button>' : ''}<span style="flex:1"></span>${botoesExp('bs')}</div>
+    <div class="info" style="margin-bottom:6px">${fmtN(G.size)} SKU(s) em ${fmtN(new Set(L.map(l => l.pos)).size)} endereço(s) · ${fmtN(L.reduce((t, l) => t + l.q, 0))} pares${ativos ? ` <span class="info">(de ${fmtN(T.reduce((t, l) => t + l.q, 0))} na busca)</span>` : ''}${s.res.limite ? ' · <b>mostrando as primeiras 3.000 linhas: refine a busca</b>' : ''}</div>
+    ${L.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th></th><th>Loja</th><th>Endereço</th><th>Local</th><th class="n">Pares</th><th>Último inventário</th></tr></thead><tbody>
+    ${[...G.entries()].map(([sku, ls]) => { const t = ls.reduce((a, l) => a + l.q, 0);
+      return `<tr class="grp"><td colspan="4">${esc(sku)} · ${esc(ls[0].produto || 'sem nome')}${ls[0].cor ? ` · ${esc(ls[0].cor)}` : ''}${ls[0].tamanho ? ` · nº ${esc(ls[0].tamanho)}` : ''}${ls[0].gtin ? ` <span class="info">EAN ${esc(ls[0].gtin)}</span>` : ''}</td><td class="n">${fmtN(t)}</td><td class="info">${ls.length} endereço(s)</td></tr>
         ${ls.map(l => `<tr><td><input type="checkbox" data-ck="${esc(l.pos)}" ${s.sel.has(l.pos) ? 'checked' : ''} title="Selecionar o endereço para imprimir"></td><td>${tagLoja(l.loja)}</td><td><a class="end" data-pos="${esc(l.pos)}">${esc(curtoEnd(l.pos))}</a></td><td>${esc(descEnd(l.pos))}</td>
-          <td class="n ${l.q < 0 ? 'es-neg' : ''}">${fmtN(l.q)}</td><td>${tagInvEST(inv[l.pos])}</td></tr>`).join('')}`; }).join('')}</tbody></table></div>`;
+          <td class="n ${l.q < 0 ? 'es-neg' : ''}">${fmtN(l.q)}</td><td>${tagInvEST(inv[l.pos])}</td></tr>`).join('')}`; }).join('')}</tbody></table></div>` : '<div class="vazio" style="padding:16px">Nada com esses filtros.</div>'}`;
+  $r.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const S = bf[b.dataset.f], v = b.dataset.v; S.has(v) ? S.delete(v) : S.add(v); desenhaBuscaEST(); });
+  $r.querySelectorAll('[data-fs]').forEach(c => c.onchange = () => { bf[c.dataset.fs] = c.value; desenhaBuscaEST(); });
+  $r.querySelector('#bf-limpa')?.addEventListener('click', () => { s.bf = null; desenhaBuscaEST(); });
+  ligaExp($r, 'bs', () => { const sk = [...G.keys()], lin = [];
+    sk.forEach(k => G.get(k).forEach(l => lin.push([l.sku, l.pai, l.produto || '', l.cor, l.tamanho, l.gtin || '', nomeLoja(l.loja), curtoEnd(l.pos), descEnd(l.pos), l.q,
+      inv[l.pos] ? dataBR(String(inv[l.pos].em).slice(0, 10)) : 'nunca'])));
+    return { nome:`localizar_${String(s.q).replace(/[^\w-]+/g, '_').slice(0, 40)}_${hojeBRT()}`, titulo:`Localizar item — "${s.q}"`,
+      sub:[rotLojasEST(), bf.loja ? nomeLoja(bf.loja) : '', bf.pai ? `modelo ${bf.pai}` : '', bf.bloco ? `Bloco ${bf.bloco}` : '',
+        bf.tam.size ? `nº ${[...bf.tam].sort((a, b) => numTam(a) - numTam(b)).join(', ')}` : '', bf.cor.size ? `cor ${[...bf.cor].join(', ')}` : ''].filter(Boolean).join(' · '),
+      cab:['SKU', 'Modelo', 'Produto', 'Cor', 'Nº', 'EAN', 'Loja', 'Endereço', 'Local', 'Pares', 'Último inventário'], num:[9], larg:[2, 1.45, 1.9, 0.6, 0.4, 1.1, 0.7, 1.3, 2.4, 0.55, 0.9], linhas:lin }; });
   $r.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { $r.querySelectorAll(`[data-ck="${CSS.escape(c.dataset.ck)}"]`).forEach(o => o.checked = c.checked); c.checked ? s.sel.add(c.dataset.ck) : s.sel.delete(c.dataset.ck); barraSelEST(); });
   $r.querySelectorAll('a[data-pos]').forEach(a => a.onclick = () => detalheEnderecoEST([a.dataset.pos], a.dataset.pos));
 }
@@ -13451,7 +13545,7 @@ function imprimirEtiquetasInvEST(W, H, tit, sub, folhas){
 async function corpoInventariosEST(){
   const s = state.est, $b = document.getElementById('es-corpo'); s.ide ||= addDias(hojeBRT(), -30); s.iate ||= hojeBRT();
   $b.innerHTML = `<div class="es-f"><label class="info">Inventário de <input type="date" id="iv-de" value="${s.ide}"></label><label class="info">até <input type="date" id="iv-ate" value="${s.iate}"></label>
-      <select id="iv-bl"></select><select id="iv-pes"></select><input id="iv-f" placeholder="Filtrar endereço (ex.: RUA3-P5)" value="${esc(s.ifl || '')}" style="width:190px"><button class="btn" id="iv-csv">⇩ CSV</button><span style="flex:1"></span><button class="btn" id="iv-etq" title="Cartões para plastificar e escrever a data e o nome com canetão (Bloco 4)">🏷 Etiquetas reutilizáveis</button></div><div id="iv"><div class="carregando">Carregando…</div></div>`;
+      <select id="iv-bl"></select><select id="iv-pes"></select><input id="iv-f" placeholder="Filtrar endereço (ex.: RUA3-P5)" value="${esc(s.ifl || '')}" style="width:190px">${botoesExp('iv')}<span style="flex:1"></span><button class="btn" id="iv-etq" title="Cartões para plastificar e escrever a data e o nome com canetão (Bloco 4)">🏷 Etiquetas reutilizáveis</button></div><div id="iv"><div class="carregando">Carregando…</div></div>`;
   const ir = () => { s.ide = $b.querySelector('#iv-de').value || s.ide; s.iate = $b.querySelector('#iv-ate').value || s.iate; corpoInventariosEST(); };
   $b.querySelector('#iv-de').onchange = ir; $b.querySelector('#iv-ate').onchange = ir; $b.querySelector('#iv-etq').onclick = etiquetasInvEST;
   try { s.ivR = await apiEST(`/estoque/inventarios?de=${s.ide}&ate=${s.iate}`); if (s.aba !== 'inventarios') return; desenhaInventariosEST(); }
@@ -13466,7 +13560,7 @@ function desenhaInventariosEST(){
   sp.innerHTML = `<option value="">Todas as pessoas</option>${pessoas.map(p => `<option ${s.ipes === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}`;
   const f = semAcento(s.ifl || '').toUpperCase();
   // loja (botões do topo): o dono do prédio pelo croqui; sem croqui, as lojas gravadas no inventário
-  const daLoja = x => !s.loja || s.loja === 'todas' || (x.dono ? x.dono === s.loja : (x.lojas || []).includes(s.loja));
+  const LS = lojasSelEST(), daLoja = x => !s.loja || s.loja === 'todas' || (x.dono ? LS.includes(x.dono) : (x.lojas || []).some(l => LS.includes(l)));
   const L = R.linhas.filter(x => daLoja(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
   // agrupa por lote (uma impressão) — o filtro de endereço/bloco mostra só as linhas que batem
   const G = new Map(); L.forEach(x => (G.get(x.lote) || G.set(x.lote, []).get(x.lote)).push(x));
@@ -13475,7 +13569,7 @@ function desenhaInventariosEST(){
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.feito_em).localeCompare(String(a.feito_em)));
   s.ivAberto ||= new Set();
   const nPr = new Set(L.map(x => predioEST(x.pos))).size;
-  document.getElementById('iv').innerHTML = `<div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(nomeLoja(s.loja))}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
+  document.getElementById('iv').innerHTML = `<div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(rotLojasEST())}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
     ${lotes.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Registrado por</th><th></th></tr></thead><tbody>
       ${lotes.map((g, k) => `<tr class="lk" data-lt="${k}"><td><b>${dataBR(g.data)}</b>${g.datas > 1 ? ' <span class="es-inv med">datas diferentes</span>' : ''}</td>
         <td class="end">${esc(g.predios.slice(0, 4).map(curtoEnd).join(', '))}${g.predios.length > 4 ? ` <span class="info">+${g.predios.length - 4}</span>` : ''}</td><td class="n">${fmtN(g.xs.length)}</td><td class="n">${fmtN(g.pares)}</td>
@@ -13487,8 +13581,12 @@ function desenhaInventariosEST(){
   const re = () => desenhaInventariosEST();
   sb.onchange = () => { s.ibl = sb.value; re(); }; sp.onchange = () => { s.ipes = sp.value; re(); };
   const fi = $b.querySelector('#iv-f'); fi.oninput = () => { s.ifl = fi.value; clearTimeout(s.tfi); s.tfi = setTimeout(re, 300); };
-  $b.querySelector('#iv-csv').onclick = () => baixarCsv(`inventarios_${s.ide}_${s.iate}.csv`, [['Inventário em', 'Prédio', 'Endereço', 'Lojas', 'Pares', 'SKUs', 'Inventariado por', 'Registrado por', 'Registrado em', 'Obs.'],
-    ...L.slice().sort((a, b) => dInv(b).localeCompare(dInv(a)) || cmpEnd(a.pos, b.pos)).map(x => [dInv(x), curtoEnd(predioEST(x.pos)), x.pos, (x.lojas || []).join(' '), x.pares, x.skus, x.inventariado_por, x.feito_por, quando(x.feito_em), x.obs])]);
+  ligaExp($b, 'iv', () => ({ nome:`inventarios_${s.loja && s.loja !== 'todas' ? lojasSelEST().join('-') + '_' : ''}${s.ide}_${s.iate}`,
+    titulo:`Inventários registrados — ${rotLojasEST()}`,
+    sub:[`${dataBR(s.ide)} a ${dataBR(s.iate)}`, s.ibl ? `Bloco ${s.ibl}` : '', s.ipes ? `por ${s.ipes}` : '', s.ifl ? `filtro "${s.ifl}"` : ''].filter(Boolean).join(' · '),
+    cab:['Inventário em', 'Prédio', 'Endereço', 'Local', 'Lojas', 'Pares', 'SKUs', 'Inventariado por', 'Registrado por', 'Registrado em', 'Obs.'], num:[5, 6], larg:[0.9, 0.9, 1.7, 2, 1, 0.6, 0.6, 1.2, 1.1, 1.1, 1.6],
+    linhas:L.slice().sort((a, b) => dInv(b).localeCompare(dInv(a)) || cmpEnd(a.pos, b.pos)).map(x => [dataBR(dInv(x)), curtoEnd(predioEST(x.pos)), curtoEnd(x.pos), descEnd(x.pos),
+      (x.lojas || []).map(nomeLoja).join(', '), x.pares, x.skus, x.inventariado_por || '', x.feito_por || '', quando(x.feito_em), x.obs || '']) }));
   const $t = document.getElementById('iv');
   $t.querySelectorAll('tr[data-lt]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('button')) return; const lt = lotes[+tr.dataset.lt].xs[0].lote; s.ivAberto.has(lt) ? s.ivAberto.delete(lt) : s.ivAberto.add(lt); re(); });
   $t.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => reimprimirInventarioEST(lotes[+b.dataset.rp].ids));
