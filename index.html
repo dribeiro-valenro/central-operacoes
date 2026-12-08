@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261207-b';
+const VERSAO_PORTAL = '20261208-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13209,7 +13209,13 @@ async function apiEST(path, corpo){
   if (path.startsWith('/estoque/enderecos')) { const P = corpo.posicoes;
     return { estoques:est, linhas:L.filter(x => P.includes(x.pos)).sort((a, b) => cmpEnd(a.pos, b.pos) || a.sku.localeCompare(b.sku)), historico:D.inv.filter(h => P.includes(h.pos)).sort((a, b) => b.data_inv.localeCompare(a.data_inv)) }; }
   if (path.startsWith('/estoque/inventarios')) { const de = qs.get('de'), ate = qs.get('ate');
-    return { de, ate, linhas:D.inv.filter(h => h.data_inv >= de && h.data_inv <= ate).map(h => ({ ...h, lojas:['DIGOS'], lote:h.lote || `l${h.id}`, inventariado_login:h.pid || null, itens:undefined })) }; }
+    const linhas = D.inv.filter(h => h.data_inv >= de && h.data_inv <= ate).map(h => ({ ...h, lojas:['DIGOS'], lote:h.lote || `l${h.id}`, inventariado_login:h.pid || null, itens:undefined }));
+    // demonstração da conferência com o Seenc: status variados por endereço
+    const sts = ['ok', 'ok', 'ok', 'pessoa', 'data', 'nao_achou', 'pendente', 'ok', 'sem_carga'], seenc = {};
+    linhas.forEach((h, i) => { const st = sts[i % sts.length]; seenc[h.id] = ['nao_achou', 'sem_carga'].includes(st) ? { st } : { st, dia:st === 'data' ? addDias(h.data_inv, -2) : h.data_inv, dif:st === 'data' ? -2 : 0,
+      quem:[st === 'pessoa' ? 'Kelvin Alves' : h.inventariado_por || 'Ana Lima'], lojas:['DIGOS'], andares:[1, 2], linhas:14, div:2, contado_em:h.data_inv + 'T13:10:00Z', finalizado_em:st === 'pendente' ? null : h.data_inv + 'T18:40:00Z', sem_fim:st === 'pendente' ? 14 : 0 }; });
+    const so_seenc = [{ loja:'DROSA', pos:'BL2-RUA2-P41', dia:ate, quem:['Vitor Maciel'], andares:[1, 2, 3], linhas:22, div:3, sem_fim:0, finalizado_em:ate + 'T19:00:00Z' }];
+    return { de, ate, linhas, seenc, so_seenc }; }
   if (path === '/estoque/inventario/editar') { const P = ['Ana Lima', 'Bruno Costa', 'Carla Nunes', 'Diego Alves', 'Fernanda Rocha'];
     D.inv.filter(h => corpo.ids.includes(h.id)).forEach(h => { if (corpo.data) h.data_inv = corpo.data; if (corpo.pessoa) { h.inventariado_por = nomeDemoEST(corpo.pessoa); h.pid = corpo.pessoa; } }); return { ok:true }; }
   if (path === '/estoque/inventario/excluir') { D.inv = D.inv.filter(h => !corpo.ids.includes(h.id)); return { ok:true }; }
@@ -13551,6 +13557,19 @@ async function corpoInventariosEST(){
   try { s.ivR = await apiEST(`/estoque/inventarios?de=${s.ide}&ate=${s.iate}`); if (s.aba !== 'inventarios') return; desenhaInventariosEST(); }
   catch (e) { if (e instanceof SemSessao) throw e; const c = document.getElementById('iv'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
+// conferência ficha da central × inventário no Seenc (a API devolve R.seenc[id] = { st, dia, quem, andares, ... })
+const ST_SEENC = { nao_achou:{ o:0, cls:'vel', t:'✕ não está no Seenc', d:'Nenhuma contagem desse prédio/andar no Seenc até 7 dias antes ou depois (com o robô carregado nesses dias)' },
+  pessoa:{ o:1, cls:'med', t:'⚠ outra pessoa', d:'O Seenc tem a contagem no mesmo dia, mas por outra pessoa' },
+  data:{ o:2, cls:'med', t:'⚠ outra data', d:'O Seenc tem a contagem desse prédio/andar, mas em outro dia' },
+  pendente:{ o:3, cls:'med', t:'⏳ não finalizado', d:'Contado no Seenc no mesmo dia, mas ainda sem "Finalizado em" (aprovação)' },
+  sem_carga:{ o:4, cls:'nunca', t:'– robô sem dados', d:'O robô ainda não trouxe os inventários do Seenc dessa loja nesse dia: não dá para conferir' },
+  sem_end:{ o:5, cls:'nunca', t:'– endereço fora do padrão', d:'Endereço sem BL/RUA/P' },
+  ok:{ o:6, cls:'ok', t:'✓ confere', d:'Contado no Seenc no mesmo dia, pela mesma pessoa, e finalizado' } };
+const dhBR = iso => iso ? `${dataBR(new Date(+new Date(iso) - 3 * 3600e3).toISOString().slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–';
+const txtSeencEST = c => !c ? '' : !c.dia ? ST_SEENC[c.st]?.d || '' :
+  `Seenc: contado em ${dataBR(c.dia)}${c.dif ? ` (${c.dif > 0 ? '+' : ''}${c.dif} dia${Math.abs(c.dif) > 1 ? 's' : ''})` : ''} por ${c.quem.join(', ')} · loja ${c.lojas.map(nomeLoja).join(', ')}${c.andares.length ? ` · andares ${c.andares.map(a => 'A' + a).join(', ')}` : ''} · ${c.linhas} linha(s), ${c.div} com ajuste · início ${dhBR(c.contado_em)} · finalizado ${c.sem_fim ? `— (${c.sem_fim} linha(s) sem finalizar)` : dhBR(c.finalizado_em)}`;
+const tagSeencEST = c => { const m = ST_SEENC[c?.st]; return m ? `<span class="es-inv ${m.cls}" title="${esc(m.d + (c.dia ? '\n' + txtSeencEST(c) : ''))}">${m.t}${c.st === 'data' ? ` ${dataBR(c.dia).slice(0, 5)}` : ''}</span>` : ''; };
+const piorSeencEST = xs => xs.map(c => c?.st).filter(st => ST_SEENC[st]).sort((a, b) => ST_SEENC[a].o - ST_SEENC[b].o)[0];
 function desenhaInventariosEST(){
   const s = state.est, $b = document.getElementById('es-corpo'), R = s.ivR; if (!$b || !R) return;
   const ed = pode('estoque', 'editar'), dInv = x => x.data_inv || String(x.feito_em).slice(0, 10);
@@ -13561,7 +13580,11 @@ function desenhaInventariosEST(){
   const f = semAcento(s.ifl || '').toUpperCase();
   // loja (botões do topo): o dono do prédio pelo croqui; sem croqui, as lojas gravadas no inventário
   const LS = lojasSelEST(), daLoja = x => !s.loja || s.loja === 'todas' || (x.dono ? LS.includes(x.dono) : (x.lojas || []).some(l => LS.includes(l)));
-  const L = R.linhas.filter(x => daLoja(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
+  const SC = R.seenc || {}, scSt = x => SC[x.id]?.st;
+  const passaSC = x => !s.isc || (s.isc === 'div' ? ['pessoa', 'data', 'pendente'].includes(scSt(x)) : scSt(x) === s.isc);
+  const L0 = R.linhas.filter(x => daLoja(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
+  const L = L0.filter(passaSC), cntSC = {}; L0.forEach(x => { const st = scSt(x) || 'sem_carga'; cntSC[st] = (cntSC[st] || 0) + 1; });
+  const soS = (R.so_seenc || []).filter(x => (!s.loja || s.loja === 'todas' || LS.includes(x.loja)) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!f || x.pos.includes(f)));
   // agrupa por lote (uma impressão) — o filtro de endereço/bloco mostra só as linhas que batem
   const G = new Map(); L.forEach(x => (G.get(x.lote) || G.set(x.lote, []).get(x.lote)).push(x));
   const lotes = [...G.values()].map(xs => ({ xs, ids:xs.map(x => x.id), data:dInv(xs[0]), quem:xs[0].inventariado_por, feito_em:xs[0].feito_em, feito_por:xs[0].feito_por,
@@ -13569,24 +13592,42 @@ function desenhaInventariosEST(){
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.feito_em).localeCompare(String(a.feito_em)));
   s.ivAberto ||= new Set();
   const nPr = new Set(L.map(x => predioEST(x.pos))).size;
-  document.getElementById('iv').innerHTML = `<div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(rotLojasEST())}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
-    ${lotes.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Registrado por</th><th></th></tr></thead><tbody>
+  const chipSC = (k, rot, n, cls) => `<button class="is-chip ${s.isc === k ? 'on' : ''}" data-sc="${k}" title="${esc(k === 'div' ? 'Outra pessoa, outra data ou não finalizado' : ST_SEENC[k]?.d || '')}">${rot} <span class="info">${fmtN(n || 0)}</span></button>`;
+  const nDiv = (cntSC.pessoa || 0) + (cntSC.data || 0) + (cntSC.pendente || 0);
+  document.getElementById('iv').innerHTML = `<div class="es-f" style="margin:0 0 8px;row-gap:6px"><span class="is-chips"><span class="info" style="margin-right:4px" title="Cruza cada endereço registrado aqui com os inventários do Seenc que o robô traz (Contado por, Contado em, Finalizado em)"><b>Conferência com o Seenc</b> (por endereço):</span>
+      ${chipSC('', 'Todos', L0.length)}${chipSC('ok', '✓ Confere', cntSC.ok)}${chipSC('div', '⚠ Divergência', nDiv)}${chipSC('nao_achou', '✕ Não está no Seenc', cntSC.nao_achou)}${cntSC.sem_carga ? chipSC('sem_carga', '– Robô sem dados', cntSC.sem_carga) : ''}</span></div>
+    <div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(rotLojasEST())}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
+    ${lotes.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Seenc</th><th>Registrado por</th><th></th></tr></thead><tbody>
       ${lotes.map((g, k) => `<tr class="lk" data-lt="${k}"><td><b>${dataBR(g.data)}</b>${g.datas > 1 ? ' <span class="es-inv med">datas diferentes</span>' : ''}</td>
         <td class="end">${esc(g.predios.slice(0, 4).map(curtoEnd).join(', '))}${g.predios.length > 4 ? ` <span class="info">+${g.predios.length - 4}</span>` : ''}</td><td class="n">${fmtN(g.xs.length)}</td><td class="n">${fmtN(g.pares)}</td>
-        <td>${esc(g.quem || '–')}${g.quens > 1 ? ' <span class="es-inv med">várias</span>' : ''}</td><td><span class="info">${esc(g.feito_por || '')} · ${quando(g.feito_em)}</span></td>
+        <td>${esc(g.quem || '–')}${g.quens > 1 ? ' <span class="es-inv med">várias</span>' : ''}</td><td>${(() => { const st = piorSeencEST(g.xs.map(x => SC[x.id])), n = g.xs.filter(x => scSt(x) === st).length;
+          return st ? `${tagSeencEST(g.xs.length === 1 ? SC[g.xs[0].id] : { st })}${g.xs.length > 1 && st !== 'ok' ? ` <span class="info">${n} de ${g.xs.length}</span>` : ''}` : ''; })()}</td><td><span class="info">${esc(g.feito_por || '')} · ${quando(g.feito_em)}</span></td>
         <td style="white-space:nowrap"><button class="btn" data-rp="${k}" title="Reimprimir a ficha com o que foi registrado">Reimprimir</button>${ed ? `<button class="btn" data-ed="${k}">✎ Corrigir</button><button class="btn" data-ex="${k}" title="Excluir o registro">Excluir</button>` : ''}</td></tr>
-        ${s.ivAberto.has(g.xs[0].lote) ? g.xs.slice().sort((a, b) => cmpEnd(a.pos, b.pos)).map(x => `<tr><td></td><td class="end" colspan="2">${esc(curtoEnd(x.pos))}</td><td class="n">${fmtN(x.pares)}</td><td>${esc(x.inventariado_por || '')}</td><td class="info">${dataBR(dInv(x))}${x.obs ? ` · ${esc(x.obs)}` : ''}</td>
+        ${s.ivAberto.has(g.xs[0].lote) ? g.xs.slice().sort((a, b) => cmpEnd(a.pos, b.pos)).map(x => `<tr><td></td><td class="end" colspan="2">${esc(curtoEnd(x.pos))}</td><td class="n">${fmtN(x.pares)}</td><td>${esc(x.inventariado_por || '')}</td><td>${tagSeencEST(SC[x.id])}${SC[x.id]?.dia ? `<div class="info" style="font-size:11px;max-width:330px;white-space:normal">${esc(SC[x.id].quem.join(', '))}${SC[x.id].andares.length ? ` · ${SC[x.id].andares.map(a => 'A' + a).join(' ')}` : ''} · fin. ${SC[x.id].sem_fim ? '—' : dhBR(SC[x.id].finalizado_em)}</div>` : ''}</td><td class="info">${dataBR(dInv(x))}${x.obs ? ` · ${esc(x.obs)}` : ''}</td>
           <td style="white-space:nowrap">${ed ? `<button class="btn" data-ed1="${x.id}" title="Corrigir só este endereço">✎</button><button class="btn" data-ex1="${x.id}" title="Excluir só este endereço">🗑</button>` : ''}</td></tr>`).join('') : ''}`).join('')}
-    </tbody></table></div>` : '<div class="vazio" style="padding:16px">Nenhum inventário registrado neste filtro.</div>'}`;
+    </tbody></table></div>` : '<div class="vazio" style="padding:16px">Nenhum inventário registrado neste filtro.</div>'}
+    ${soS.length ? `<details style="margin-top:14px" ${s.ivSoAb ? 'open' : ''} id="iv-so"><summary style="cursor:pointer"><b>Contados no Seenc sem ficha na central</b> <span class="es-inv med">${fmtN(soS.length)}</span>
+        <span class="info">: prédios com inventário no Seenc no período e nenhum registro aqui até 3 dias de diferença</span></summary>
+      <div class="es-wrap" style="margin-top:6px"><table class="es-tab"><thead><tr><th>Contado em</th><th>Loja</th><th>Prédio</th><th>Andares</th><th>Contado por</th><th class="n">Linhas</th><th class="n">Com ajuste</th><th>Finalizado em</th></tr></thead><tbody>
+      ${soS.slice(0, 500).map(x => `<tr><td>${dataBR(x.dia)}</td><td>${tagLoja(x.loja)}</td><td class="end">${esc(curtoEnd(x.pos))}</td><td>${x.andares.map(a => 'A' + a).join(' ') || '–'}</td><td>${esc(x.quem.join(', '))}</td>
+        <td class="n">${fmtN(x.linhas)}</td><td class="n">${fmtN(x.div)}</td><td>${x.sem_fim ? '<span class="es-inv med">não finalizado</span>' : dhBR(x.finalizado_em)}</td></tr>`).join('')}</tbody></table></div>
+      ${soS.length > 500 ? '<div class="info">Mostrando 500. Baixe em Excel para ver todos.</div>' : ''}<div style="margin-top:6px">${botoesExp('ivs')}</div></details>` : ''}
+    <div class="info" style="margin-top:10px">A conferência usa os inventários que o robô traz do Seenc (só dos usuários marcados como ativos para Inventários na lista do robô). "Robô sem dados" = o robô ainda não carregou aquele dia/loja.</div>`;
   const re = () => desenhaInventariosEST();
+  $b.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { s.isc = b.dataset.sc; re(); });
+  $b.querySelector('#iv-so')?.addEventListener('toggle', e => { s.ivSoAb = e.target.open; });
+  ligaExp($b, 'ivs', () => ({ nome:`inventarios_so_seenc_${s.ide}_${s.iate}`, titulo:`Contados no Seenc sem ficha na central — ${rotLojasEST()}`, sub:`${dataBR(s.ide)} a ${dataBR(s.iate)}`,
+    cab:['Contado em', 'Loja', 'Prédio', 'Andares', 'Contado por', 'Linhas', 'Com ajuste', 'Finalizado em'], num:[5, 6], larg:[0.9, 0.8, 1.2, 1, 2.2, 0.6, 0.7, 1.1],
+    linhas:soS.map(x => [dataBR(x.dia), nomeLoja(x.loja), curtoEnd(x.pos), x.andares.map(a => 'A' + a).join(' '), x.quem.join(', '), x.linhas, x.div, x.sem_fim ? 'não finalizado' : dhBR(x.finalizado_em)]) }));
   sb.onchange = () => { s.ibl = sb.value; re(); }; sp.onchange = () => { s.ipes = sp.value; re(); };
   const fi = $b.querySelector('#iv-f'); fi.oninput = () => { s.ifl = fi.value; clearTimeout(s.tfi); s.tfi = setTimeout(re, 300); };
   ligaExp($b, 'iv', () => ({ nome:`inventarios_${s.loja && s.loja !== 'todas' ? lojasSelEST().join('-') + '_' : ''}${s.ide}_${s.iate}`,
     titulo:`Inventários registrados — ${rotLojasEST()}`,
     sub:[`${dataBR(s.ide)} a ${dataBR(s.iate)}`, s.ibl ? `Bloco ${s.ibl}` : '', s.ipes ? `por ${s.ipes}` : '', s.ifl ? `filtro "${s.ifl}"` : ''].filter(Boolean).join(' · '),
-    cab:['Inventário em', 'Prédio', 'Endereço', 'Local', 'Lojas', 'Pares', 'SKUs', 'Inventariado por', 'Registrado por', 'Registrado em', 'Obs.'], num:[5, 6], larg:[0.9, 0.9, 1.7, 2, 1, 0.6, 0.6, 1.2, 1.1, 1.1, 1.6],
+    cab:['Inventário em', 'Prédio', 'Endereço', 'Local', 'Lojas', 'Pares', 'SKUs', 'Inventariado por', 'Registrado por', 'Registrado em', 'Obs.', 'Seenc', 'Seenc: detalhe'], num:[5, 6], larg:[0.8, 0.8, 1.3, 1.5, 0.8, 0.5, 0.5, 1, 0.9, 1, 1, 1, 2.6],
     linhas:L.slice().sort((a, b) => dInv(b).localeCompare(dInv(a)) || cmpEnd(a.pos, b.pos)).map(x => [dataBR(dInv(x)), curtoEnd(predioEST(x.pos)), curtoEnd(x.pos), descEnd(x.pos),
-      (x.lojas || []).map(nomeLoja).join(', '), x.pares, x.skus, x.inventariado_por || '', x.feito_por || '', quando(x.feito_em), x.obs || '']) }));
+      (x.lojas || []).map(nomeLoja).join(', '), x.pares, x.skus, x.inventariado_por || '', x.feito_por || '', quando(x.feito_em), x.obs || '',
+      (ST_SEENC[SC[x.id]?.st]?.t || '').replace(/^[^\p{L}]+/u, ''), txtSeencEST(SC[x.id])]) }));
   const $t = document.getElementById('iv');
   $t.querySelectorAll('tr[data-lt]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('button')) return; const lt = lotes[+tr.dataset.lt].xs[0].lote; s.ivAberto.has(lt) ? s.ivAberto.delete(lt) : s.ivAberto.add(lt); re(); });
   $t.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => reimprimirInventarioEST(lotes[+b.dataset.rp].ids));
