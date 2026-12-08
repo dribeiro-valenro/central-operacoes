@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261208-a';
+const VERSAO_PORTAL = '20261208-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -681,7 +681,7 @@ const fmtR = n => (n ?? 0).toLocaleString('pt-BR', { style:'currency', currency:
 const fmtP = (a, b) => b ? (a / b * 100).toLocaleString('pt-BR', { maximumFractionDigits:1 }) + '%' : '–';
 const hojeBRT = () => new Date(Date.now() - 3*3600e3).toISOString().slice(0, 10);
 const addDias = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-const dataBR = d => d.split('-').reverse().join('/');
+const dataBR = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '–';
 const horaBR = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit', timeZone:'America/Sao_Paulo' });
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 
@@ -13211,7 +13211,7 @@ async function apiEST(path, corpo){
   if (path.startsWith('/estoque/inventarios')) { const de = qs.get('de'), ate = qs.get('ate');
     const linhas = D.inv.filter(h => h.data_inv >= de && h.data_inv <= ate).map(h => ({ ...h, lojas:['DIGOS'], lote:h.lote || `l${h.id}`, inventariado_login:h.pid || null, itens:undefined }));
     // demonstração da conferência com o Seenc: status variados por endereço
-    const sts = ['ok', 'ok', 'ok', 'pessoa', 'data', 'nao_achou', 'pendente', 'ok', 'sem_carga'], seenc = {};
+    const sts = ['data', 'ok', 'pessoa', 'ok', 'nao_achou', 'pendente', 'ok', 'sem_carga'], seenc = {};
     linhas.forEach((h, i) => { const st = sts[i % sts.length]; seenc[h.id] = ['nao_achou', 'sem_carga'].includes(st) ? { st } : { st, dia:st === 'data' ? addDias(h.data_inv, -2) : h.data_inv, dif:st === 'data' ? -2 : 0,
       quem:[st === 'pessoa' ? 'Kelvin Alves' : h.inventariado_por || 'Ana Lima'], lojas:['DIGOS'], andares:[1, 2], linhas:14, div:2, contado_em:h.data_inv + 'T13:10:00Z', finalizado_em:st === 'pendente' ? null : h.data_inv + 'T18:40:00Z', sem_fim:st === 'pendente' ? 14 : 0 }; });
     const so_seenc = [{ loja:'DROSA', pos:'BL2-RUA2-P41', dia:ate, quem:['Vitor Maciel'], andares:[1, 2, 3], linhas:22, div:3, sem_fim:0, finalizado_em:ate + 'T19:00:00Z' }];
@@ -13568,7 +13568,7 @@ const ST_SEENC = { nao_achou:{ o:0, cls:'vel', t:'✕ não está no Seenc', d:'N
 const dhBR = iso => iso ? `${dataBR(new Date(+new Date(iso) - 3 * 3600e3).toISOString().slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–';
 const txtSeencEST = c => !c ? '' : !c.dia ? ST_SEENC[c.st]?.d || '' :
   `Seenc: contado em ${dataBR(c.dia)}${c.dif ? ` (${c.dif > 0 ? '+' : ''}${c.dif} dia${Math.abs(c.dif) > 1 ? 's' : ''})` : ''} por ${c.quem.join(', ')} · loja ${c.lojas.map(nomeLoja).join(', ')}${c.andares.length ? ` · andares ${c.andares.map(a => 'A' + a).join(', ')}` : ''} · ${c.linhas} linha(s), ${c.div} com ajuste · início ${dhBR(c.contado_em)} · finalizado ${c.sem_fim ? `— (${c.sem_fim} linha(s) sem finalizar)` : dhBR(c.finalizado_em)}`;
-const tagSeencEST = c => { const m = ST_SEENC[c?.st]; return m ? `<span class="es-inv ${m.cls}" title="${esc(m.d + (c.dia ? '\n' + txtSeencEST(c) : ''))}">${m.t}${c.st === 'data' ? ` ${dataBR(c.dia).slice(0, 5)}` : ''}</span>` : ''; };
+const tagSeencEST = c => { const m = ST_SEENC[c?.st]; return m ? `<span class="es-inv ${m.cls}" title="${esc(m.d + (c.dia ? '\n' + txtSeencEST(c) : ''))}">${m.t}${c.st === 'data' && c.dia ? ` ${dataBR(c.dia).slice(0, 5)}` : ''}</span>` : ''; };
 const piorSeencEST = xs => xs.map(c => c?.st).filter(st => ST_SEENC[st]).sort((a, b) => ST_SEENC[a].o - ST_SEENC[b].o)[0];
 function desenhaInventariosEST(){
   const s = state.est, $b = document.getElementById('es-corpo'), R = s.ivR; if (!$b || !R) return;
