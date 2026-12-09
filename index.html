@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261209-c';
+const VERSAO_PORTAL = '20261209-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11152,6 +11152,7 @@ async function apiRS(path, corpo){
   await new Promise(r => setTimeout(r, 120));
   if (path.startsWith('/ressuprimento/estoque')) return { ok:true, segundos:96, lojas:[{ loja:corpo.cnpj_id, status:'parcial', de:0, ate:3000, total:4821 }] };
   if (path.startsWith('/ressuprimento/arquivo')) return { ok:true, sync_id:9, gravadas:(corpo.linhas || []).length };
+  if (path.startsWith('/robo/disparar')) return { ok:true, nome:'estoque + separações de hoje (ressuprimento)' };
   if (path.startsWith('/ressuprimento/config') || path.startsWith('/ressuprimento/vendas')) return { ok:true };
   return demoRS(new URLSearchParams(path.split('?')[1] || '').get('loja') || 'DIGOS');
 }
@@ -11215,6 +11216,7 @@ function desenhaRS(){
   const cv = c => `<span class="rs-c ${c}" title="${CURVA_RS[c]}">${c === 'S' ? '—' : c}</span>`;
   const est = D.estoque, at = D.atualizando;
   const status = `<div class="rs-st">
+      ${edita ? `<button class="btn" id="rs-robo" title="Dispara agora o robô do Seenc: estoque por posição + separações de hoje das 3 lojas (~10 min). Automático: seg a sex 12:40.">⟳ Atualizar estoque e separações agora</button>` : ''}
       <span>Estoque por endereço: ${est ? `<b class="ok">✓ ${dhRS(est.fim || est.inicio)}</b> <span class="info">(${est.origem === 'arquivo' ? `arquivo${est.arquivo ? ' ' + esc(est.arquivo) : ''}` : 'API'} · ${fmtN(est.linhas)} linhas)</span>` : '<b class="ruim">ainda não carregado</b>'}</span>
       ${at ? `<span class="${at.status === 'erro' ? 'ruim' : 'am'}">${at.status === 'erro' ? `⚠ última tentativa: ${esc(at.erro || 'erro')}` : `⟳ atualizando em etapas: ${fmtN(at.proximo_offset)}${at.total ? ` de ${fmtN(at.total)}` : ''} linhas`}</span>` : ''}
       <span>Área: <b>${C.areas.length ? C.areas.map(esc).join(', ') : '<span class="ruim">não definida</span>'}</b>${K.capacidade ? ` <span class="info">(${fmtN(K.capacidade)} pares${(D.ocupacao || []).length ? ` em ${fmtN(D.ocupacao.length)} posições` : ''})</span>` : ''}</span>
@@ -11245,12 +11247,12 @@ function desenhaRS(){
         · de <b>${dBR(BI.de)}</b> a <b>${dBR(BI.ate)}</b> (${fmtN(BI.dias || 0)} dia${BI.dias === 1 ? '' : 's'}${BI.fonte === 'api' ? ' com venda' : ''})
         · ${BI.fonte === 'sep' ? `<b>Separações Cross do Seenc</b> (robô): ${fmtN(BI.dias_completos || 0)} dia(s) com separação${BI.hoje_ultima ? ` + hoje até ${horaBR(BI.hoje_ultima)} (${fmtN(Math.round(BI.hoje_pares || 0))} pares, vale ${Math.round((BI.hoje_fracao || 0) * 100)}% de um dia)` : ' · <span class="am">sem separação de hoje ainda (o robô traz às ~12:45)</span>'}` : BI.fonte === 'mix' && BI.api_parada ? `<b>Só Seenc</b> <span class="am">(API de pedidos parada${BI.api_parada_desde ? ` desde ${dBR(BI.api_parada_desde)}` : ''}: a janela toda sai do relatório "Vendas por variação" que o robô baixa)</span>: ${BI.dias_seenc} dia(s) (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : BI.fonte === 'mix' ? `<b>API + Seenc</b>: ${BI.dias_api} dia(s) da API${BI.api_de ? ` (de ${dBR(BI.api_de)} em diante)` : ''}${BI.dias_seenc ? ` + ${BI.dias_seenc} dia(s) do relatório do Seenc (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : ''}${BI.dias < (D.dias || 0) ? ` · <span class="ruim">faltam ${D.dias - BI.dias} dia(s) sem dado na janela</span>` : ''}` : BI.fonte === 'seenc' ? `relatório Vendas por variação do Seenc (só cross), <b>importado manualmente</b>${BI.carregado_em ? ` em ${dhRS(BI.carregado_em)}` : ''}` : `pedidos da API, <b>automático</b> (sem Full e sem cancelados)${D.pedidos_api_em ? ` · última busca ${dhRS(D.pedidos_api_em)}` : ''}`}</span>
       <span><i>Estoque</i> ${EI ? `${fmtN(Math.round(EI.pares))} pares · ${fmtN(EI.skus)} SKUs · ${fmtN(EI.posicoes)} posições · retrato de ${dhRS(est.fim || est.inicio)} (${est.origem === 'arquivo' ? 'arquivo do Seenc' : 'API'})` : 'não carregado'}</span>
-      <span><i>Carteira</i> ${CI ? `${fmtN(CI.pedidos)} pedidos em aberto · ${fmtN(Math.round(CI.pares))} pares (vendas de ${dBR(CI.de)} a ${dBR(CI.ate)} ainda não enviadas) · sempre da API${D.pedidos_api_em ? `, busca de ${dhRS(D.pedidos_api_em)}` : ''}` : '—'}</span></div>`;
+      <span><i>Carteira</i> ${CI && !CI.pedidos ? '<span class="am">não considerada: a busca de pedidos em aberto na API está pausada (volta quando o robô trouxer os pedidos a separar do Seenc)</span>' : CI ? `${fmtN(CI.pedidos)} pedidos em aberto · ${fmtN(Math.round(CI.pares))} pares (vendas de ${dBR(CI.de)} a ${dBR(CI.ate)} ainda não enviadas) · sempre da API${D.pedidos_api_em ? `, busca de ${dhRS(D.pedidos_api_em)}` : ''}` : '—'}</span></div>`;
   const aviso = [
     !C.areas.length ? `Defina em <b>Parâmetros</b> qual é a área de ressuprimento de ${esc(nomeLoja(D.loja))} (o começo do endereço, ex.: BL4 ou AR2-BL4).` : '',
     D.base === 'api' && D.dias_com_dado < Math.min(14, D.dias) ? `Só há <b>${D.dias_com_dado} dia(s)</b> de vendas guardados — a curva ainda é instável. O histórico dos últimos 30 dias está sendo buscado à noite; em 2 a 3 dias ela fica confiável. Até lá, suba o relatório <b>Vendas por variação</b> do mês anterior (⇪ Vendas do Seenc) — e <b>não execute a lista de Devolver</b>.` : '',
     !est ? 'Sem estoque carregado: atualize em <b>Gestão - Estoque</b> (API ou arquivo do Seenc).' : '',
-    D.pedidos_api_em && D.hoje === hojeBRT() && (Date.now() - new Date(D.pedidos_api_em)) / 3.6e6 > 2 && new Date().getHours() >= 8 && new Date().getHours() < 22 ? `A última busca de pedidos na API foi em <b>${dhRS(D.pedidos_api_em)}</b> (o normal é a cada 15 min). A carteira e as vendas de hoje podem estar incompletas: confira a coleta em Inteligência de Separação.` : '',
+    false && D.pedidos_api_em && D.hoje === hojeBRT() && (Date.now() - new Date(D.pedidos_api_em)) / 3.6e6 > 2 && new Date().getHours() >= 8 && new Date().getHours() < 22 ? `A última busca de pedidos na API foi em <b>${dhRS(D.pedidos_api_em)}</b> (o normal é a cada 15 min). A carteira e as vendas de hoje podem estar incompletas: confira a coleta em Inteligência de Separação.` : '',
   ].filter(Boolean).map(t => `<div class="rs-av">${t}</div>`).join('');
   const pctRS = (n, d) => d ? `<em class="rs-pct">${String(Math.round(n / d * 1000) / 10).replace('.', ',')}%</em>` : '';
   const capLivre = K.capacidade ? K.capacidade - (K.capacidade_bloqueada || 0) : null;
@@ -11337,6 +11339,11 @@ function desenhaRS(){
       <span style="flex:1"></span><button class="btn mini" id="rs-csv">⇩ CSV</button><button class="btn mini" id="rs-imp">🖨 Imprimir lista</button></div>
     <div class="rs-scroll">${corpo}</div>`;
   // trocar a fonte das vendas: quem edita salva (não se perde); quem só vê, troca só na tela
+  $r.querySelector('#rs-robo')?.addEventListener('click', async ev => { const b = ev.target; b.disabled = true;
+    try { const r = await apiRS('/robo/disparar', { tipo:'ressuprimento' });
+      avisar(r.pulou ? `Robô ${r.pulou}` : `Robô disparado (${r.nome}). Em ~10 min o estoque e as separações de hoje entram: recarregue a tela e confira o horário do estoque.`); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); }
+    finally { b.disabled = false; } });
   $r.querySelectorAll('[data-base]').forEach(b => b.onclick = async () => {
     if (edita) { try { await apiRS('/ressuprimento/config/base', { cnpj_id:D.loja, base_curva:b.dataset.base }); s.base = null; avisar(`Base da curva salva: ${{ sep:'Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[b.dataset.base]}`); }
       catch (e) { if (e instanceof SemSessao) throw e; return avisar(e.message, true); } } else s.base = b.dataset.base;
@@ -11475,7 +11482,10 @@ function telaSeparacao(){
   const hoje = hojeBRT();
   state.is ||= { de:hoje, ate:addDias(hoje, 2), fLojas:[], fMkts:[], fFormas:[], so:'todos' };
   const s = state.is, edita = pode('separacao', 'editar');
-  $app.innerHTML = `<div class="barra"><h2>Inteligência de Separação</h2><span style="flex:1"></span>
+  $app.innerHTML = `<div class="aviso" style="background:#fff7e0;border:1px solid #f1c40f;border-radius:10px;padding:10px 14px;margin-bottom:10px">
+      <b>⏸ Tela pausada desde 09/12/2026.</b> A busca de pedidos na API Weesu foi desligada (a API está com erro 502 desde 02/12). Os números abaixo são os últimos guardados e não se atualizam.
+      A tela volta quando os ajustes forem feitos e os pedidos em aberto passarem a vir do robô do Seenc.</div>
+    <div class="barra"><h2>Inteligência de Separação</h2><span style="flex:1"></span>
       <span class="is-chips"><button class="is-chip" data-per="0">Hoje</button><button class="is-chip" data-per="1">Amanhã</button><button class="is-chip" data-per="3">Hoje + 2 dias</button></span>
       <label class="info">De <input type="date" id="is-de" value="${s.de}"></label><label class="info">até <input type="date" id="is-ate" value="${s.ate}"></label>
       ${edita ? '<button class="btn" id="is-col" title="Busca agora na API Weesu as vendas de hoje (a busca automática roda a cada 15 min)">⟳ Atualizar agora</button>' : ''}</div>
