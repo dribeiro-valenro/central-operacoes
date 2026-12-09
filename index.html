@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261209-a';
+const VERSAO_PORTAL = '20261209-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11131,7 +11131,7 @@ function demoRS(loja){
     const atual = Math.round(cap * r(rua * 10 + predio, k) * .8), sai = r(predio, k + 5) < .2 ? Math.round(atual * .5) : 0, entra = Math.min(cap - atual + sai, Math.round(cap * r(predio, rua + k) * .4));
     return { rua, predio, andar:k + 1, cap, atual, sai, entra, pos:`AR2-BL4-RUA${rua}-P${predio}-A${k + 1}` }; })));
   return { loja, hoje:hojeBRT(), dias:28, dias_com_dado:9,
-    base_info:{ fonte:'mix', de:addDias(hojeBRT(), -28), ate:addDias(hojeBRT(), -1), dias:28, dias_api:28, dias_seenc:0, api_de:addDias(hojeBRT(), -28), meses_seenc:[], pedidos:4311, pares:4459, skus:1762 },
+    base_info:{ fonte:'sep', de:addDias(hojeBRT(), -28), ate:hojeBRT(), dias:24.55, dias_completos:24, hoje_pares:312, hoje_ultima:new Date(Date.now() - 18e5).toISOString(), hoje_fracao:.55, pedidos:4311, pares:4459, skus:1762 }, base:'sep', base_salva:'sep',
     estoque_info:{ linhas:11586, pares:77347, skus:5603, posicoes:671 }, pedidos_api_em:new Date(Date.now() - 6e5).toISOString(), base_salva:'mix', api_desde:addDias(hojeBRT(), -30),
     historico:[{ mes:hojeBRT().slice(0, 7), api:{ dias:23, pares:4210, de:hojeBRT().slice(0, 8) + '01', ate:addDias(hojeBRT(), -1) }, seenc:{ skus:2641, pares:5363, dias:17, carregado_em:new Date(Date.now() - 864e5).toISOString(), carregado_por:'douglas' } },
       { mes:addDias(hojeBRT().slice(0, 8) + '01', -1).slice(0, 7), api:{ dias:7, pares:1300, de:addDias(hojeBRT(), -30), ate:addDias(hojeBRT().slice(0, 8) + '01', -1) }, seenc:{ skus:2702, pares:9004, dias:31, carregado_em:new Date(Date.now() - 864e5 * 3).toISOString(), carregado_por:'douglas' } },
@@ -11218,13 +11218,14 @@ function desenhaRS(){
       <span>Estoque por endereço: ${est ? `<b class="ok">✓ ${dhRS(est.fim || est.inicio)}</b> <span class="info">(${est.origem === 'arquivo' ? `arquivo${est.arquivo ? ' ' + esc(est.arquivo) : ''}` : 'API'} · ${fmtN(est.linhas)} linhas)</span>` : '<b class="ruim">ainda não carregado</b>'}</span>
       ${at ? `<span class="${at.status === 'erro' ? 'ruim' : 'am'}">${at.status === 'erro' ? `⚠ última tentativa: ${esc(at.erro || 'erro')}` : `⟳ atualizando em etapas: ${fmtN(at.proximo_offset)}${at.total ? ` de ${fmtN(at.total)}` : ''} linhas`}</span>` : ''}
       <span>Área: <b>${C.areas.length ? C.areas.map(esc).join(', ') : '<span class="ruim">não definida</span>'}</b>${K.capacidade ? ` <span class="info">(${fmtN(K.capacidade)} pares${(D.ocupacao || []).length ? ` em ${fmtN(D.ocupacao.length)} posições` : ''})</span>` : ''}</span>
-      <span class="is-chips"><span>Vendas usadas na curva</span>
-        <button class="is-chip ${D.base === 'mix' ? 'on' : ''}" data-base="mix" title="Junta as duas fontes sem duplicar: a partir do 1º dia com pedidos na API vale a API; antes disso, o relatório do Seenc (proporcional aos dias)">API + Seenc · recomendado</button>
+      <span class="is-chips"><span>Base da curva</span>
+        <button class="is-chip ${D.base === 'sep' ? 'on' : ''}" data-base="sep" title="Pares SEPARADOS no Cross (Seenc › Ações de usuários › Separações, trazidas pelo robô), dia a dia e com o parcial de hoje. Sem Full, sem separação abandonada.">Separações · recomendado</button>
+        <button class="is-chip ${D.base === 'mix' ? 'on' : ''}" data-base="mix" title="Junta as duas fontes sem duplicar: a partir do 1º dia com pedidos na API vale a API; antes disso, o relatório do Seenc (proporcional aos dias)">Vendas API + Seenc</button>
         <button class="is-chip ${D.base === 'api' ? 'on' : ''}" data-base="api" title="Automático: os pedidos que a Inteligência de Separação busca na Weesu ao longo do dia">Só API · automático${D.pedidos_api_em ? ` · atualizado ${dhRS(D.pedidos_api_em)}` : ''}</button>
         ${(D.meses_seenc || []).length ? `<button class="is-chip ${D.base === 'seenc' ? 'on' : ''}" data-base="seenc" title="Manual: relatório Vendas por variação do Seenc (só cross), subido em ⇪ Vendas do Seenc">Só Seenc · manual</button>` : ''}</span>
       <span class="is-chips"><button class="is-chip ${state.rs.full ? 'on' : ''}" id="rs-full" title="Soma as vendas Full (pedidos que saem do armazém do marketplace) na curva, só para ver. O ressuprimento do cross não deve usar o Full: não execute a lista com isso ligado.">${state.rs.full ? '✓ ' : '+ '}vendas Full (só para ver)</button></span>
       ${D.full ? `<span class="ruim">⚠ Curva COM vendas Full: ${fmtN(Math.round(D.full.pares))} pares em ${fmtN(D.full.pedidos)} pedidos${D.full.desde ? ` (Full guardado desde ${dataBR(D.full.desde)})` : ''}. Só para análise: não execute a lista assim.</span>` : state.rs.full ? '' : ''}
-      <span class="info">${edita ? 'Clicar troca e salva a fonte. ' : ''}Padrão salvo: ${{ mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[D.base_salva] || 'API + Seenc'}.</span></div>`;
+      <span class="info">${edita ? 'Clicar troca e salva a fonte. ' : ''}Padrão salvo: ${{ sep:'Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[D.base_salva] || 'Separações'}.</span></div>`;
   // histórico de vendas carregado, mês a mês: para conferir o que existe de cada fonte e o que entra na conta
   const H = D.historico || [], apiDe = D.api_desde;
   const histTxt = H.length ? `<details class="rs-par"><summary>📅 Histórico de vendas carregado (conferência)</summary>
@@ -11240,9 +11241,9 @@ function desenhaRS(){
   const BI = D.base_info || {}, EI = D.estoque_info, CI = D.carteira_info;
   const dBR = d => d ? dataBR(String(d).slice(0, 10)) : '—';
   const baseTxt = `<div class="rs-base"><b>Base da análise</b>
-      <span><i>Vendas</i> ${BI.fonte === 'mix' ? '≈ ' : ''}${fmtN(BI.pedidos || 0)} pedidos${BI.fonte !== 'api' ? '<sup title="No relatório do Seenc, o pedido com 2 SKUs conta 2 vezes (soma por SKU)">*</sup>' : ''} · ${fmtN(Math.round(BI.pares || 0))} pares · ${fmtN(BI.skus || 0)} SKUs
+      <span><i>${BI.fonte === 'sep' ? 'Separado' : 'Vendas'}</i> ${BI.fonte === 'mix' ? '≈ ' : ''}${fmtN(BI.pedidos || 0)} pedidos${BI.fonte !== 'api' ? '<sup title="No relatório do Seenc, o pedido com 2 SKUs conta 2 vezes (soma por SKU)">*</sup>' : ''} · ${fmtN(Math.round(BI.pares || 0))} pares · ${fmtN(BI.skus || 0)} SKUs
         · de <b>${dBR(BI.de)}</b> a <b>${dBR(BI.ate)}</b> (${fmtN(BI.dias || 0)} dia${BI.dias === 1 ? '' : 's'}${BI.fonte === 'api' ? ' com venda' : ''})
-        · ${BI.fonte === 'mix' ? `<b>API + Seenc</b>: ${BI.dias_api} dia(s) da API${BI.api_de ? ` (de ${dBR(BI.api_de)} em diante)` : ''}${BI.dias_seenc ? ` + ${BI.dias_seenc} dia(s) do relatório do Seenc (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : ''}${BI.dias < (D.dias || 0) ? ` · <span class="ruim">faltam ${D.dias - BI.dias} dia(s) sem dado na janela</span>` : ''}` : BI.fonte === 'seenc' ? `relatório Vendas por variação do Seenc (só cross), <b>importado manualmente</b>${BI.carregado_em ? ` em ${dhRS(BI.carregado_em)}` : ''}` : `pedidos da API, <b>automático</b> (sem Full e sem cancelados)${D.pedidos_api_em ? ` · última busca ${dhRS(D.pedidos_api_em)}` : ''}`}</span>
+        · ${BI.fonte === 'sep' ? `<b>Separações Cross do Seenc</b> (robô): ${fmtN(BI.dias_completos || 0)} dia(s) com separação${BI.hoje_ultima ? ` + hoje até ${horaBR(BI.hoje_ultima)} (${fmtN(Math.round(BI.hoje_pares || 0))} pares, vale ${Math.round((BI.hoje_fracao || 0) * 100)}% de um dia)` : ' · <span class="am">sem separação de hoje ainda (o robô traz às ~12:45)</span>'}` : BI.fonte === 'mix' && BI.api_parada ? `<b>Só Seenc</b> <span class="am">(API de pedidos parada${BI.api_parada_desde ? ` desde ${dBR(BI.api_parada_desde)}` : ''}: a janela toda sai do relatório "Vendas por variação" que o robô baixa)</span>: ${BI.dias_seenc} dia(s) (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : BI.fonte === 'mix' ? `<b>API + Seenc</b>: ${BI.dias_api} dia(s) da API${BI.api_de ? ` (de ${dBR(BI.api_de)} em diante)` : ''}${BI.dias_seenc ? ` + ${BI.dias_seenc} dia(s) do relatório do Seenc (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : ''}${BI.dias < (D.dias || 0) ? ` · <span class="ruim">faltam ${D.dias - BI.dias} dia(s) sem dado na janela</span>` : ''}` : BI.fonte === 'seenc' ? `relatório Vendas por variação do Seenc (só cross), <b>importado manualmente</b>${BI.carregado_em ? ` em ${dhRS(BI.carregado_em)}` : ''}` : `pedidos da API, <b>automático</b> (sem Full e sem cancelados)${D.pedidos_api_em ? ` · última busca ${dhRS(D.pedidos_api_em)}` : ''}`}</span>
       <span><i>Estoque</i> ${EI ? `${fmtN(Math.round(EI.pares))} pares · ${fmtN(EI.skus)} SKUs · ${fmtN(EI.posicoes)} posições · retrato de ${dhRS(est.fim || est.inicio)} (${est.origem === 'arquivo' ? 'arquivo do Seenc' : 'API'})` : 'não carregado'}</span>
       <span><i>Carteira</i> ${CI ? `${fmtN(CI.pedidos)} pedidos em aberto · ${fmtN(Math.round(CI.pares))} pares (vendas de ${dBR(CI.de)} a ${dBR(CI.ate)} ainda não enviadas) · sempre da API${D.pedidos_api_em ? `, busca de ${dhRS(D.pedidos_api_em)}` : ''}` : '—'}</span></div>`;
   const aviso = [
@@ -11337,7 +11338,7 @@ function desenhaRS(){
     <div class="rs-scroll">${corpo}</div>`;
   // trocar a fonte das vendas: quem edita salva (não se perde); quem só vê, troca só na tela
   $r.querySelectorAll('[data-base]').forEach(b => b.onclick = async () => {
-    if (edita) { try { await apiRS('/ressuprimento/config/base', { cnpj_id:D.loja, base_curva:b.dataset.base }); s.base = null; avisar(`Fonte das vendas salva: ${{ mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[b.dataset.base]}`); }
+    if (edita) { try { await apiRS('/ressuprimento/config/base', { cnpj_id:D.loja, base_curva:b.dataset.base }); s.base = null; avisar(`Base da curva salva: ${{ sep:'Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[b.dataset.base]}`); }
       catch (e) { if (e instanceof SemSessao) throw e; return avisar(e.message, true); } } else s.base = b.dataset.base;
     carregarRS(); });
   $r.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { s.aba = b.dataset.aba; desenhaRS(); });
