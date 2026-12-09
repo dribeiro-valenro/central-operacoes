@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261208-b';
+const VERSAO_PORTAL = '20261209-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11217,7 +11217,6 @@ function desenhaRS(){
   const status = `<div class="rs-st">
       <span>Estoque por endereço: ${est ? `<b class="ok">✓ ${dhRS(est.fim || est.inicio)}</b> <span class="info">(${est.origem === 'arquivo' ? `arquivo${est.arquivo ? ' ' + esc(est.arquivo) : ''}` : 'API'} · ${fmtN(est.linhas)} linhas)</span>` : '<b class="ruim">ainda não carregado</b>'}</span>
       ${at ? `<span class="${at.status === 'erro' ? 'ruim' : 'am'}">${at.status === 'erro' ? `⚠ última tentativa: ${esc(at.erro || 'erro')}` : `⟳ atualizando em etapas: ${fmtN(at.proximo_offset)}${at.total ? ` de ${fmtN(at.total)}` : ''} linhas`}</span>` : ''}
-      ${!D.credencial ? '<span class="ruim">⚠ loja sem credencial da Weesu (use o arquivo do Seenc)</span>' : ''}
       <span>Área: <b>${C.areas.length ? C.areas.map(esc).join(', ') : '<span class="ruim">não definida</span>'}</b>${K.capacidade ? ` <span class="info">(${fmtN(K.capacidade)} pares${(D.ocupacao || []).length ? ` em ${fmtN(D.ocupacao.length)} posições` : ''})</span>` : ''}</span>
       <span class="is-chips"><span>Vendas usadas na curva</span>
         <button class="is-chip ${D.base === 'mix' ? 'on' : ''}" data-base="mix" title="Junta as duas fontes sem duplicar: a partir do 1º dia com pedidos na API vale a API; antes disso, o relatório do Seenc (proporcional aos dias)">API + Seenc · recomendado</button>
@@ -13265,12 +13264,11 @@ function renderEST(){
   const pct = (n, d) => d ? Math.round(n / d * 100) : 0;
   const ed = pode('estoque', 'editar') || pode('ressuprimento', 'editar');
   $c.innerHTML = `<div class="es-top"><b>Estoque do sistema</b>${D.lojas.map(l => { const x = D.estoques.find(e => e.loja === l), a = (D.atualizacoes || []).find(e => e.loja === l), andando = a && ['parcial', 'rodando'].includes(a.status);
-      return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.origem === 'arquivo' ? 'arquivo do Seenc' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
+      return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.robo ? 'baixado pelo robô do Seenc' : x.origem === 'arquivo' ? 'arquivo do Seenc enviado por alguém' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.robo ? '(robô)' : x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
         ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
-      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-api" title="Busca agora o estoque por endereço na API Weesu (vai em etapas; a automática roda toda madrugada)">⟳ Atualizar pela API</button>
-        <button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
-      <span class="info" style="flex-basis:100%">A API atualiza toda madrugada. Depois de um ajuste ou inventário no Seenc, suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
+      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap">        <button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
+      <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
       <div class="es-k"><span>Prédios com saldo</span><b>${fmtN(PR.length)}</b><small>${fmtN(E.length)} endereço(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
