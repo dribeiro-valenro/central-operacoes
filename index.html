@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261209-e';
+const VERSAO_PORTAL = '20261210-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11215,7 +11215,19 @@ function desenhaRS(){
   const prod = x => `${esc(x.produto || '—')}${x.cor ? ` · ${esc(x.cor)}` : ''}${x.tamanho ? ` · <b>${esc(x.tamanho)}</b>` : ''}`;
   const cv = c => `<span class="rs-c ${c}" title="${CURVA_RS[c]}">${c === 'S' ? '—' : c}</span>`;
   const est = D.estoque, at = D.atualizando;
+  // painel "Dados de hoje": deixa claro se a lista pode ser impressa (estoque e separações de depois das 12:40 de hoje)
+  const B0 = D.base_info || {}, hj = hojeBRT(), hBR = iso => iso ? new Date(+new Date(iso) - 3 * 3600e3).toISOString() : '';
+  const estISO = hBR(est?.fim || est?.inicio), sepISO = hBR(B0.hoje_ultima);
+  const estHoje = estISO.slice(0, 10) === hj, estPos = estHoje && estISO.slice(11, 16) >= '12:40', sepHoje = B0.fonte === 'sep' && !!B0.hoje_ultima;
+  const prontoRS = estPos && sepHoje;
+  const painelHoje = D.hoje === hj ? `<div style="flex-basis:100%;display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-radius:8px;margin-bottom:4px;
+      background:${prontoRS ? '#e8f6ee' : '#fff7e0'};border:1px solid ${prontoRS ? '#1f9d6b' : '#e0b000'}">
+      <b>${prontoRS ? '✓ Pronto para imprimir a lista de hoje' : '⚠ Ainda não atualizado para a lista das 13h'}</b>
+      <span>Estoque: <b>${est ? (estHoje ? `hoje ${estISO.slice(11, 16)}` : dhRS(est.fim || est.inicio)) : '—'}</b>${estHoje && !estPos ? ' <span class="am">(antes das 12:40)</span>' : ''}</span>
+      <span>Separações de hoje na curva: <b>${B0.fonte !== 'sep' ? 'não usadas (base da curva não é Separações)' : sepHoje ? `até ${sepISO.slice(11, 16)} · ${fmtN(Math.round(B0.hoje_pares || 0))} pares` : 'nenhuma ainda'}</b></span>
+      ${!prontoRS ? '<span class="info">O robô roda sozinho às 12:40 (~10 min). Se passou disso, use o botão ao lado.</span>' : ''}</div>` : '';
   const status = `<div class="rs-st">
+      ${painelHoje}
       ${edita ? `<button class="btn" id="rs-robo" title="Dispara agora o robô do Seenc: estoque por posição + separações de hoje das 3 lojas (~10 min). Automático: seg a sex 12:40.">⟳ Atualizar estoque e separações agora</button>` : ''}
       <span>Estoque por endereço: ${est ? `<b class="ok">✓ ${dhRS(est.fim || est.inicio)}</b> <span class="info">(${est.origem === 'arquivo' ? `arquivo${est.arquivo ? ' ' + esc(est.arquivo) : ''}` : 'API'} · ${fmtN(est.linhas)} linhas)</span>` : '<b class="ruim">ainda não carregado</b>'}</span>
       ${at ? `<span class="${at.status === 'erro' ? 'ruim' : 'am'}">${at.status === 'erro' ? `⚠ última tentativa: ${esc(at.erro || 'erro')}` : `⟳ atualizando em etapas: ${fmtN(at.proximo_offset)}${at.total ? ` de ${fmtN(at.total)}` : ''} linhas`}</span>` : ''}
