@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261210-a';
+const VERSAO_PORTAL = '20261210-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -3611,6 +3611,69 @@ function configPlacaLivre(el, redesenha){
   el.querySelector('.lv-palco').addEventListener('pointerdown', e => { if (!e.target.closest('[data-li]') && sel != null) { sel = null; desenhaPalco(); desenhaProps(); } });
 }
 
+/* ---------- Rádios: ficha de controle de retirada/devolução + números para colar atrás dos rádios (10/12/2026) ---------- */
+const RADIOS_CFG_KEY = 'valenro.radios';
+const lerRadiosCfg = () => { try { return { qtd:10, lado:50, ...JSON.parse(localStorage.getItem(RADIOS_CFG_KEY) || '{}') }; } catch (e) { return { qtd:10, lado:50 }; } };
+function fichaRadiosHtml(){
+  const LIN = 23;
+  const css = `
+    .folha{width:210mm;height:297mm;display:flex;flex-direction:column}
+    .meta{display:flex;gap:6mm;align-items:flex-end;padding:4mm 8mm 0;font-size:10pt;font-weight:700;color:#566074;letter-spacing:.6pt}
+    .meta span{display:flex;align-items:flex-end;gap:2mm;white-space:nowrap} .meta i{display:inline-block;border-bottom:.4mm solid #1b2333;height:6mm}
+    .regras{margin:3mm 8mm 0;display:flex;gap:2.5mm;font-size:8.3pt;line-height:1.25}
+    .regras div{flex:1;border:.35mm solid #c9cfda;border-left:1.6mm solid #f1c300;border-radius:1.5mm;padding:1.5mm 2mm;color:#1b2333}
+    table{margin:3mm 8mm 0;width:194mm;border-collapse:collapse;table-layout:fixed}
+    th{background:#02285a;color:#fff;font-size:7.8pt;letter-spacing:.4pt;font-weight:700;padding:1.2mm .8mm;border:.3mm solid #02285a;line-height:1.15}
+    th.g{background:#f1c300;color:#02285a;font-size:8.3pt;letter-spacing:1.2pt}
+    td{border:.3mm solid #8a94a6;height:9.2mm;font-size:9pt}
+    td.n{text-align:center;font-weight:800;color:#02285a;font-size:11pt;background:#f4f6fa}
+    tr:nth-child(even) td{background:#fbfcfe} tr:nth-child(even) td.n{background:#eef2f8}
+    td.h{color:#a3abb9;text-align:center;font-size:8pt} td.d{color:#a3abb9;text-align:center;font-size:8pt}
+    .esp3{flex:1}`;
+  const linhas = Array.from({ length:LIN }, () => `<tr><td class="n"></td><td class="d">__/__</td><td class="h">__:__</td><td></td><td></td><td class="d">__/__</td><td class="h">__:__</td><td></td></tr>`).join('');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Controle de rádios</title><style>${CSS_IMPRESSO}${css}</style></head><body><div class="folha">
+    <div class="topo"><img src="${LOGOS.VALENRO}" alt="Valenro"><div><div class="t1">CONTROLE DE RÁDIOS</div><div class="t2">GRUPO VALENRO · LOGÍSTICA · RETIRADA E DEVOLUÇÃO</div></div><span class="esp"></span>
+      <div class="st"><small>RÁDIOS</small><b>Nº 1 a ${lerRadiosCfg().qtd}</b></div></div>
+    <div class="meta"><span>Mês/ano <i style="width:28mm"></i></span><span>Folha nº <i style="width:14mm"></i></span></div>
+    <div class="regras"><div><b>Retirada:</b> anote o nº do rádio, data, hora, seu nome e assine.</div><div><b>Devolução:</b> no fim do turno, no carregador, ligado na tomada. Anote data e hora e assine.</div><div><b>Defeito ou bateria fraca:</b> avise o líder na hora e escreva na linha.</div></div>
+    <table><colgroup><col style="width:13mm"><col style="width:15mm"><col style="width:15mm"><col style="width:46mm"><col style="width:33mm"><col style="width:15mm"><col style="width:15mm"><col style="width:42mm"></colgroup>
+      <thead><tr><th rowspan="2">RÁDIO<br>Nº</th><th class="g" colspan="4">RETIRADA</th><th class="g" colspan="3">DEVOLUÇÃO</th></tr>
+        <tr><th>DATA</th><th>HORA</th><th>NOME LEGÍVEL</th><th>ASSINATURA</th><th>DATA</th><th>HORA</th><th>ASSINATURA</th></tr></thead>
+      <tbody>${linhas}</tbody></table>
+    <span class="esp3"></span>
+    <div class="rodape"><span>Uso interno · Grupo Valenro · Folha preenchida fica com o líder do turno</span><span>Rádio sumido ou quebrado: avisar a Gerência no dia</span></div>
+  </div></body></html>`;
+}
+function numerosRadiosHtml(){
+  const c = lerRadiosCfg(), qtd = Math.max(1, Math.min(40, Number(c.qtd) || 10)), L = Math.max(30, Math.min(90, Number(c.lado) || 50));
+  // quantos cabem por folha (A4 com margem de 10 mm e 6 mm entre os quadrados)
+  const col = Math.max(1, Math.floor((190 + 6) / (L + 6))), lin = Math.max(1, Math.floor((265 + 6) / (L + 6))), porFolha = col * lin;
+  const num = Math.round(L * 0.52), fsTop = Math.max(5.5, L * 0.11), logo = Math.round(L * 0.17);
+  const css = `
+    @page{size:A4 portrait;margin:0} .pg{width:210mm;height:297mm;padding:10mm;display:flex;flex-direction:column;page-break-after:always;break-after:page} .pg:last-child{page-break-after:auto;break-after:auto}
+    .tt{font-size:9pt;color:#566074;display:flex;justify-content:space-between;margin-bottom:4mm}
+    .gr{display:grid;grid-template-columns:repeat(${col},${L}mm);gap:6mm;justify-content:center;align-content:start}
+    .q{width:${L}mm;height:${L}mm;border-radius:${(L * 0.08).toFixed(1)}mm;background:#02285a;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;outline:.25mm dashed #9aa3b2;outline-offset:1.8mm}
+    .q:before{content:'';position:absolute;inset:${(L * 0.045).toFixed(1)}mm;border:${(L * 0.022).toFixed(2)}mm solid #f1c300;border-radius:${(L * 0.05).toFixed(1)}mm}
+    .q img{height:${logo}mm;position:absolute;top:${(L * 0.09).toFixed(1)}mm}
+    .q .n{font-size:${num}mm;line-height:1;font-weight:900;color:#fff;font-family:"Trebuchet MS","Segoe UI",Arial,sans-serif;margin-top:${(L * 0.12).toFixed(1)}mm;letter-spacing:-.5mm}
+    .q .r{position:absolute;bottom:${(L * 0.085).toFixed(1)}mm;background:#f1c300;color:#02285a;font-weight:900;font-size:${fsTop.toFixed(1)}pt;letter-spacing:1.4pt;padding:.4mm ${(L * 0.06).toFixed(1)}mm;border-radius:1mm}`;
+  const nums = Array.from({ length:qtd }, (_, i) => i + 1), folhas = [];
+  for (let i = 0; i < nums.length; i += porFolha) folhas.push(nums.slice(i, i + porFolha));
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Números dos rádios</title><style>${CSS_IMPRESSO}${css}</style></head><body>
+    ${folhas.map((f, k) => `<div class="pg"><div class="tt"><span>Números dos rádios · ${L} × ${L} mm · recorte na linha tracejada, plastifique e cole atrás do rádio</span><span>${folhas.length > 1 ? `folha ${k + 1} de ${folhas.length}` : ''}</span></div>
+      <div class="gr">${f.map(n => `<div class="q"><img src="${LOGOS.VALENRO}" alt=""><div class="n">${n}</div><div class="r">RÁDIO</div></div>`).join('')}</div></div>`).join('')}
+  </body></html>`;
+}
+function configRadios(el, redesenha){
+  const c = lerRadiosCfg();
+  el.innerHTML = `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+    <label>Quantidade de rádios <input id="rd-q" type="number" min="1" max="40" value="${c.qtd}" style="width:70px"></label>
+    <label>Tamanho do quadrado (mm) <input id="rd-l" type="number" min="30" max="90" step="5" value="${c.lado}" style="width:70px"></label>
+    <span class="info">Meça o espaço atrás do rádio antes de imprimir. Vale para a ficha (nº 1 a N) e para os números.</span></div>`;
+  const salva = () => { try { localStorage.setItem(RADIOS_CFG_KEY, JSON.stringify({ qtd:Number(el.querySelector('#rd-q').value) || 10, lado:Number(el.querySelector('#rd-l').value) || 50 })); } catch (e) {} redesenha(); };
+  el.querySelector('#rd-q').onchange = salva; el.querySelector('#rd-l').onchange = salva;
+}
 const MODELOS_IMPRESSO = [
   { id:'placas_gaiola', nome:'Placas - Gaiolas (Cross)', desc:'Logo do marketplace (um por forma de entrega) e nome da loja. Monte a fila e imprima 2 placas por A4 (21 × 14,85 cm), iguais ou diferentes.', ico:'🏷️', html: () => placasGaiolaHtml(), config: configPlacasGaiola },
   { id:'placas_rua', nome:'Placas - Ruas (A5)', desc:'Número da rua bem grande, bloco e os prédios de cada lado (par e ímpar), com seta opcional. A5 em pé, 2 por folha A4.', ico:'🪧', html: () => placasRuaHtml(), config: configPlacasRua, paisagem:true },
@@ -3620,6 +3683,8 @@ const MODELOS_IMPRESSO = [
       passo1:'Abra a câmera e aponte para o código', passo2:'Toque no link que aparecer', passo3:'Entre com o seu usuário e senha. Não compartilhe o seu acesso.' }) },
   { id:'kit_lousa', nome:'Lousa · modelo Colunas', desc:'Cada frente é uma coluna e o ímã com foto muda de coluna. O mais simples de manter. Inclui o guia de montagem das 3 lousas.', ico:'🧲', html: () => kitLousaHtml('colunas') },
   { id:'kit_lousa_hist', nome:'Lousa · modelo Histograma', desc:'Manhã e tarde como a Alocação do dia: frentes nas linhas, horas nas colunas. Guia de montagem, rótulos, horas e etiquetas.', ico:'📊', html: () => kitLousaHtml('histograma') },
+  { id:'radios_ficha', nome:'Rádios · Ficha de controle', desc:'A4 com 23 linhas: nº do rádio, data e hora de retirada e de devolução, nome e assinatura. Regras de uso no topo.', ico:'📻', html: () => fichaRadiosHtml(), config: configRadios },
+  { id:'radios_numeros', nome:'Rádios · Números (1 a 10)', desc:'Um número por quadrado, no padrão Valenro, numa folha A4: recortar, plastificar e colar atrás de cada rádio. Tamanho ajustável.', ico:'🔢', html: () => numerosRadiosHtml(), config: configRadios },
   { id:'enderecos_mkt', nome:'Endereços do Marketing', desc:'Folha para colar as 3 etiquetas de endereço fixo (14 × 5 cm), uma por loja, e plastificar. Só pares solicitados pelo Marketing.', ico:'📦', html: () => folhaEnderecosMktHtml() },
   { id:'kit_lousa_corrida', nome:'Lousa · modelo Corrida da meta', desc:'Uma pista por frente com ímãs META e NÓS: o time vê o ritmo em 3 segundos. Recomendado para time júnior.', ico:'🏁', html: () => kitLousaHtml('corrida') },
 ];
