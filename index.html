@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261214-a';
+const VERSAO_PORTAL = '20261214-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -14527,8 +14527,10 @@ const comumTR = q => { const em = q('#ta-em').value; return { feito_por:q('#ta-q
 function colaTR(txt){
   const M = new Map();
   String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => { const p = l.split(/[\t;,]+|\s{2,}|\s(?=\d+$)/).map(x => x.trim()).filter(Boolean);
-    const sku = (p[0] || '').toUpperCase().replace(/\s+/g, ''); if (!sku || /^sku$/i.test(sku)) return; const q = Math.round(Number(String(p[1] || '1').replace(',', '.'))) || 0;
-    if (q > 0) M.set(sku, (M.get(sku) || 0) + q); });
+    const sku = (p[0] || '').toUpperCase().replace(/\s+/g, ''); if (!sku || /^sku$/i.test(sku)) return;
+    if (/^(tudo|todos?|100%?|\*)$/i.test(String(p[1] || '').trim())) { M.set(sku, 'tudo'); return; }   // "tudo" = 100% do saldo (só na solicitação)
+    const q = Math.round(Number(String(p[1] || '1').replace(',', '.'))) || 0;
+    if (q > 0 && M.get(sku) !== 'tudo') M.set(sku, (M.get(sku) || 0) + q); });
   return [...M].map(([sku, qtd]) => ({ sku, qtd }));
 }
 
@@ -14552,7 +14554,7 @@ function formTR(t){
     <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><input class="campo" id="tf-bus" placeholder="SKU, modelo ou EAN (mín. 3 letras)" style="flex:1;min-width:240px;text-transform:uppercase">
       <span class="info" id="tf-bmsg"></span></div>
     <div id="tf-var"></div>
-    <details style="margin-top:8px"><summary class="info">Colar uma lista do Excel (SKU e quantidade por linha)</summary><textarea class="tr-cola" id="tf-cola" placeholder="6371-367-7286-PT-36	4&#10;6371-367-7286-PT-37	6"></textarea><button class="btn" id="tf-colar">Adicionar à lista</button> <span class="info" id="tf-cmsg"></span></details>
+    <details style="margin-top:8px"><summary class="info">Colar uma lista do Excel (SKU e quantidade por linha; escreva <b>tudo</b> na quantidade para 100% do saldo)</summary><textarea class="tr-cola" id="tf-cola" placeholder="6371-367-7286-PT-36	4&#10;6371-367-7286-PT-37	6"></textarea><button class="btn" id="tf-colar">Adicionar à lista</button> <span class="info" id="tf-cmsg"></span></details>
     <div id="tf-itens" style="margin-top:8px"></div>
     <div class="gv-acoes"><span class="info" id="tf-tot"></span><span style="flex:1"></span><button class="btn" data-x>Cancelar</button><button class="btn pri" id="tf-ok">${novo ? 'Solicitar transferência' : 'Salvar'}</button></div></div>`;
   document.body.appendChild(dlg); const q = k => dlg.querySelector(k);
@@ -14561,16 +14563,25 @@ function formTR(t){
   const desenha = () => {
     q('#tf-itens').innerHTML = itens.length ? `<div style="overflow:auto;max-height:300px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Nº</th><th class="n">Saldo origem</th><th class="n">Qtd *</th><th></th></tr></thead><tbody>
       ${itens.map((i, k) => `<tr class="${i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
-        <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}"></td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`).join('')}</tbody></table></div>
+        <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}">${i.saldo > 0 && i.qtd !== i.saldo ? ` <span class="mk-lnk" data-cheio="${k}" title="Quantidade = todo o saldo da origem">100%</span>` : i.saldo > 0 ? ' <span class="tr-ok" title="Todo o saldo da origem">100%</span>' : ''}</td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`).join('')}</tbody></table></div>
+      ${itens.some(i => i.saldo > 0) ? `<div style="margin-top:4px"><span class="mk-lnk" id="tf-cheio">Colocar 100% do saldo em todas as linhas</span></div>` : ''}
       ${itens.some(i => i.saldo != null && i.qtd > i.saldo) ? '<div class="tr-aviso">⚠ Linha em amarelo: quantidade maior que o saldo da origem no último estoque do Seenc. Dá para solicitar mesmo assim (o estoque pode estar desatualizado).</div>' : ''}` : '<div class="vazio" style="padding:10px">Nenhum SKU na lista ainda.</div>';
     q('#tf-tot').textContent = `${itens.length} SKU(s) · ${fmtN(itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0))} par(es)`;
     dlg.querySelectorAll('[data-q]').forEach(x => x.onchange = () => { itens[x.dataset.q].qtd = Math.max(1, Math.round(Number(x.value) || 1)); desenha(); });
     dlg.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => { itens.splice(Number(x.dataset.rm), 1); desenha(); });
+    dlg.querySelectorAll('[data-cheio]').forEach(x => x.onclick = () => { const i = itens[x.dataset.cheio]; i.qtd = i.saldo; desenha(); });
+    q('#tf-cheio')?.addEventListener('click', () => { itens.forEach(i => { if (i.saldo > 0) i.qtd = i.saldo; }); desenha(); });
   };
-  const adiciona = L => { L.forEach(x => { const i = itens.find(y => y.sku === x.sku); i ? Object.assign(i, { qtd:(i.qtd || 0) + x.qtd, saldo:x.saldo ?? i.saldo }) : itens.push({ ...partesSkuEST(x.sku), produto:x.produto || null, saldo:x.saldo ?? null, ...x }); }); desenha(); };
+  const adiciona = L => { L.forEach(x => { const i = itens.find(y => y.sku === x.sku);
+    if (x.qtd === 'tudo') { i ? Object.assign(i, { tudo:true }) : itens.push({ ...partesSkuEST(x.sku), produto:x.produto || null, saldo:null, ...x, qtd:1, tudo:true }); return; }
+    i ? Object.assign(i, { qtd:(i.qtd || 0) + x.qtd, saldo:x.saldo ?? i.saldo }) : itens.push({ ...partesSkuEST(x.sku), produto:x.produto || null, saldo:x.saldo ?? null, ...x }); }); desenha(); };
   // confere saldo e nome do que veio colado / da edição
   const confere = async () => { const o = origem(), faltam = itens.map(i => i.sku); if (!o || !faltam.length) return;
-    try { const r = await apiTR(`/transf/saldo?loja=${o}&skus=${encodeURIComponent(faltam.join(','))}`); itens.forEach(i => { const s = r.saldo[i.sku]; i.saldo = s ? s.q : 0; if (s?.produto && !i.produto) i.produto = s.produto; }); desenha(); }
+    try { const r = await apiTR(`/transf/saldo?loja=${o}&skus=${encodeURIComponent(faltam.join(','))}`); itens.forEach(i => { const s = r.saldo[i.sku]; i.saldo = s ? s.q : 0; if (s?.produto && !i.produto) i.produto = s.produto; });
+      // linhas coladas com "tudo": viram o saldo da origem; sem saldo, saem da lista
+      const sem = itens.filter(i => i.tudo && !(i.saldo > 0)).map(i => i.sku); itens.forEach(i => { if (i.tudo && i.saldo > 0) { i.qtd = i.saldo; delete i.tudo; } });
+      for (let k = itens.length - 1; k >= 0; k--) if (itens[k].tudo) itens.splice(k, 1);
+      if (sem.length) avisar(`Sem saldo na origem (saíram da lista): ${sem.join(', ')}`, true); desenha(); }
     catch (e) { if (e instanceof SemSessao) throw e; } };
   q('#tf-o').onchange = () => { q('#tf-var').innerHTML = ''; confere(); if (q('#tf-bus').value.trim().length >= 3) busca(); };
   let tB = null;
@@ -14583,16 +14594,20 @@ function formTR(t){
       if (!V.length) { q('#tf-var').innerHTML = ''; return; }
       const G = new Map(); V.forEach(x => (G.get(x.pai) || G.set(x.pai, []).get(x.pai)).push(x));
       q('#tf-var').innerHTML = `<div class="tr-var"><table><thead><tr><th><input type="checkbox" id="tv-all" title="Marcar todas"></th><th>SKU</th><th>Cor</th><th>Nº</th><th class="n">Saldo</th><th class="n">Qtd</th></tr></thead><tbody>
-        ${[...G].map(([pai, L]) => `<tr class="grp"><td colspan="6">${esc(pai)} · ${esc(L[0].produto || '')} · ${L.length} variação(ões)</td></tr>${L.sort((a, b) => (a.cor || '').localeCompare(b.cor || '') || (parseFloat(a.tamanho) || 0) - (parseFloat(b.tamanho) || 0))
+        ${[...G].map(([pai, L]) => `<tr class="grp"><td colspan="5">${esc(pai)} · ${esc(L[0].produto || '')} · ${L.length} variação(ões) · ${fmtN(L.reduce((a, x) => a + x.q, 0))} par(es)</td>
+          <td class="n"><button class="btn" data-cem="${esc(pai)}" title="Marca todas as variações deste modelo com a quantidade = saldo">100% do modelo</button></td></tr>${L.sort((a, b) => (a.cor || '').localeCompare(b.cor || '') || (parseFloat(a.tamanho) || 0) - (parseFloat(b.tamanho) || 0))
           .map(x => `<tr><td><input type="checkbox" data-vk="${esc(x.sku)}"></td><td class="sku" style="font-family:Consolas,monospace">${esc(x.sku)}</td><td>${esc(x.cor || '')}</td><td>${esc(x.tamanho || '')}</td><td class="n">${fmtN(x.q)}</td>
             <td class="n"><input type="number" min="0" data-vq="${esc(x.sku)}" data-saldo="${x.q}" placeholder="0"></td></tr>`).join('')}`).join('')}</tbody></table></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="info">Nas marcadas:</span><button class="btn" id="tv-saldo">Qtd = saldo</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn" id="tv-tudo" title="Marca todas as variações da busca com a quantidade = saldo">100% de tudo</button><span class="info">· Nas marcadas:</span><button class="btn" id="tv-saldo">Qtd = saldo</button>
           <input type="number" min="1" id="tv-n" placeholder="qtd" style="width:70px"><button class="btn" id="tv-aplica">Aplicar a todas</button><span style="flex:1"></span><button class="btn pri" id="tv-add">+ Adicionar selecionadas</button></div>`;
       const marc = () => [...q('#tf-var').querySelectorAll('[data-vk]')].filter(c => c.checked);
       const inpQ = sku => q('#tf-var').querySelector(`[data-vq="${CSS.escape(sku)}"]`);
       q('#tv-all').onchange = e => q('#tf-var').querySelectorAll('[data-vk]').forEach(c => c.checked = e.target.checked);
       q('#tf-var').querySelectorAll('[data-vq]').forEach(x => x.oninput = () => { const c = q('#tf-var').querySelector(`[data-vk="${CSS.escape(x.dataset.vq)}"]`); c.checked = Number(x.value) > 0; });
       q('#tv-saldo').onclick = () => marc().forEach(c => { const i = inpQ(c.dataset.vk); i.value = i.dataset.saldo; });
+      const cem = L => L.forEach(x => { const c = q('#tf-var').querySelector(`[data-vk="${CSS.escape(x.sku)}"]`); c.checked = true; inpQ(x.sku).value = x.q; });
+      q('#tv-tudo').onclick = () => cem(V);
+      q('#tf-var').querySelectorAll('[data-cem]').forEach(b => b.onclick = () => cem(G.get(b.dataset.cem)));
       q('#tv-aplica').onclick = () => { const n = Math.round(Number(q('#tv-n').value)); if (n > 0) marc().forEach(c => { inpQ(c.dataset.vk).value = n; }); };
       q('#tv-add').onclick = () => { const L = marc().map(c => { const x = V.find(v => v.sku === c.dataset.vk), n = Math.round(Number(inpQ(c.dataset.vk).value)); return n > 0 ? { sku:x.sku, produto:x.produto, cor:x.cor, tamanho:x.tamanho, qtd:n, saldo:x.q } : null; });
         if (L.some(x => !x)) return avisar('Informe a quantidade de todas as variações marcadas', true);
