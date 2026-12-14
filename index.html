@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261210-c';
+const VERSAO_PORTAL = '20261214-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -887,7 +887,7 @@ const DEMO_PESSOAS = {
     .map((u, i) => ({ usuario:u, funcao:{ 'guilherme porto':'lider', 'degmar gomes':'lider', 'vinicius correa':'apoio', 'douglas ribeiro':'gestao' }[u] || null, ativo:true, obs:null,
       ultimo:addDias(hojeBRT(), -(i % 3)), sep60: ehGenerico(u) ? 0 : 300 + (i * 397) % 2200, lojas: i % 4 ? ['CACAL','DIGOS','DROSA'] : ['DIGOS'] })),
   historico: [],
-  telas: [{ id:'produtividade', nome:'Produtividade', grupo:'Logística · Indicadores', niveis:['ver'] }, { id:'full', nome:'Gestão - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_plan', nome:'Planejamento - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_comercial', nome:'Planejamento comercial - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'cross', nome:'Gestão - CROSS', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'abandono', nome:'Abandono de pedidos', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'layout', nome:'Layout do galpão', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'seenc', nome:'Dados do Seenc (upload)', grupo:'Logística · Indicadores', niveis:['ver','editar'] }, { id:'mkt', nome:'Marketing (Solicitações)', grupo:'Marketing', niveis:['ver','editar','gerir'] }, { id:'motoristas', nome:'Cadastro de motoristas', grupo:'Logística · Cadastros', niveis:['ver','editar'] }, { id:'oo', nome:'One-on-One', grupo:'Gestão do time', niveis:['resumo','ver','editar','gerir'] }, { id:'ponto', nome:'Apontamentos de ponto', grupo:'Gestão do time', niveis:['ver','editar','gerir'] }, { id:'alocacao', nome:'Alocação do time', grupo:'Gestão do time', niveis:['ver','editar'] }, { id:'pessoas', nome:'Pessoas e acessos', grupo:'Administração', niveis:['ver','editar'] }],
+  telas: [{ id:'produtividade', nome:'Produtividade', grupo:'Logística · Indicadores', niveis:['ver'] }, { id:'full', nome:'Gestão - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_plan', nome:'Planejamento - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_comercial', nome:'Planejamento comercial - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'cross', nome:'Gestão - CROSS', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'abandono', nome:'Abandono de pedidos', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'layout', nome:'Layout do galpão', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'seenc', nome:'Dados do Seenc (upload)', grupo:'Logística · Indicadores', niveis:['ver','editar'] }, { id:'mkt', nome:'Marketing (Solicitações)', grupo:'Marketing', niveis:['ver','editar','gerir'] }, { id:'transf', nome:'Gestão - Transferências', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'motoristas', nome:'Cadastro de motoristas', grupo:'Logística · Cadastros', niveis:['ver','editar'] }, { id:'oo', nome:'One-on-One', grupo:'Gestão do time', niveis:['resumo','ver','editar','gerir'] }, { id:'ponto', nome:'Apontamentos de ponto', grupo:'Gestão do time', niveis:['ver','editar','gerir'] }, { id:'alocacao', nome:'Alocação do time', grupo:'Gestão do time', niveis:['ver','editar'] }, { id:'pessoas', nome:'Pessoas e acessos', grupo:'Administração', niveis:['ver','editar'] }],
   modelos: { admin:{ produtividade:'ver', full:'gerir', full_plan:'gerir', full_comercial:'editar', cross:'gerir', abandono:'gerir', layout:'editar', seenc:'editar', mkt:'gerir', motoristas:'editar', ponto:'gerir', alocacao:'editar', pessoas:'editar' }, lider:{ produtividade:'ver', full:'gerir', full_plan:'gerir', full_comercial:'ver', cross:'gerir', abandono:'gerir', layout:'ver', seenc:'ver', mkt:'gerir', motoristas:'editar', ponto:'editar', alocacao:'editar', pessoas:'nenhum' }, analista:{ produtividade:'ver', full:'editar', full_plan:'editar', full_comercial:'nenhum', cross:'editar', abandono:'editar', layout:'nenhum', seenc:'nenhum', mkt:'ver', motoristas:'editar', ponto:'nenhum', alocacao:'nenhum', pessoas:'nenhum' }, operacional:{ produtividade:'nenhum', full:'editar', full_plan:'nenhum', full_comercial:'nenhum', cross:'editar', abandono:'editar', layout:'nenhum', seenc:'nenhum', mkt:'gerir', motoristas:'editar', ponto:'nenhum', alocacao:'nenhum', pessoas:'nenhum' }, rh:{ produtividade:'nenhum', full:'nenhum', full_plan:'nenhum', full_comercial:'nenhum', cross:'nenhum', abandono:'nenhum', layout:'nenhum', seenc:'nenhum', mkt:'nenhum', motoristas:'nenhum', ponto:'gerir', alocacao:'nenhum', pessoas:'nenhum' } , marketing:{ mkt:'editar' } },
   funcoes: ['operacional','lider','apoio','gestao'], dominio:'op.valenro.local',
   perfis: [{ id:'admin', nome:'Admin', descricao:'Acesso total; único que cria e edita perfis', sistema:true }, { id:'lider', nome:'Líder', descricao:'Gestão da operação e do time', sistema:true },
@@ -8283,12 +8283,14 @@ async function exportarTabela(fmt, T, btn){
       X.writeFile(wb, `${T.nome}.xlsx`, { compression:true }); return; }
     if (fmt === 'pdf') { await libExp('jspdf'); await libExp('autotable');
       const doc = new window.jspdf.jsPDF({ orientation:'landscape', unit:'mm', format:'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(T.titulo, 10, 12);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(T.titulo).replace(/→/g, '>').replace(/[^\x00-\xff–—]/g, ''), 10, 12);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
       const sub = doc.splitTextToSize(`${T.sub ? T.sub + ' · ' : ''}${fmtN(T.linhas.length)} linha(s) · gerado em ${geradoEm}${quem ? ` por ${quem}` : ''}`, W - 20); doc.text(sub, 10, 17.5);
       const tot = (T.larg || T.cab.map(() => 1)).reduce((a, b) => a + b, 0), cs = {};
       T.cab.forEach((c, j) => { cs[j] = { cellWidth:(W - 20) * ((T.larg || [])[j] || 1) / tot, halign:num.has(j) ? 'right' : 'left' }; });
-      doc.autoTable({ head:[T.cab], body:T.linhas.map(l => l.map((v, j) => v == null ? '' : num.has(j) && v !== '' && !isNaN(+v) ? fmtN(+v) : String(v))),
+      // a fonte padrão do PDF (Helvetica/WinAnsi) não tem setas nem símbolos: troca por texto
+      const pdfTxt = v => String(v).replace(/→/g, '>').replace(/[✓✔]/g, 'ok').replace(/[⚠✕✗]/g, '!').replace(/[^\x00-\xff€–—‘’“”•…]/g, '');
+      doc.autoTable({ head:[T.cab.map(pdfTxt)], body:T.linhas.map(l => l.map((v, j) => v == null ? '' : num.has(j) && v !== '' && !isNaN(+v) ? fmtN(+v) : pdfTxt(v))),
         startY:17.5 + sub.length * 3.8, margin:{ left:10, right:10, bottom:12 }, theme:'grid', columnStyles:cs,
         styles:{ font:'helvetica', fontSize:7.5, cellPadding:1.3, overflow:'linebreak', lineColor:[215, 215, 215], lineWidth:0.1, textColor:30 },
         headStyles:{ fillColor:[40, 40, 40], textColor:255, fontStyle:'bold' }, alternateRowStyles:{ fillColor:[246, 246, 246] },
@@ -8300,7 +8302,7 @@ async function exportarTabela(fmt, T, btn){
 }
 // botões padrão "⇩ Excel" e "⇩ PDF"; pref = prefixo do id (ex.: 'es' → #es-xlsx, #es-pdf)
 const botoesExp = pref => `<span class="exp-bts"><button class="btn" id="${pref}-xlsx" title="Baixar em Excel (tudo o que está no filtro)">⇩ Excel</button><button class="btn" id="${pref}-pdf" title="Baixar em PDF (tudo o que está no filtro)">⇩ PDF</button></span>`;
-function ligaExp($c, pref, montar){ ['xlsx', 'pdf'].forEach(f => { const b = $c.querySelector(`#${pref}-${f}`); if (b) b.onclick = () => exportarTabela(f, montar(), b); }); }
+function ligaExp($c, pref, montar){ ['xlsx', 'pdf'].forEach(f => { const b = $c.querySelector(`#${pref}-${f}`); if (b) b.onclick = () => exportarTabela(f, montar(f), b); }); }
 function gavetaPonto(titulo, sub, corpo){
   const g = document.getElementById('gaveta'); g.hidden = false; document.body.classList.add('gaveta-aberta');
   g.innerHTML = `<div class="gv-fundo" id="gv-fundo"></div><aside class="gv"><div class="gv-cab"><div><div class="info">${sub}</div><h3>${titulo}</h3></div><span style="flex:1"></span><button class="btn" id="gv-fechar">✕</button></div>
@@ -14220,6 +14222,394 @@ function fichaInventarioEST(P, R, o){
   tr{break-inside:avoid} tfoot td{font-weight:700;background:#eef0f4;border-top:0.5mm solid #1b2333}
   </style></head><body>${[...grupos.entries()].sort((a, b) => cmpEnd(a[0], b[0])).map(ficha).join('')}</body></html>`;
 }
+/* =================== GESTÃO - TRANSFERÊNCIAS entre lojas (14/12/2026) =================== */
+// Quadro (kanban) igual ao do Marketing + lista/histórico com Excel e PDF. Cada etapa guarda quem fez e quando (pode ser retroativo)
+// e quem registrou no portal e quando. Estoque de referência: último estoque do Seenc da loja (Gestão - Estoque).
+const ETAPAS_TR = [
+  { id:'solicitado', rot:'Solicitado', cor:'#7a8294', prox:'Etapa 1 · inventário na loja atual (Seenc)' },
+  { id:'origem', rot:'Etapa 1 · Inventário loja atual', curto:'Etapa 1', cor:'#0b6bcb', prox:'Etapa 2 · inventário na loja nova (Seenc)', pfx:'orig' },
+  { id:'destino', rot:'Etapa 2 · Inventário loja nova', curto:'Etapa 2', cor:'#7b3fb0', prox:'Etapa 3 · validação fiscal (OMIE)', pfx:'dest' },
+  { id:'fiscal', rot:'Etapa 3 · Validação fiscal', curto:'Etapa 3', cor:'#c77700', prox:'Concluir', pfx:'fisc' },
+  { id:'concluido', rot:'Concluído', cor:'#1f9d6b', pfx:'concl' },
+];
+const ROT_ST_TR = Object.fromEntries([...ETAPAS_TR.map(e => [e.id, e.rot]), ['cancelado', 'Cancelado']]);
+const corStTR = st => (ETAPAS_TR.find(e => e.id === st) || { cor:'#8a1f1f' }).cor;
+const MOTIVOS_SUG_TR = ['Rebalanceamento de estoque', 'Produto anunciado em outra loja', 'Correção de loja / cadastro', 'Devolução / troca'];
+const LOJAS_TR = ['DIGOS', 'CACAL', 'DROSA'];
+const paresTR = t => t.itens.reduce((a, i) => a + (i.extra ? 0 : i.qtd), 0);
+const pendTR = t => t.itens.reduce((a, i) => a + (i.pend_origem || 0), 0);
+const esperadoTRi = i => i.extra ? 0 : i.qtd - (i.pend_origem || 0);
+const recTR = t => t.itens.some(i => i.qtd_recebida != null) ? t.itens.reduce((a, i) => a + (i.qtd_recebida || 0), 0) : null;
+// divergência na loja nova: soma das diferenças (para mais e para menos) entre o inventariado e o esperado (plano − pendente na origem)
+const divTR = t => t.itens.reduce((a, i) => a + (i.qtd_recebida == null ? 0 : Math.abs(i.qtd_recebida - esperadoTRi(i))), 0);
+const skusTR = t => t.itens.filter(i => !i.extra).length;
+const dhTR = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10))} ${isoLocal(iso).slice(11, 16)}` : '';
+const CSS_TR = `
+  .tr-kan{grid-template-columns:repeat(5,minmax(200px,1fr))}
+  .tr-rotas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:0 0 12px}
+  .tr-rota{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12.5px}
+  .tr-rota .r{display:flex;align-items:center;gap:5px;font-weight:700;margin-bottom:4px} .tr-rota b.n{font-size:18px} .tr-rota.zero{opacity:.55}
+  .tr-prox{font-size:11.5px;color:#0b4fa8} .tr-div{display:inline-block;border-radius:99px;padding:0 7px;font-size:11px;font-weight:700;background:#fff4d6;color:#7a5a00;border:1px solid #f1e3a0}
+  .tr-ok{color:#1f7a4f;font-weight:700}
+  .tr-tl{display:grid;gap:6px;margin:10px 0} .tr-tl .p{border-left:4px solid var(--c);background:#f8f9fb;border-radius:6px;padding:6px 10px;font-size:13px}
+  .tr-tl .p.fut{opacity:.55;background:#fff;border:1px dashed #cfd5df;border-left:4px solid var(--c)} .tr-tl .p small{color:var(--mute);display:block}
+  .tr-it td input{width:70px;text-align:right;padding:3px 5px;border:1px solid var(--line);border-radius:6px}
+  .tr-it td.sku{font-family:Consolas,monospace;font-weight:700;white-space:nowrap} .tr-it tr.dv td{background:#fff8e6} .tr-it tr.ex td{background:#eef5fd}
+  .tr-var{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+  .tr-var table{width:100%;border-collapse:collapse;font-size:12.5px} .tr-var th,.tr-var td{padding:4px 7px;border-bottom:1px solid #eef0f4;text-align:left}
+  .tr-var th{background:#f6f7f9;position:sticky;top:0} .tr-var td.n,.tr-var th.n{text-align:right} .tr-var input[type=number]{width:64px;text-align:right}
+  .tr-var tr.grp td{background:#eef2f8;font-weight:700}
+  .tr-cola{width:100%;min-height:70px;font-family:Consolas,monospace;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:6px}
+  .tr-acao{border:1px solid #cfe0f5;background:#f5f9ff;border-radius:10px;padding:10px 12px;margin-top:10px}
+  .tr-acao h4{margin:0 0 6px}
+  .tr-aviso{font-size:12px;color:#8a4b00;background:#fff4e0;border:1px solid #f3d6a4;border-radius:6px;padding:4px 8px;margin:4px 0}`;
+function cssTR(){ ['css-mk', 'css-tr'].forEach((id, k) => { if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = k ? CSS_TR : CSS_MK; document.head.appendChild(st); } }); }
+
+// ---- demonstração
+let DEMO_TR = null;
+function demoTRBase(){
+  const h = Date.now(), d = n => new Date(h - n * 86400000).toISOString();
+  const it = (sku, q, x = {}) => ({ id:String(Math.random()).slice(2, 9), sku, produto:'Sandália Moleca ' + sku.split('-')[0], ...corTamVF(sku), qtd:q, pend_origem:0, qtd_recebida:null, extra:false, ...x });
+  const T = (id, o, de, st, dias, itens, x = {}) => { const t = { id:String(id), origem:o, destino:de, motivo:'Rebalanceamento de estoque', observacao:null, status:st, itens,
+    solic_feito_em:d(dias), solic_feito_por:'Douglas Paulino Ribeiro', solic_reg_em:d(dias), solic_reg_por:'douglas.ribeiro@op.valenro.local', atualizado_em:d(0) };
+    const ix = ETAPAS_TR.findIndex(e => e.id === st);
+    ETAPAS_TR.slice(1, ix + 1).forEach((e, k) => Object.assign(t, { [`${e.pfx}_feito_em`]:d(dias - 0.3 * (k + 1)), [`${e.pfx}_feito_por`]:['Arthur Magdaleno', 'Davi Duarte', 'Paula Fiscal', 'Douglas Paulino Ribeiro'][k],
+      [`${e.pfx}_reg_em`]:d(dias - 0.3 * (k + 1) + 0.05), [`${e.pfx}_reg_por`]:'vinicius.correa@op.valenro.local' }));
+    if (ix >= 2) t.itens.forEach(i => { if (i.qtd_recebida == null) i.qtd_recebida = i.qtd - i.pend_origem; });
+    if (ix >= 3) Object.assign(t, { fisc_omie_origem:true, fisc_omie_destino:true });
+    return Object.assign(t, x); };
+  return { seq:20, eventos:[], lista:[
+    T(18, 'DIGOS', 'CACAL', 'solicitado', 0.2, [it('6371-367-7286-PT-36', 4), it('6371-367-7286-PT-37', 6), it('6371-367-7286-PT-38', 3)]),
+    T(17, 'CACAL', 'DROSA', 'solicitado', 3, [it('8560-314-30277-CH-35', 2)], { motivo:'Produto anunciado em outra loja' }),
+    T(16, 'DIGOS', 'DROSA', 'origem', 2, [it('4202-555-24497-MR-38', 5, { pend_origem:1 }), it('4202-555-24497-MR-39', 5)]),
+    T(15, 'DROSA', 'DIGOS', 'destino', 4, [it('T7044-336-PT-37', 8, { qtd_recebida:7 }), it('T7044-336-PT-38', 4)]),
+    T(14, 'DIGOS', 'CACAL', 'fiscal', 6, [it('24-80231-OU-34', 10), it('24-80231-OU-35', 12)]),
+    T(12, 'CACAL', 'DIGOS', 'concluido', 9, [it('5435-560-29564-CH-37', 3), it('5435-560-29564-CH-38', 3)]),
+    T(11, 'DIGOS', 'CACAL', 'cancelado', 12, [it('T1038-546-PT-34', 2)], { cancel_em:d(11), cancel_por:'douglas.ribeiro@op.valenro.local', cancel_motivo:'Pedido duplicado' }),
+  ] };
+}
+async function apiTR(path, corpo){
+  if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  const D = DEMO_TR ||= demoTRBase(), ag = new Date().toISOString(), cp = o => JSON.parse(JSON.stringify(o)), eu = 'demonstracao';
+  const prm = () => new URLSearchParams(path.split('?')[1] || '');
+  if (path.startsWith('/transf?')) { const p = prm(), de = p.get('de'), ate = p.get('ate'), dia = iso => isoLocal(iso).slice(0, 10);
+    return cp({ hoje:hojeBRT(), transferencias:de && ate ? D.lista.filter(t => dia(t.solic_feito_em) >= de && dia(t.solic_feito_em) <= ate) : D.lista,
+      pessoas:['Arthur Magdaleno', 'Davi Duarte', 'Douglas Paulino Ribeiro', 'Nathan Marques', 'Paula Fiscal', 'Vinicius Correa'], cnpjs:LOJAS_TR, motivos:[...new Set(D.lista.map(t => t.motivo))] }); }
+  if (path.startsWith('/transf/detalhe')) { const t = D.lista.find(x => x.id === prm().get('id')); if (!t) throw new Error('Transferência não encontrada'); return cp({ transferencia:t, eventos:D.eventos.filter(e => e.id === t.id) }); }
+  if (path.startsWith('/transf/busca')) { const p = prm(); return { skus:String(p.get('q') || '').length >= 3 ? demoSkusMk(p.get('loja') || '', p.get('q')) : [] }; }
+  if (path.startsWith('/transf/saldo')) { const p = prm(), saldo = {}; (p.get('skus') || '').split(',').filter(Boolean).forEach(k => { const n = hashMk(p.get('loja') + k); if (n % 5) saldo[k.toUpperCase()] = { q:1 + n % 15, produto:'Sandália Moleca ' + k.split('-')[0] }; }); return { saldo, em:ag }; }
+  if (path === '/transf/salvar') { if (!corpo.origem || !corpo.destino) throw new Error('Escolha a loja de origem e a de destino'); if (corpo.origem === corpo.destino) throw new Error('A loja de destino precisa ser diferente da origem');
+    if (!String(corpo.motivo || '').trim()) throw new Error('Informe o motivo'); if (!String(corpo.solic_feito_por || '').trim()) throw new Error('Informe quem solicitou');
+    const its = (corpo.itens || []).filter(i => i.sku); if (!its.length) throw new Error('Inclua pelo menos um SKU'); if (its.some(i => !(i.qtd >= 1))) throw new Error('Quantidade inválida');
+    const novo = its.map(i => ({ id:String(Math.random()).slice(2, 9), sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:Number(i.qtd), pend_origem:0, qtd_recebida:null, extra:false }));
+    const base = { origem:corpo.origem, destino:corpo.destino, motivo:corpo.motivo, observacao:corpo.observacao || null, solic_feito_em:corpo.solic_feito_em || ag, solic_feito_por:corpo.solic_feito_por, itens:novo, atualizado_em:ag };
+    if (corpo.id) { const t = D.lista.find(x => x.id === corpo.id); Object.assign(t, base); D.eventos.unshift({ id:t.id, em:ag, por:eu, acao:'editou' }); return { ok:true, id:t.id }; }
+    const id = String(++D.seq); D.lista.unshift({ id, status:'solicitado', solic_reg_em:ag, solic_reg_por:eu, ...base }); D.eventos.unshift({ id, em:ag, por:eu, acao:'solicitou' }); return { ok:true, id }; }
+  if (path === '/transf/acao') { const t = D.lista.find(x => x.id === corpo.id), a = corpo.acao, ix = ETAPAS_TR.findIndex(e => e.id === t.status);
+    if (['origem', 'destino', 'fiscal', 'concluir'].includes(a)) { const alvo = a === 'concluir' ? 'concluido' : a, e = ETAPAS_TR.find(x => x.id === alvo);
+      if (ETAPAS_TR[ETAPAS_TR.indexOf(e) - 1].id !== t.status) throw new Error('Essa etapa não vale agora'); if (!String(corpo.feito_por || '').trim()) throw new Error('Informe quem fez a ação');
+      if (['origem', 'destino'].includes(a) && corpo.seenc !== true) throw new Error('Confirme a movimentação / inventário no Seenc');
+      if (a === 'fiscal' && !(corpo.omie_origem && corpo.omie_destino)) throw new Error('Confirme o ajuste na OMIE das DUAS lojas (origem e destino)');
+      if (a === 'origem') { (corpo.pendencias || []).forEach(p => { const i = t.itens.find(x => x.id === p.id); if (i) i.pend_origem = Number(p.qtd) || 0; }); t.orig_end = corpo.endereco || null; }
+      if (a === 'destino') { t.itens.forEach(i => { const r = (corpo.recebidos || []).find(p => p.id === i.id); i.qtd_recebida = r ? Number(r.qtd) : esperadoTRi(i); });
+        (corpo.extras || []).forEach(x => t.itens.push({ id:String(Math.random()).slice(2, 9), sku:x.sku, produto:x.produto || null, ...corTamVF(x.sku), qtd:0, pend_origem:0, qtd_recebida:Number(x.qtd), extra:true })); t.dest_end = corpo.endereco || null; }
+      if (a === 'fiscal') Object.assign(t, { fisc_omie_origem:true, fisc_omie_destino:true, fisc_doc:corpo.doc || null });
+      Object.assign(t, { status:alvo, [`${e.pfx}_feito_em`]:corpo.feito_em || ag, [`${e.pfx}_feito_por`]:corpo.feito_por, [`${e.pfx}_reg_em`]:ag, [`${e.pfx}_reg_por`]:eu, [`${e.pfx}_obs`]:corpo.obs || null }); }
+    else if (a === 'cancelar') { if (!String(corpo.motivo || '').trim()) throw new Error('Informe o motivo do cancelamento'); Object.assign(t, { status:'cancelado', cancel_em:ag, cancel_por:eu, cancel_motivo:corpo.motivo }); }
+    else if (a === 'voltar') { if (ix <= 0) throw new Error('Não há etapa para desfazer'); const e = ETAPAS_TR[ix]; ['feito_em', 'feito_por', 'reg_em', 'reg_por', 'obs'].forEach(k => t[`${e.pfx}_${k}`] = null);
+      if (e.id === 'origem') t.itens.forEach(i => i.pend_origem = 0); if (e.id === 'destino') { t.itens = t.itens.filter(i => !i.extra); t.itens.forEach(i => i.qtd_recebida = null); } t.status = ETAPAS_TR[ix - 1].id; }
+    D.eventos.unshift({ id:t.id, em:ag, por:eu, acao:a }); t.atualizado_em = ag; return { ok:true }; }
+  throw new Error('Rota de demonstração não encontrada');
+}
+
+// ---- tela
+function telaTR(){
+  cssTR();
+  const s = state.tr ||= { dias:30, busca:'', modo:'quadro' };
+  $app.innerHTML = `<div class="barra"><h2>Gestão - Transferências</h2><input class="campo" id="tr-busca" placeholder="Buscar nº, SKU, motivo, pessoa" value="${esc(s.busca)}" style="max-width:260px">
+      ${s.modo !== 'lista' ? `<select id="tr-dias" title="Concluídas e canceladas aparecem por este período">${[7, 30, 90].map(d => `<option value="${d}" ${s.dias === d ? 'selected' : ''}>encerradas: ${d} dias</option>`).join('')}</select>` : ''}
+      <span class="seg" style="display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden"><button class="btn" data-modo="quadro" style="border:0;border-radius:0;${s.modo !== 'lista' ? 'background:var(--pri);color:#fff' : ''}">▦ Quadro</button><button class="btn" data-modo="lista" style="border:0;border-radius:0;${s.modo === 'lista' ? 'background:var(--pri);color:#fff' : ''}">☰ Lista / histórico</button></span>
+      <span style="flex:1"></span>${pode('transf', 'editar') ? '<button class="btn pri" id="tr-nova">+ Nova transferência</button>' : ''}</div>
+    <div id="tr"><div class="carregando">Carregando…</div></div>`;
+  document.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; telaTR(); });
+  document.getElementById('tr-busca').oninput = e => { s.busca = e.target.value; s.modo === 'lista' ? renderListaTR() : renderTR(); };
+  const dd = document.getElementById('tr-dias'); if (dd) dd.onchange = e => { s.dias = Number(e.target.value); carregarTR(); };
+  const nv = document.getElementById('tr-nova'); if (nv) nv.onclick = () => formTR(null);
+  if (s.modo === 'lista') return carregarListaTR();
+  carregarTR().then(() => { const id = params.get('transf'); if (id && !s.linkUsado) { s.linkUsado = true; abrirTR(id.replace(/\D/g, '')); } });
+}
+async function carregarTR(){
+  try { state.trDados = await apiTR(`/transf?dias=${state.tr.dias}`); renderTR(); }
+  catch (e) { if (e instanceof SemSessao) throw e; const c = document.getElementById('tr'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
+}
+const filtraTR = (L, busca) => { const b = semAcento(busca || ''); return !b ? L : L.filter(t => semAcento(`#${t.id} ${t.motivo} ${t.solic_feito_por} ${nomeLoja(t.origem)} ${nomeLoja(t.destino)} ${t.itens.map(i => i.sku).join(' ')} ${ETAPAS_TR.map(e => e.pfx ? t[`${e.pfx}_feito_por`] || '' : '').join(' ')}`).includes(b)); };
+// cards por rota (origem → destino): solicitações e pares, separando em andamento e concluídas
+function rotasTR(L, rotulo){
+  const V = L.filter(t => t.status !== 'cancelado'), and = V.filter(t => t.status !== 'concluido'), concl = V.filter(t => t.status === 'concluido');
+  const pp = l => l.reduce((a, t) => a + paresTR(t), 0);
+  const rotas = LOJAS_TR.flatMap(o => LOJAS_TR.filter(d => d !== o).map(d => [o, d]));
+  return `<div class="mk-kpis"><div class="mk-kpi"><span class="info">Em andamento</span><b>${fmtN(and.length)} · ${fmtN(pp(and))} pares</b><span class="info">solicitações · pares do plano</span></div>
+      <div class="mk-kpi"><span class="info">Concluídas ${rotulo}</span><b>${fmtN(concl.length)} · ${fmtN(pp(concl))} pares</b></div>
+      <div class="mk-kpi"><span class="info">Com divergência</span><b>${fmtN(V.filter(t => pendTR(t) || divTR(t)).length)}</b><span class="info">pendente na origem ou diferença na loja nova</span></div></div>
+    <div class="tr-rotas">${rotas.map(([o, d]) => { const R = V.filter(t => t.origem === o && t.destino === d), a = R.filter(t => t.status !== 'concluido');
+      return `<div class="tr-rota ${R.length ? '' : 'zero'}"><div class="r">${tagLoja(o)} → ${tagLoja(d)}</div><b class="n">${fmtN(R.length)}</b> solicitação(ões) · <b>${fmtN(pp(R))}</b> pares
+        <div class="info">${a.length ? `${a.length} em andamento (${fmtN(pp(a))} pares)` : 'nada em andamento'}</div></div>`; }).join('')}</div>`;
+}
+function renderTR(){
+  const $c = document.getElementById('tr'), D = state.trDados; if (!$c || !D) return;
+  const L = filtraTR(D.transferencias, state.tr.busca), canc = L.filter(t => t.status === 'cancelado');
+  const card = t => { const e = ETAPAS_TR.find(x => x.id === t.status), pend = pendTR(t), dv = divTR(t), ult = e?.pfx ? t[`${e.pfx}_feito_em`] : t.solic_feito_em;
+    return `<div class="mk-card" data-tr="${t.id}"><div class="t"><b>#${t.id}</b><span>${fmtN(paresTR(t))} par(es) · ${skusTR(t)} SKU(s)</span></div>
+      <div>${tagLoja(t.origem)} → ${tagLoja(t.destino)}</div><small>${esc(t.motivo)}</small>
+      <small>${t.status === 'cancelado' ? `cancelado ${quando(t.cancel_em)}` : `${t.status === 'solicitado' ? 'solicitado' : 'última etapa'} ${dhTR(ult)}${e?.pfx ? ` · ${esc(t[`${e.pfx}_feito_por`] || '')}` : ` · ${esc(t.solic_feito_por)}`}`}</small>
+      ${e?.prox ? `<div class="tr-prox">➜ falta: ${esc(e.prox)}</div>` : ''}
+      ${pend || dv ? `<div>${pend ? `<span class="tr-div" title="Pares que não zeraram na loja atual (Etapa 1)">⚠ ${pend} pendente(s) na origem</span> ` : ''}${dv ? `<span class="tr-div" title="Diferença entre o inventariado na loja nova e o esperado">⚠ ${dv} de diferença na loja nova</span>` : ''}</div>` : ''}</div>`; };
+  $c.innerHTML = `${rotasTR(L, `(${state.tr.dias} dias)`)}
+    <div class="mk-kan tr-kan">${ETAPAS_TR.map(e => { const it = L.filter(t => t.status === e.id).sort((a, b) => e.id === 'concluido' ? new Date(b.concl_feito_em) - new Date(a.concl_feito_em) : new Date(a.solic_feito_em) - new Date(b.solic_feito_em));
+      return `<div class="mk-col" style="--c:${e.cor}"><h4><span>${e.rot}</span><span>${it.length} <small>· ${fmtN(it.reduce((a, t) => a + paresTR(t), 0))} pares</small></span></h4>${it.map(card).join('') || '<div class="info" style="padding:6px">—</div>'}</div>`; }).join('')}</div>
+    <div class="info" style="margin-top:6px">Cada coluna mostra a última etapa feita; no card, "falta" diz o próximo passo. Mais antigas primeiro.</div>
+    ${canc.length ? `<details style="margin-top:10px"><summary class="info">Canceladas (${canc.length})</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${canc.map(card).join('')}</div></details>` : ''}`;
+  $c.querySelectorAll('[data-tr]').forEach(el => el.onclick = () => abrirTR(el.dataset.tr));
+}
+
+// ---- lista / histórico (uma linha por transferência; itens no Excel à parte)
+async function carregarListaTR(){
+  const s = state.tr; s.de ||= addDias(hojeBRT(), -90); s.ate ||= hojeBRT();
+  try { state.trHist = await apiTR(`/transf?de=${s.de}&ate=${s.ate}`); renderListaTR(); }
+  catch (e) { if (e instanceof SemSessao) throw e; const c = document.getElementById('tr'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
+}
+function linhasListaTR(){
+  const s = state.tr, H = state.trHist; if (!H) return [];
+  return filtraTR(H.transferencias, s.busca).filter(t => (!s.fO || t.origem === s.fO) && (!s.fD || t.destino === s.fD) && (!s.fS || t.status === s.fS));
+}
+function renderListaTR(){
+  const $c = document.getElementById('tr'), s = state.tr; if (!$c || !state.trHist) return;
+  const L = linhasListaTR(), opL = sel => LOJAS_TR.map(l => `<option value="${l}" ${sel === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('');
+  const etapa = (t, e) => t[`${e.pfx}_feito_em`] ? `${dhTR(t[`${e.pfx}_feito_em`])}<div class="info">${esc(t[`${e.pfx}_feito_por`] || '')}</div>` : '<span class="info">–</span>';
+  $c.innerHTML = `<div class="mk-filtros"><label>De <input type="date" id="tl-de" value="${s.de}"></label><label>Até <input type="date" id="tl-ate" value="${s.ate}"></label>
+      <label>Origem <select id="tl-o"><option value="">todas</option>${opL(s.fO)}</select></label><label>Destino <select id="tl-d"><option value="">todas</option>${opL(s.fD)}</select></label>
+      <label>Status <select id="tl-s"><option value="">todos</option>${Object.entries(ROT_ST_TR).map(([k, t]) => `<option value="${k}" ${s.fS === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <span style="flex:1"></span>${botoesExp('tl')}<button class="btn" id="tl-it" title="Uma linha por SKU de cada transferência">⇩ Itens (Excel)</button></div>
+    ${rotasTR(L, 'no período')}
+    <div class="info" style="margin-bottom:6px">${fmtN(L.length)} transferência(s) · solicitadas de ${dataBR(s.de)} a ${dataBR(s.ate)}</div>
+    ${L.length ? `<div style="overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table class="mk-tab"><thead><tr><th>Nº</th><th>Solicitado</th><th>Origem → destino</th><th>Motivo</th><th class="n">SKUs</th><th class="n">Pares</th><th class="n">Pend. origem</th><th class="n">Inventariado destino</th><th class="n">Diferença</th><th>Status</th>
+      ${ETAPAS_TR.slice(1).map(e => `<th>${esc(e.curto || e.rot)}</th>`).join('')}</tr></thead><tbody>
+      ${L.map(t => { const r = recTR(t); return `<tr data-tr="${t.id}"><td><b>#${t.id}</b></td><td>${dhTR(t.solic_feito_em)}<div class="info">${esc(t.solic_feito_por)}</div></td><td>${tagLoja(t.origem)} → ${tagLoja(t.destino)}</td>
+        <td style="white-space:normal;min-width:160px">${esc(t.motivo)}</td><td class="n">${skusTR(t)}</td><td class="n">${fmtN(paresTR(t))}</td><td class="n">${pendTR(t) || (t.orig_feito_em ? 0 : '–')}</td><td class="n">${r == null ? '–' : fmtN(r)}</td>
+        <td class="n">${r == null ? '–' : divTR(t) ? `<span class="tr-div">${divTR(t)}</span>` : '<span class="tr-ok">0</span>'}</td><td><span class="mk-st" style="background:${corStTR(t.status)}">${esc(ROT_ST_TR[t.status])}</span></td>
+        ${ETAPAS_TR.slice(1).map(e => `<td>${etapa(t, e)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio" style="padding:16px">Nenhuma transferência neste filtro.</div>'}`;
+  const q = k => $c.querySelector(k);
+  q('#tl-de').onchange = e => { s.de = e.target.value; carregarListaTR(); }; q('#tl-ate').onchange = e => { s.ate = e.target.value; carregarListaTR(); };
+  q('#tl-o').onchange = e => { s.fO = e.target.value; renderListaTR(); }; q('#tl-d').onchange = e => { s.fD = e.target.value; renderListaTR(); }; q('#tl-s').onchange = e => { s.fS = e.target.value; renderListaTR(); };
+  $c.querySelectorAll('tr[data-tr]').forEach(el => el.onclick = () => abrirTR(el.dataset.tr));
+  const sub = () => [`${dataBR(s.de)} a ${dataBR(s.ate)}`, s.fO ? `origem ${nomeLoja(s.fO)}` : '', s.fD ? `destino ${nomeLoja(s.fD)}` : '', s.fS ? ROT_ST_TR[s.fS] : '', s.busca ? `busca "${s.busca}"` : ''].filter(Boolean).join(' · ');
+  const et = (t, e) => [t[`${e.pfx}_feito_em`] ? dhTR(t[`${e.pfx}_feito_em`]) : '', t[`${e.pfx}_feito_por`] || '', t[`${e.pfx}_reg_por`] ? quemTxt(t[`${e.pfx}_reg_por`]) : '', t[`${e.pfx}_reg_em`] ? dhTR(t[`${e.pfx}_reg_em`]) : ''];
+  ligaExp($c, 'tl', f => f === 'pdf' ? ({ nome:`transferencias_${s.de}_${s.ate}`, titulo:'Gestão - Transferências', sub:sub(),
+    cab:['Nº', 'Solicitado', 'Origem → destino', 'Motivo', 'SKUs', 'Pares', 'Pend. origem', 'Invent. destino', 'Dif.', 'Status', ...ETAPAS_TR.slice(1).map(e => e.curto || e.rot)],
+    num:[4, 5, 6, 7, 8], larg:[0.45, 1.25, 1.2, 1.5, 0.45, 0.5, 0.55, 0.6, 0.4, 1.1, 1.15, 1.15, 1.15, 1.15],
+    linhas:L.map(t => { const r = recTR(t); return [`#${t.id}`, `${dhTR(t.solic_feito_em)}\n${t.solic_feito_por}`, `${nomeLoja(t.origem)} → ${nomeLoja(t.destino)}`, t.motivo, skusTR(t), paresTR(t), pendTR(t), r == null ? '' : r, r == null ? '' : divTR(t), ROT_ST_TR[t.status],
+      ...ETAPAS_TR.slice(1).map(e => t[`${e.pfx}_feito_em`] ? `${dhTR(t[`${e.pfx}_feito_em`])}\n${t[`${e.pfx}_feito_por`] || ''}` : '')]; }) })
+    : ({ nome:`transferencias_${s.de}_${s.ate}`, titulo:'Gestão - Transferências', sub:sub(),
+    cab:['Nº', 'Solicitado em', 'Solicitado por', 'Lançado por', 'Origem', 'Destino', 'Motivo', 'SKUs', 'Pares', 'Pend. origem', 'Inventariado destino', 'Diferença', 'Status',
+      ...ETAPAS_TR.slice(1).flatMap(e => [`${e.curto || e.rot}: feito em`, `${e.curto || e.rot}: feito por`, `${e.curto || e.rot}: registrado por`, `${e.curto || e.rot}: registrado em`]), 'Doc. fiscal', 'Observação', 'Cancelamento'],
+    num:[7, 8, 9, 10, 11], larg:[0.5, 1, 1.2, 1, 0.8, 0.8, 1.6, 0.5, 0.6, 0.6, 0.7, 0.6, 1, ...ETAPAS_TR.slice(1).flatMap(() => [1, 1.1, 1, 1]), 0.8, 1.2, 1.2],
+    linhas:L.map(t => { const r = recTR(t); return [`#${t.id}`, dhTR(t.solic_feito_em), t.solic_feito_por, quemTxt(t.solic_reg_por), nomeLoja(t.origem), nomeLoja(t.destino), t.motivo, skusTR(t), paresTR(t), pendTR(t), r == null ? '' : r, r == null ? '' : divTR(t),
+      ROT_ST_TR[t.status], ...ETAPAS_TR.slice(1).flatMap(e => et(t, e)), t.fisc_doc || '', t.observacao || '', t.status === 'cancelado' ? `${dhTR(t.cancel_em)} · ${quemTxt(t.cancel_por)} · ${t.cancel_motivo || ''}` : '']; }) }));
+  q('#tl-it').onclick = ev => exportarTabela('xlsx', { nome:`transferencias_itens_${s.de}_${s.ate}`, titulo:'Gestão - Transferências · itens', sub:sub(),
+    cab:['Nº', 'Solicitado em', 'Origem', 'Destino', 'Status', 'SKU', 'Produto', 'Cor', 'Nº (tamanho)', 'Plano', 'Pend. origem', 'Esperado destino', 'Inventariado destino', 'Diferença', 'Fora do plano'], num:[9, 10, 11, 12, 13],
+    linhas:L.flatMap(t => t.itens.map(i => [`#${t.id}`, dhTR(t.solic_feito_em), nomeLoja(t.origem), nomeLoja(t.destino), ROT_ST_TR[t.status], i.sku, i.produto || '', i.cor || '', i.tamanho || '', i.qtd, i.pend_origem || 0, esperadoTRi(i),
+      i.qtd_recebida == null ? '' : i.qtd_recebida, i.qtd_recebida == null ? '' : i.qtd_recebida - esperadoTRi(i), i.extra ? 'sim' : ''])) }, ev.target);
+}
+
+// ---- detalhe + avançar etapa
+async function abrirTR(id){
+  let r; try { r = await apiTR(`/transf/detalhe?id=${id}`); } catch (e) { if (e instanceof SemSessao) throw e; return avisar(e.message, true); }
+  cssTR();
+  const t = r.transferencia, eu = state.usuario?.login || 'demonstracao', gerir = pode('transf', 'gerir'), edita = pode('transf', 'editar'), meu = t.solic_reg_por === eu;
+  const ix = ETAPAS_TR.findIndex(e => e.id === t.status), prox = ix >= 0 ? ETAPAS_TR[ix + 1] : null;
+  const pessoas = state.trDados?.pessoas || state.trHist?.pessoas || [];
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal';
+  const passo = (e, k) => { const feito = k === 0 ? t.solic_feito_em : t[`${e.pfx}_feito_em`];
+    const quem = k === 0 ? t.solic_feito_por : t[`${e.pfx}_feito_por`], rp = k === 0 ? t.solic_reg_por : t[`${e.pfx}_reg_por`], re = k === 0 ? t.solic_reg_em : t[`${e.pfx}_reg_em`], ob = k === 0 ? t.observacao : t[`${e.pfx}_obs`];
+    const extra = e.id === 'origem' && feito ? `${t.orig_end ? ` · endereço de transferência <b>${esc(t.orig_end)}</b>` : ''} · ${pendTR(t) ? `<b>${pendTR(t)} par(es) não zeraram</b>` : 'tudo zerado'}`
+      : e.id === 'destino' && feito ? `${t.dest_end ? ` · endereço <b>${esc(t.dest_end)}</b>` : ''} · inventariado ${fmtN(recTR(t) || 0)} par(es)${divTR(t) ? ` · <b>${divTR(t)} de diferença</b>` : ' · bate com o esperado'}`
+      : e.id === 'fiscal' && feito ? ` · OMIE ${esc(nomeLoja(t.origem))} ✓ · OMIE ${esc(nomeLoja(t.destino))} ✓${t.fisc_doc ? ` · doc. ${esc(t.fisc_doc)}` : ''}` : '';
+    return `<div class="p ${feito ? '' : 'fut'}" style="--c:${e.cor}"><b>${esc(e.rot)}</b>${feito ? `${extra}<small>Feito por <b>${esc(quem || '–')}</b> em ${dhTR(feito)} · registrado por ${esc(quemTxt(rp))} em ${dhTR(re)}${ob ? ` · obs.: ${esc(ob)}` : ''}</small>` : '<small>ainda não feito</small>'}</div>`; };
+  const temRec = t.itens.some(i => i.qtd_recebida != null);
+  dlg.innerHTML = `<div class="painel" style="width:min(900px,100%)">
+    <div class="barra" style="margin:0 0 6px"><h3 style="margin:0">Transferência #${t.id}</h3>${tagLoja(t.origem)} → ${tagLoja(t.destino)}
+      <span class="mk-dias" style="background:${corStTR(t.status)};color:#fff">${esc(ROT_ST_TR[t.status])}</span><span style="flex:1"></span><button class="btn" data-x>✕</button></div>
+    <div class="info">Motivo: <b>${esc(t.motivo)}</b>${t.observacao ? ` · ${esc(t.observacao)}` : ''}</div>
+    <div style="overflow-x:auto;margin-top:8px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Nº</th><th class="n">Plano</th><th class="n">Pend. origem</th><th class="n">Esperado destino</th><th class="n">Inventariado destino</th><th class="n">Diferença</th></tr></thead><tbody>
+      ${t.itens.map(i => { const d = i.qtd_recebida == null ? null : i.qtd_recebida - esperadoTRi(i);
+        return `<tr class="${i.extra ? 'ex' : d ? 'dv' : ''}"><td class="sku">${esc(i.sku)}${i.extra ? ' <span class="tr-div">fora do plano</span>' : ''}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
+          <td class="n">${i.extra ? '–' : i.qtd}</td><td class="n">${i.pend_origem || (t.orig_feito_em ? 0 : '–')}</td><td class="n">${t.orig_feito_em ? esperadoTRi(i) : '–'}</td><td class="n">${i.qtd_recebida ?? '–'}</td><td class="n">${d == null ? '–' : d ? `<b>${d > 0 ? '+' : ''}${d}</b>` : '<span class="tr-ok">0</span>'}</td></tr>`; }).join('')}
+      <tr><td colspan="4"><b>Total</b> · ${skusTR(t)} SKU(s)</td><td class="n"><b>${fmtN(paresTR(t))}</b></td><td class="n"><b>${t.orig_feito_em ? pendTR(t) : '–'}</b></td><td class="n"><b>${t.orig_feito_em ? fmtN(paresTR(t) - pendTR(t)) : '–'}</b></td>
+        <td class="n"><b>${temRec ? fmtN(recTR(t)) : '–'}</b></td><td class="n"><b>${temRec ? divTR(t) : '–'}</b></td></tr></tbody></table></div>
+    <div class="tr-tl">${ETAPAS_TR.map(passo).join('')}${t.status === 'cancelado' ? `<div class="p" style="--c:#8a1f1f"><b>Cancelado</b><small>${dhTR(t.cancel_em)} por ${esc(quemTxt(t.cancel_por))} · ${esc(t.cancel_motivo || '')}</small></div>` : ''}</div>
+    <div id="tr-acao"></div>
+    ${(r.eventos || []).length ? `<details><summary class="info">Histórico de alterações (${r.eventos.length})</summary><div class="info" style="margin-top:4px">${r.eventos.map(ev => `${dhTR(ev.em)} · ${esc(quemTxt(ev.por))} · ${esc(ev.acao)}`).join('<br>')}</div></details>` : ''}
+    <div class="gv-acoes">${t.status === 'solicitado' && (meu || gerir) && edita ? '<button class="btn" id="tr-edit">Editar</button>' : ''}
+      ${gerir && ix > 0 ? `<button class="btn" id="tr-volta" title="Desfaz a última etapa (${esc(ETAPAS_TR[ix]?.rot || '')})">↶ Voltar etapa</button>` : ''}
+      ${!['concluido', 'cancelado'].includes(t.status) && (gerir || (meu && t.status === 'solicitado')) ? '<button class="btn" id="tr-canc" style="color:#a11d1d">Cancelar transferência</button>' : ''}
+      <span style="flex:1"></span><button class="btn" data-x>Fechar</button></div></div>`;
+  document.body.appendChild(dlg); const q = k => dlg.querySelector(k);
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.remove());
+  const recarrega = async () => { dlg.remove(); state.tr?.modo === 'lista' ? await carregarListaTR() : await carregarTR(); abrirTR(t.id); };
+  const faz = async (corpo, btn) => { if (btn) btn.disabled = true; try { await apiTR('/transf/acao', { id:t.id, ...corpo }); avisar('Registrado.'); await recarrega(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { if (btn) btn.disabled = false; } };
+  q('#tr-edit')?.addEventListener('click', () => { dlg.remove(); formTR(t); });
+  q('#tr-volta')?.addEventListener('click', ev => { if (confirm(`Desfazer "${ETAPAS_TR[ix].rot}"? Os dados dessa etapa serão apagados.`)) faz({ acao:'voltar' }, ev.target); });
+  q('#tr-canc')?.addEventListener('click', ev => { const m = prompt('Motivo do cancelamento:'); if (m && m.trim()) faz({ acao:'cancelar', motivo:m.trim() }, ev.target); });
+  if (!prox || !edita || t.status === 'cancelado') return;
+  // ---- formulário da próxima etapa
+  const $a = q('#tr-acao'), acao = { origem:'origem', destino:'destino', fiscal:'fiscal', concluido:'concluir' }[prox.id];
+  const minimo = isoLocal(ix === 0 ? t.solic_feito_em : t[`${ETAPAS_TR[ix].pfx}_feito_em`]);
+  const comum = `<div class="grade-form g2" style="margin-top:4px"><label>Quem fez a ação *<input id="ta-quem" list="ta-pes" maxlength="80" value="${esc(prox.id === 'concluido' ? state.usuario?.nome || '' : '')}" placeholder="nome de quem executou"><datalist id="ta-pes">${pessoas.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+      <label>Quando foi feito * <span class="info">(pode ser retroativo)</span><input type="datetime-local" id="ta-em" value="${agoraLocal()}" min="${minimo}" max="${agoraLocal()}"></label>
+      <label style="grid-column:1/-1">Observação<input id="ta-obs" maxlength="500"></label></div>
+    <div class="info">Fica registrado também quem lançou (${esc(quemTxt(eu))}) e a hora do lançamento.</div>`;
+  const P = t.itens.filter(i => !i.extra);
+  if (acao === 'origem') {
+    $a.innerHTML = `<div class="tr-acao"><h4>${esc(prox.rot)} · ${esc(nomeLoja(t.origem))} <span class="info">(Seenc)</span></h4>
+      <div class="info">Movimente os pares para o endereço de transferência e inventarie a zero na loja atual. Se algum não zerou, informe abaixo quanto ficou pendente.</div>
+      <div class="grade-form g2"><label>Endereço de transferência (opcional)<input id="ta-end" maxlength="60" style="text-transform:uppercase" placeholder="ex.: BL0-RUA0-P1-A1"></label></div>
+      <div style="overflow:auto;max-height:260px;margin-top:6px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Cor</th><th>Nº</th><th class="n">Plano</th><th class="n">Ficou pendente (não zerou)</th></tr></thead><tbody>
+        ${P.map(i => `<tr><td class="sku">${esc(i.sku)}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td><td class="n">${i.qtd}</td><td class="n"><input type="number" min="0" max="${i.qtd}" value="0" data-pend="${i.id}"></td></tr>`).join('')}</tbody></table></div>
+      <details style="margin-top:6px"><summary class="info">Colar várias pendências de uma vez (SKU e quantidade por linha)</summary><textarea class="tr-cola" id="ta-cola" placeholder="6371-367-7286-PT-36	2&#10;6371-367-7286-PT-37	1"></textarea><button class="btn" id="ta-colar">Aplicar</button> <span class="info" id="ta-colmsg"></span></details>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="ta-ok"> Movimentei para o endereço de transferência e inventariei a zero no Seenc (o que não zerou está informado acima)</label>
+      ${comum}<div class="gv-acoes"><button class="btn pri" id="ta-go">Registrar Etapa 1</button></div></div>`;
+    q('#ta-colar').onclick = () => { const L = colaTR(q('#ta-cola').value); let ok = 0; const fora = [];
+      L.forEach(x => { const inp = dlg.querySelector(`[data-pend="${P.find(i => i.sku === x.sku)?.id}"]`); if (inp) { inp.value = Math.min(x.qtd, Number(inp.max)); ok++; } else fora.push(x.sku); });
+      q('#ta-colmsg').textContent = `${ok} aplicada(s)${fora.length ? ` · fora do plano (ignorado): ${fora.join(', ')}` : ''}`; };
+    q('#ta-go').onclick = ev => faz({ acao, seenc:q('#ta-ok').checked, endereco:q('#ta-end').value, pendencias:[...dlg.querySelectorAll('[data-pend]')].map(x => ({ id:x.dataset.pend, qtd:Number(x.value) || 0 })), ...comumTR(q) }, ev.target);
+  }
+  if (acao === 'destino') {
+    const extras = [];
+    const desenhaEx = () => { q('#ta-ex').innerHTML = extras.length ? `<div class="tr-aviso">Fora do plano (vai entrar como item extra): ${extras.map((x, k) => `<b>${esc(x.sku)}</b> ${x.qtd} <span class="mk-lnk" data-rx="${k}">remover</span>`).join(' · ')}</div>` : '';
+      q('#ta-ex').querySelectorAll('[data-rx]').forEach(b => b.onclick = () => { extras.splice(Number(b.dataset.rx), 1); desenhaEx(); }); };
+    $a.innerHTML = `<div class="tr-acao"><h4>${esc(prox.rot)} · ${esc(nomeLoja(t.destino))} <span class="info">(Seenc)</span></h4>
+      <div class="info">Inventarie no endereço de transferência da loja nova e confira com o esperado (plano − o que ficou pendente na origem). Corrija só o que deu diferente.</div>
+      <div class="grade-form g2"><label>Endereço de transferência na loja nova (opcional)<input id="ta-end" maxlength="60" style="text-transform:uppercase"></label></div>
+      <div style="overflow:auto;max-height:260px;margin-top:6px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Cor</th><th>Nº</th><th class="n">Plano</th><th class="n">Pend. origem</th><th class="n">Esperado</th><th class="n">Inventariado</th></tr></thead><tbody>
+        ${P.map(i => `<tr><td class="sku">${esc(i.sku)}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td><td class="n">${i.qtd}</td><td class="n">${i.pend_origem || 0}</td><td class="n">${esperadoTRi(i)}</td>
+          <td class="n"><input type="number" min="0" value="${esperadoTRi(i)}" data-rec="${i.id}" data-esp="${esperadoTRi(i)}"></td></tr>`).join('')}</tbody></table></div>
+      <div id="ta-dif" class="info"></div><div id="ta-ex"></div>
+      <details style="margin-top:6px"><summary class="info">Colar várias quantidades de uma vez (SKU e quantidade inventariada por linha; SKU fora do plano entra como extra)</summary><textarea class="tr-cola" id="ta-cola"></textarea><button class="btn" id="ta-colar">Aplicar</button> <span class="info" id="ta-colmsg"></span></details>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="ta-ok"> Inventariei no endereço de transferência da loja nova no Seenc (diferenças informadas acima)</label>
+      ${comum}<div class="gv-acoes"><button class="btn pri" id="ta-go">Registrar Etapa 2</button></div></div>`;
+    const dif = () => { const n = [...dlg.querySelectorAll('[data-rec]')].reduce((a, x) => a + Math.abs((Number(x.value) || 0) - Number(x.dataset.esp)), 0);
+      dlg.querySelectorAll('[data-rec]').forEach(x => x.closest('tr').classList.toggle('dv', Number(x.value) !== Number(x.dataset.esp)));
+      q('#ta-dif').innerHTML = n ? `<span class="tr-div">⚠ ${n} par(es) de diferença em relação ao esperado</span>` : '<span class="tr-ok">✓ bate com o esperado</span>'; };
+    dlg.querySelectorAll('[data-rec]').forEach(x => x.oninput = dif); dif();
+    q('#ta-colar').onclick = () => { const L = colaTR(q('#ta-cola').value); let ok = 0;
+      L.forEach(x => { const i = P.find(y => y.sku === x.sku), inp = i && dlg.querySelector(`[data-rec="${i.id}"]`); if (inp) { inp.value = x.qtd; ok++; } else { const e = extras.find(y => y.sku === x.sku); e ? e.qtd = x.qtd : extras.push({ sku:x.sku, qtd:x.qtd }); } });
+      q('#ta-colmsg').textContent = `${ok} do plano atualizada(s)`; dif(); desenhaEx(); };
+    q('#ta-go').onclick = ev => faz({ acao, seenc:q('#ta-ok').checked, endereco:q('#ta-end').value, recebidos:[...dlg.querySelectorAll('[data-rec]')].map(x => ({ id:x.dataset.rec, qtd:Number(x.value) || 0 })), extras, ...comumTR(q) }, ev.target);
+  }
+  if (acao === 'fiscal') {
+    $a.innerHTML = `<div class="tr-acao"><h4>${esc(prox.rot)} <span class="info">(OMIE)</span></h4>
+      <div class="info">Confira na OMIE das duas lojas se as quantidades foram ajustadas: saída de <b>${fmtN(recTR(t) || 0)}</b> par(es) em ${esc(nomeLoja(t.origem))} e entrada dos mesmos em ${esc(nomeLoja(t.destino))} (o inventariado na loja nova, por SKU, está na tabela acima).</div>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="ta-o1"> OMIE <b>${esc(nomeLoja(t.origem))}</b> (origem) ajustada</label>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="ta-o2"> OMIE <b>${esc(nomeLoja(t.destino))}</b> (destino) ajustada</label>
+      <div class="grade-form g2"><label>Nº do documento / nota (opcional)<input id="ta-doc" maxlength="120"></label></div>
+      ${comum}<div class="gv-acoes"><button class="btn pri" id="ta-go">Registrar Etapa 3</button></div></div>`;
+    q('#ta-go').onclick = ev => faz({ acao, omie_origem:q('#ta-o1').checked, omie_destino:q('#ta-o2').checked, doc:q('#ta-doc').value, ...comumTR(q) }, ev.target);
+  }
+  if (acao === 'concluir') {
+    $a.innerHTML = `<div class="tr-acao"><h4>Concluir transferência</h4><div class="info">Confirma que a transferência terminou: estoque físico, Seenc e OMIE das duas lojas acertados.</div>${comum}
+      <div class="gv-acoes"><button class="btn pri" id="ta-go">✓ Concluir</button></div></div>`;
+    q('#ta-go').onclick = ev => faz({ acao, ...comumTR(q) }, ev.target);
+  }
+}
+const comumTR = q => { const em = q('#ta-em').value; return { feito_por:q('#ta-quem').value.trim(), feito_em:em ? new Date(em + ':00-03:00').toISOString() : null, obs:q('#ta-obs').value.trim() }; };
+// "SKU<tab ou ; ou espaço>quantidade" por linha (colado do Excel); linhas sem quantidade valem 1; SKU repetido soma
+function colaTR(txt){
+  const M = new Map();
+  String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => { const p = l.split(/[\t;,]+|\s{2,}|\s(?=\d+$)/).map(x => x.trim()).filter(Boolean);
+    const sku = (p[0] || '').toUpperCase().replace(/\s+/g, ''); if (!sku || /^sku$/i.test(sku)) return; const q = Math.round(Number(String(p[1] || '1').replace(',', '.'))) || 0;
+    if (q > 0) M.set(sku, (M.get(sku) || 0) + q); });
+  return [...M].map(([sku, qtd]) => ({ sku, qtd }));
+}
+
+// ---- nova / editar
+function formTR(t){
+  cssTR();
+  const D = state.trDados || state.trHist || {}, novo = !t, gerir = pode('transf', 'gerir');
+  const itens = t ? t.itens.filter(i => !i.extra).map(i => ({ sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:i.qtd, saldo:null })) : [];
+  const motivos = [...new Set([...(D.motivos || []), ...MOTIVOS_SUG_TR])];
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal';
+  dlg.innerHTML = `<div class="painel mk-form" style="width:min(900px,100%)"><h3 style="margin:0 0 8px">${novo ? 'Nova transferência entre lojas' : `Editar transferência #${t.id}`}</h3>
+    <div class="grade-form g2">
+      <label>Loja de origem (de onde sai) *<select id="tf-o"><option value="">— escolha —</option>${LOJAS_TR.map(l => `<option value="${l}" ${t?.origem === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select></label>
+      <label>Loja de destino (para onde vai) *<select id="tf-d"><option value="">— escolha —</option>${LOJAS_TR.map(l => `<option value="${l}" ${t?.destino === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select></label>
+      <label>Quem solicitou *<input id="tf-quem" list="tf-pes" maxlength="80" value="${esc(t?.solic_feito_por || state.usuario?.nome || '')}"><datalist id="tf-pes">${(D.pessoas || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+      <label>Data/hora da solicitação * <span class="info">(retroativa para as pendentes)</span><input type="datetime-local" id="tf-em" value="${isoLocal(t?.solic_feito_em || new Date().toISOString())}" max="${agoraLocal()}"></label>
+      <label style="grid-column:1/-1">Motivo *<input id="tf-mot" list="tf-mots" maxlength="120" value="${esc(t?.motivo || '')}" placeholder="escolha ou escreva"><datalist id="tf-mots">${motivos.map(m => `<option value="${esc(m)}">`).join('')}</datalist></label>
+      <label style="grid-column:1/-1">Observação<input id="tf-obs" maxlength="500" value="${esc(t?.observacao || '')}"></label></div>
+    <h4 style="margin:12px 0 4px">SKUs e quantidades</h4>
+    <div class="info">Digite o SKU ou o modelo: aparecem as variações com saldo na loja de origem (último estoque do Seenc). Marque várias e informe as quantidades de uma vez.</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><input class="campo" id="tf-bus" placeholder="SKU, modelo ou EAN (mín. 3 letras)" style="flex:1;min-width:240px;text-transform:uppercase">
+      <span class="info" id="tf-bmsg"></span></div>
+    <div id="tf-var"></div>
+    <details style="margin-top:8px"><summary class="info">Colar uma lista do Excel (SKU e quantidade por linha)</summary><textarea class="tr-cola" id="tf-cola" placeholder="6371-367-7286-PT-36	4&#10;6371-367-7286-PT-37	6"></textarea><button class="btn" id="tf-colar">Adicionar à lista</button> <span class="info" id="tf-cmsg"></span></details>
+    <div id="tf-itens" style="margin-top:8px"></div>
+    <div class="gv-acoes"><span class="info" id="tf-tot"></span><span style="flex:1"></span><button class="btn" data-x>Cancelar</button><button class="btn pri" id="tf-ok">${novo ? 'Solicitar transferência' : 'Salvar'}</button></div></div>`;
+  document.body.appendChild(dlg); const q = k => dlg.querySelector(k);
+  dlg.querySelector('[data-x]').onclick = () => dlg.remove();
+  const origem = () => q('#tf-o').value;
+  const desenha = () => {
+    q('#tf-itens').innerHTML = itens.length ? `<div style="overflow:auto;max-height:300px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Nº</th><th class="n">Saldo origem</th><th class="n">Qtd *</th><th></th></tr></thead><tbody>
+      ${itens.map((i, k) => `<tr class="${i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
+        <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}"></td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`).join('')}</tbody></table></div>
+      ${itens.some(i => i.saldo != null && i.qtd > i.saldo) ? '<div class="tr-aviso">⚠ Linha em amarelo: quantidade maior que o saldo da origem no último estoque do Seenc. Dá para solicitar mesmo assim (o estoque pode estar desatualizado).</div>' : ''}` : '<div class="vazio" style="padding:10px">Nenhum SKU na lista ainda.</div>';
+    q('#tf-tot').textContent = `${itens.length} SKU(s) · ${fmtN(itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0))} par(es)`;
+    dlg.querySelectorAll('[data-q]').forEach(x => x.onchange = () => { itens[x.dataset.q].qtd = Math.max(1, Math.round(Number(x.value) || 1)); desenha(); });
+    dlg.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => { itens.splice(Number(x.dataset.rm), 1); desenha(); });
+  };
+  const adiciona = L => { L.forEach(x => { const i = itens.find(y => y.sku === x.sku); i ? Object.assign(i, { qtd:(i.qtd || 0) + x.qtd, saldo:x.saldo ?? i.saldo }) : itens.push({ ...partesSkuEST(x.sku), produto:x.produto || null, saldo:x.saldo ?? null, ...x }); }); desenha(); };
+  // confere saldo e nome do que veio colado / da edição
+  const confere = async () => { const o = origem(), faltam = itens.map(i => i.sku); if (!o || !faltam.length) return;
+    try { const r = await apiTR(`/transf/saldo?loja=${o}&skus=${encodeURIComponent(faltam.join(','))}`); itens.forEach(i => { const s = r.saldo[i.sku]; i.saldo = s ? s.q : 0; if (s?.produto && !i.produto) i.produto = s.produto; }); desenha(); }
+    catch (e) { if (e instanceof SemSessao) throw e; } };
+  q('#tf-o').onchange = () => { q('#tf-var').innerHTML = ''; confere(); if (q('#tf-bus').value.trim().length >= 3) busca(); };
+  let tB = null;
+  const busca = () => { clearTimeout(tB); const txt = q('#tf-bus').value.trim(); if (txt.length < 3) { q('#tf-var').innerHTML = ''; q('#tf-bmsg').textContent = ''; return; }
+    if (!origem()) { q('#tf-bmsg').textContent = 'Escolha a loja de origem primeiro'; return; }
+    tB = setTimeout(async () => { q('#tf-bmsg').textContent = 'Procurando…'; let r; try { r = await apiTR(`/transf/busca?loja=${origem()}&q=${encodeURIComponent(txt)}`); } catch (e) { if (e instanceof SemSessao) throw e; q('#tf-bmsg').textContent = e.message; return; }
+      if (q('#tf-bus').value.trim() !== txt) return;
+      const V = (r.skus || []).filter(x => x.loja === origem()).map(x => ({ ...x, ...partesSkuEST(x.sku) }));
+      q('#tf-bmsg').textContent = V.length ? `${V.length} variação(ões) com saldo em ${nomeLoja(origem())}${r.mais ? ' (refine a busca: há mais)' : ''}` : `nada com saldo em ${nomeLoja(origem())}`;
+      if (!V.length) { q('#tf-var').innerHTML = ''; return; }
+      const G = new Map(); V.forEach(x => (G.get(x.pai) || G.set(x.pai, []).get(x.pai)).push(x));
+      q('#tf-var').innerHTML = `<div class="tr-var"><table><thead><tr><th><input type="checkbox" id="tv-all" title="Marcar todas"></th><th>SKU</th><th>Cor</th><th>Nº</th><th class="n">Saldo</th><th class="n">Qtd</th></tr></thead><tbody>
+        ${[...G].map(([pai, L]) => `<tr class="grp"><td colspan="6">${esc(pai)} · ${esc(L[0].produto || '')} · ${L.length} variação(ões)</td></tr>${L.sort((a, b) => (a.cor || '').localeCompare(b.cor || '') || (parseFloat(a.tamanho) || 0) - (parseFloat(b.tamanho) || 0))
+          .map(x => `<tr><td><input type="checkbox" data-vk="${esc(x.sku)}"></td><td class="sku" style="font-family:Consolas,monospace">${esc(x.sku)}</td><td>${esc(x.cor || '')}</td><td>${esc(x.tamanho || '')}</td><td class="n">${fmtN(x.q)}</td>
+            <td class="n"><input type="number" min="0" data-vq="${esc(x.sku)}" data-saldo="${x.q}" placeholder="0"></td></tr>`).join('')}`).join('')}</tbody></table></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="info">Nas marcadas:</span><button class="btn" id="tv-saldo">Qtd = saldo</button>
+          <input type="number" min="1" id="tv-n" placeholder="qtd" style="width:70px"><button class="btn" id="tv-aplica">Aplicar a todas</button><span style="flex:1"></span><button class="btn pri" id="tv-add">+ Adicionar selecionadas</button></div>`;
+      const marc = () => [...q('#tf-var').querySelectorAll('[data-vk]')].filter(c => c.checked);
+      const inpQ = sku => q('#tf-var').querySelector(`[data-vq="${CSS.escape(sku)}"]`);
+      q('#tv-all').onchange = e => q('#tf-var').querySelectorAll('[data-vk]').forEach(c => c.checked = e.target.checked);
+      q('#tf-var').querySelectorAll('[data-vq]').forEach(x => x.oninput = () => { const c = q('#tf-var').querySelector(`[data-vk="${CSS.escape(x.dataset.vq)}"]`); c.checked = Number(x.value) > 0; });
+      q('#tv-saldo').onclick = () => marc().forEach(c => { const i = inpQ(c.dataset.vk); i.value = i.dataset.saldo; });
+      q('#tv-aplica').onclick = () => { const n = Math.round(Number(q('#tv-n').value)); if (n > 0) marc().forEach(c => { inpQ(c.dataset.vk).value = n; }); };
+      q('#tv-add').onclick = () => { const L = marc().map(c => { const x = V.find(v => v.sku === c.dataset.vk), n = Math.round(Number(inpQ(c.dataset.vk).value)); return n > 0 ? { sku:x.sku, produto:x.produto, cor:x.cor, tamanho:x.tamanho, qtd:n, saldo:x.q } : null; });
+        if (L.some(x => !x)) return avisar('Informe a quantidade de todas as variações marcadas', true);
+        if (!L.length) return avisar('Marque as variações e informe as quantidades', true);
+        adiciona(L); q('#tf-var').innerHTML = ''; q('#tf-bus').value = ''; q('#tf-bmsg').textContent = `${L.length} variação(ões) adicionada(s)`; q('#tf-bus').focus(); };
+    }, 400); };
+  q('#tf-bus').oninput = busca;
+  q('#tf-colar').onclick = async () => { const L = colaTR(q('#tf-cola').value); if (!L.length) return; adiciona(L.map(x => ({ ...x, saldo:null }))); q('#tf-cola').value = ''; q('#tf-cmsg').textContent = `${L.length} SKU(s) adicionado(s)`; await confere(); };
+  q('#tf-ok').onclick = async ev => { const em = q('#tf-em').value;
+    const corpo = { id:t?.id, origem:origem(), destino:q('#tf-d').value, motivo:q('#tf-mot').value.trim(), observacao:q('#tf-obs').value.trim(), solic_feito_por:q('#tf-quem').value.trim(),
+      solic_feito_em:em ? new Date(em + ':00-03:00').toISOString() : null, itens:itens.map(i => ({ sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:Number(i.qtd) })) };
+    ev.target.disabled = true;
+    try { const r = await apiTR('/transf/salvar', corpo); dlg.remove(); avisar(novo ? `Transferência #${r.id} solicitada` : 'Transferência salva'); state.tr?.modo === 'lista' ? await carregarListaTR() : await carregarTR(); abrirTR(r.id); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { ev.target.disabled = false; } };
+  desenha(); if (itens.length) confere();
+}
+
 /* =================== MENU LATERAL =================== */
 const MENU = [
   { id:'logistica', titulo:'Logística', filhos:[
@@ -14230,6 +14620,7 @@ const MENU = [
       { view:'separacao', titulo:'Inteligência de Separação', tela:'separacao' },
       { view:'ressuprimento', titulo:'Ressuprimento - Cross', tela:'ressuprimento' },
       { view:'estoque', titulo:'Gestão - Estoque', tela:'estoque' },
+      { view:'transf', titulo:'Gestão - Transferências', tela:'transf' },
       { view:'insumos', titulo:'Gestão - Insumos', tela:'insumos' },
       { view:'layout', titulo:'Layout do galpão', tela:'layout' },
       { view:'mkt', titulo:'Marketing (Solicitações)', tela:'mkt' },
@@ -14263,7 +14654,7 @@ const MENU = [
   ]},
 ];
 // view -> tela de permissão (views sem tela são livres)
-const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
+const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
 const NIVEL_MIN_TELA = { oo:'resumo' };   // telas que abrem com nível menor que "ver"
 const podeAbrir = tela => Array.isArray(tela) ? tela.some(podeAbrir) : pode(tela, NIVEL_MIN_TELA[tela] || 'ver');   // lista = basta uma
 const viewLiberada = v => !TELA_DA_VIEW[v] || podeAbrir(TELA_DA_VIEW[v]);
@@ -14339,7 +14730,7 @@ if (telaPequena() || lerPref().oculto) document.body.classList.add('menu-fechado
 // tela de entrada: a primeira desta lista que a pessoa pode abrir
 const TELA_INICIAL = ['separacao', 'full', 'cross', 'mkt', 'alocacao', 'oo', 'pessoas'];
 function irPara(view){
-  if (!['separacao', 'ressuprimento', 'estoque', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
+  if (!['separacao', 'ressuprimento', 'estoque', 'transf', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
   if (!viewLiberada(view)) view = TELA_INICIAL.find(viewLiberada) || 'nada';
   document.body.classList.remove('gaveta-aberta');
   state.view = view;
@@ -14362,6 +14753,7 @@ function irPara(view){
   if (view === 'layout') return telaLayout();
   if (view === 'seenc') return telaSeenc();
   if (view === 'mkt') return telaMkt();
+  if (view === 'transf') return telaTR();
   if (view === 'picking') return telaPicking();
   if (view === 'separacao') return telaSeparacao();
   if (view === 'ressuprimento') return telaRessuprimento();
