@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-g';
+const VERSAO_PORTAL = '20261215-h';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -14320,9 +14320,13 @@ const tagPrazoTR = t => { const z = prazoTR(t); if (z === 'canc') return ''; if 
 const txtDiasTR = t => { const n = diasAbertoTR(t); return t.status === 'concluido' ? `levou ${n} dia(s)` : t.status === 'cancelado' ? '' : n ? `aberta há ${n} dia(s)` : 'aberta hoje'; };
 // filtros de prioridade e prazo (cruzados: o resumo de prioridade ignora o filtro de prioridade, e o de prazo ignora o de prazo)
 // duplicidade (15/12): o SKU já está em outra transferência em aberto (qualquer etapa antes de Concluído)
-const abertasTR = () => (state.trDados?.transferencias || []).filter(t => !['concluido', 'cancelado'].includes(t.status));
-const dupsTR = (sku, idAtual) => abertasTR().filter(t => t.id !== idAtual && t.itens.some(i => !i.extra && i.sku === sku));
-const txtDupTR = d => `#${d.id} (${nomeLoja(d.origem)} → ${nomeLoja(d.destino)}, ${ROT_ST_TR[d.status] || d.status}, por ${d.solic_feito_por || quemTxt(d.solic_reg_por)})`;
+// 15/12: também o FLUXO CONTRÁRIO (o par vai e volta = retrabalho), inclusive de transferência concluída nos últimos 30 dias
+const DIAS_CONTRARIO_TR = 30;
+const sentidoTR = (d, o, de) => d.origem === de && d.destino === o ? 'contrario' : d.origem === o && d.destino === de ? 'mesmo' : 'outra';
+const dupsTR = (sku, idAtual, o, de) => (state.trDados?.transferencias || []).filter(t => t.id !== idAtual && t.status !== 'cancelado' && t.itens.some(i => !i.extra && i.sku === sku)
+  && (t.status !== 'concluido' || (sentidoTR(t, o, de) === 'contrario' && t.concl_feito_em && (Date.now() - new Date(t.concl_feito_em)) / 864e5 <= DIAS_CONTRARIO_TR)));
+const ROT_SENT_TR = { contrario:'⇄ FLUXO CONTRÁRIO', mesmo:'mesma rota', outra:'outra rota' };
+const txtDupTR = (d, o, de) => `#${d.id} (${nomeLoja(d.origem)} → ${nomeLoja(d.destino)}${o && de ? ` · ${ROT_SENT_TR[sentidoTR(d, o, de)]}` : ''}, ${ROT_ST_TR[d.status] || d.status}, por ${d.solic_feito_por || quemTxt(d.solic_reg_por)})`;
 // modelos da transferência para o card (o SKU pai de cada variação)
 const modelosTR = t => { const M = new Map(); t.itens.filter(i => !i.extra).forEach(i => { const p = partesSkuEST(i.sku).pai || i.sku; M.set(p, (M.get(p) || 0) + i.qtd); }); return [...M]; };
 const passaTR = (t, s, ignora) => (ignora === 'p' || !s.fP || (t.prioridade || 'media') === s.fP) && (ignora === 'z' || !s.fPz || prazoTR(t) === s.fPz);
@@ -14363,6 +14367,7 @@ const CSS_TR = `
   .tr-res .k{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:7px 11px;font-size:12.5px;cursor:pointer;user-select:none}
   .tr-res .k b{font-size:19px;display:block} .tr-res .k.on{outline:2px solid var(--c);background:var(--b,#f8fafc)} .tr-res .k.zero{opacity:.55}
   .tr-mods{display:block;font-family:Consolas,monospace;font-size:11px;color:#3b4656;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr-dup.ct{background:#8a1212;color:#fff;border-color:#8a1212}
   .tr-dup{display:inline-block;border-radius:99px;padding:0 7px;font-size:11px;font-weight:700;background:#fdecec;color:#a11d1d;border:1px solid #f3b9b9;cursor:help} .tr-it tr.dup td{background:#fff1f1}
   .tr-res h5{grid-column:1/-1;margin:2px 0 -2px;font-size:12px;color:var(--mute);font-weight:600}`;
 function cssTR(){ ['css-mk', 'css-tr'].forEach((id, k) => { if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = k ? CSS_TR : CSS_MK; document.head.appendChild(st); } }); }
@@ -14407,7 +14412,7 @@ async function apiTR(path, corpo){
     const its = (corpo.itens || []).filter(i => i.sku); if (!its.length) throw new Error('Inclua pelo menos um SKU'); if (its.some(i => !(i.qtd >= 1))) throw new Error('Quantidade inválida');
     const novo = its.map(i => ({ id:String(Math.random()).slice(2, 9), sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:Number(i.qtd), pend_origem:0, qtd_recebida:null, extra:false }));
     if (!['alta', 'media', 'baixa'].includes(corpo.prioridade)) throw new Error('Escolha o nível de prioridade'); if (!corpo.prazo) throw new Error('Informe a data (prazo esperado)');
-    const dup = D.lista.filter(x => x.id !== corpo.id && !['concluido', 'cancelado'].includes(x.status)).flatMap(x => x.itens.filter(i => !i.extra && its.some(y => y.sku === i.sku)).map(i => ({ id:x.id, sku:i.sku, qtd:i.qtd, status:x.status, origem:x.origem, destino:x.destino, solic_feito_por:x.solic_feito_por, solic_reg_por:x.solic_reg_por })));
+    const dup = D.lista.filter(x => x.id !== corpo.id && x.status !== 'cancelado' && (x.status !== 'concluido' || (x.origem === corpo.destino && x.destino === corpo.origem && (Date.now() - new Date(x.concl_feito_em)) / 864e5 <= DIAS_CONTRARIO_TR))).flatMap(x => x.itens.filter(i => !i.extra && its.some(y => y.sku === i.sku)).map(i => ({ id:x.id, sku:i.sku, qtd:i.qtd, status:x.status, origem:x.origem, destino:x.destino, solic_feito_por:x.solic_feito_por, solic_reg_por:x.solic_reg_por })));
     if (dup.length && corpo.confirmar_duplicidade !== true) return { ok:false, duplicados:dup };
     const base = { origem:corpo.origem, destino:corpo.destino, motivo:corpo.motivo, observacao:corpo.observacao || null, solic_feito_em:corpo.solic_feito_em || ag, solic_feito_por:corpo.solic_feito_por, itens:novo, atualizado_em:ag, prioridade:corpo.prioridade, prazo:corpo.prazo };
     if (corpo.id) { const t = D.lista.find(x => x.id === corpo.id); Object.assign(t, base); D.eventos.unshift({ id:t.id, em:ag, por:eu, acao:'editou' }); return { ok:true, id:t.id }; }
@@ -14717,11 +14722,14 @@ function formTR(t){
   const origem = () => q('#tf-o').value;
   const desenha = () => {
     q('#tf-itens').innerHTML = itens.length ? `<div style="overflow:auto;max-height:300px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Nº</th><th class="n">Saldo origem</th><th class="n">Qtd *</th><th></th></tr></thead><tbody>
-      ${itens.map((i, k) => { const dp = dupsTR(i.sku, t?.id); return `<tr class="${dp.length ? 'dup' : i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}${dp.length ? ` <span class="tr-dup" title="${esc(dp.map(txtDupTR).join('\n'))}">⚠ já em ${dp.map(d => '#' + d.id).join(', ')}</span>` : ''}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
+      ${itens.map((i, k) => { const o = origem(), de = q('#tf-d').value, dp = dupsTR(i.sku, t?.id, o, de), ct = dp.filter(d => sentidoTR(d, o, de) === 'contrario');
+        return `<tr class="${dp.length ? 'dup' : i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}${ct.length ? ` <span class="tr-dup ct" title="${esc(ct.map(d => txtDupTR(d, o, de)).join('\n'))}">⇄ volta de ${ct.map(d => '#' + d.id).join(', ')}</span>` : ''}${dp.length > ct.length ? ` <span class="tr-dup" title="${esc(dp.filter(d => !ct.includes(d)).map(d => txtDupTR(d, o, de)).join('\n'))}">⚠ já em ${dp.filter(d => !ct.includes(d)).map(d => '#' + d.id).join(', ')}</span>` : ''}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
         <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}">${i.saldo > 0 && i.qtd !== i.saldo ? ` <span class="mk-lnk" data-cheio="${k}" title="Quantidade = todo o saldo da origem">100%</span>` : i.saldo > 0 ? ' <span class="tr-ok" title="Todo o saldo da origem">100%</span>' : ''}</td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`; }).join('')}</tbody></table></div>
-      ${(() => { const D2 = itens.map(i => [i.sku, dupsTR(i.sku, t?.id)]).filter(([, d]) => d.length); if (!D2.length) return '';
-        const T = new Map(); D2.forEach(([, d]) => d.forEach(x => T.set(x.id, x)));
-        return `<div class="tr-aviso" style="background:#fdecec;border-color:#f3b9b9;color:#a11d1d">⚠ <b>${D2.length} SKU(s) já estão em transferência(s) em aberto:</b> ${[...T.values()].map(x => esc(txtDupTR(x))).join('; ')}. Confira se não é pedido repetido antes de solicitar.</div>`; })()}
+      ${(() => { const o = origem(), de = q('#tf-d').value, D2 = itens.map(i => [i.sku, dupsTR(i.sku, t?.id, o, de)]).filter(([, d]) => d.length); if (!D2.length) return '';
+        const T = new Map(); D2.forEach(([, d]) => d.forEach(x => T.set(x.id, x))); const V = [...T.values()], C = V.filter(x => sentidoTR(x, o, de) === 'contrario'), M = V.filter(x => !C.includes(x));
+        const nC = D2.filter(([, d]) => d.some(x => C.includes(x))).length;
+        return `${C.length ? `<div class="tr-aviso" style="background:#fbe3e3;border-color:#e89a9a;color:#8a1212">⇄ <b>Fluxo contrário: ${nC} SKU(s) estão indo (ou acabaram de ir) de ${esc(nomeLoja(de))} para ${esc(nomeLoja(o))}</b>: ${C.map(x => esc(txtDupTR(x))).join('; ')}. Pedir a volta gera retrabalho (os pares vão e voltam): confirme com quem solicitou a outra antes.</div>` : ''}
+          ${M.length ? `<div class="tr-aviso" style="background:#fdecec;border-color:#f3b9b9;color:#a11d1d">⚠ <b>SKU(s) já em transferência em aberto:</b> ${M.map(x => esc(txtDupTR(x, o, de))).join('; ')}. Confira se não é pedido repetido antes de solicitar.</div>` : ''}`; })()}
       ${itens.some(i => i.saldo > 0) ? `<div style="margin-top:4px"><span class="mk-lnk" id="tf-cheio">Colocar 100% do saldo em todas as linhas</span></div>` : ''}
       ${itens.some(i => i.saldo != null && i.qtd > i.saldo) ? '<div class="tr-aviso">⚠ Linha em amarelo: quantidade maior que o saldo da origem no último estoque do Seenc. Dá para solicitar mesmo assim (o estoque pode estar desatualizado).</div>' : ''}` : '<div class="vazio" style="padding:10px">Nenhum SKU na lista ainda.</div>';
     q('#tf-tot').textContent = `${itens.length} SKU(s) · ${fmtN(itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0))} par(es)`;
@@ -14741,7 +14749,8 @@ function formTR(t){
       for (let k = itens.length - 1; k >= 0; k--) if (itens[k].tudo) itens.splice(k, 1);
       if (sem.length) avisar(`Sem saldo na origem (saíram da lista): ${sem.join(', ')}`, true); desenha(); }
     catch (e) { if (e instanceof SemSessao) throw e; } };
-  q('#tf-o').onchange = () => { q('#tf-var').innerHTML = ''; confere(); if (q('#tf-bus').value.trim().length >= 3) busca(); };
+  q('#tf-o').onchange = () => { q('#tf-var').innerHTML = ''; desenha(); confere(); if (q('#tf-bus').value.trim().length >= 3) busca(); };
+  q('#tf-d').onchange = () => desenha();   // muda o sentido (mesma rota × fluxo contrário)
   let tB = null;
   const busca = () => { clearTimeout(tB); const txt = q('#tf-bus').value.trim(); if (txt.length < 3) { q('#tf-var').innerHTML = ''; q('#tf-bmsg').textContent = ''; return; }
     if (!origem()) { q('#tf-bmsg').textContent = 'Escolha a loja de origem primeiro'; return; }
@@ -14781,7 +14790,8 @@ function formTR(t){
     try { let r = await apiTR('/transf/salvar', corpo);
       if (r.duplicados?.length) {   // o servidor achou SKU em outra transferência em aberto (pode ter sido criada depois que a tela abriu)
         const T = new Map(); r.duplicados.forEach(d => { const x = T.get(d.id) || T.set(d.id, { ...d, skus:[] }).get(d.id); x.skus.push(`${d.sku} (${d.qtd})`); });
-        const msg = `Atenção: ${new Set(r.duplicados.map(d => d.sku)).size} SKU(s) desta solicitação já estão em transferência em aberto:\n\n${[...T.values()].map(x => `• ${txtDupTR(x)}: ${x.skus.slice(0, 8).join(', ')}${x.skus.length > 8 ? '…' : ''}`).join('\n')}\n\nSolicitar mesmo assim?`;
+        const V = [...T.values()], temC = V.some(x => sentidoTR(x, corpo.origem, corpo.destino) === 'contrario');
+        const msg = `${temC ? '⇄ FLUXO CONTRÁRIO: há SKU desta solicitação indo (ou que acabou de ir) no sentido oposto. Os pares vão e voltam (retrabalho).\n\n' : ''}Atenção: ${new Set(r.duplicados.map(d => d.sku)).size} SKU(s) desta solicitação já estão em outra transferência:\n\n${V.map(x => `• ${txtDupTR(x, corpo.origem, corpo.destino)}: ${x.skus.slice(0, 8).join(', ')}${x.skus.length > 8 ? '…' : ''}`).join('\n')}\n\nSolicitar mesmo assim?`;
         if (!confirm(msg)) return;
         r = await apiTR('/transf/salvar', { ...corpo, confirmar_duplicidade:true }); }
       dlg.remove(); avisar(novo ? `Transferência #${r.id} solicitada` : 'Transferência salva'); state.tr?.modo === 'lista' ? await carregarListaTR() : await carregarTR(); abrirTR(r.id); }
