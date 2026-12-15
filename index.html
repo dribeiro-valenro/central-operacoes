@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-b';
+const VERSAO_PORTAL = '20261215-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -3066,6 +3066,62 @@ function folhaEnderecosMktHtml(){
         <div><b>2 · Só Marketing</b>Nada que não seja de solicitação do Marketing entra aqui.</div>
         <div><b>3 · Voltou</b>Confira e mova deste endereço de volta ao estoque no Seenc.</div></div>` });
 }
+// ---- código de barras Code 128 (conjunto B) em SVG — mesmo padrão das etiquetas de endereço do Seenc
+const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+function code128Svg(txt, alt = 40){
+  const v = [...String(txt)].map(c => c.charCodeAt(0) - 32); if (v.some(x => x < 0 || x > 94)) throw new Error('Code 128: caractere inválido');
+  const cods = [104, ...v]; cods.push(cods.reduce((t, x, i) => t + x * (i || 1), 0) % 103); cods.push(106);
+  let x = 10, barras = '';   // 10 módulos de zona de silêncio de cada lado
+  cods.forEach(c => [...C128[c]].forEach((w, i) => { w = Number(w); if (i % 2 === 0) barras += `M${x} 0h${w}v${alt}h-${w}z`; x += w; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x + 10} ${alt}" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="${barras}" fill="#000"/></svg>`;
+}
+// endereços de ajuste das divergências de pacote na expedição (BL0), um por loja — códigos copiados das etiquetas do Seenc
+const ENDERECOS_DIV_EXP = [
+  { loja:'DIGOS', ar:'AR2', rua:'BL0-RUA0', p:'P0', a:'A0', cod:'66691A3B' },
+  { loja:'CACAL', ar:'AR1', rua:'BL0-RUA0', p:'P0', a:'A0', cod:'66696IRF' },
+  { loja:'DROSA', ar:'AR1', rua:'BL0-RUA0', p:'P0', a:'A0', cod:'77653ANF' },
+];
+// endereços de transferência entre lojas (BL0 · P3) — usados na Etapa 1/2 de Gestão - Transferências
+const ENDERECOS_TRANSF = [
+  { loja:'DIGOS', ar:'AR2', rua:'BL0-RUA0', p:'P3', a:'A1', cod:'95045ZYY' },
+  { loja:'CACAL', ar:'AR1', rua:'BL0-RUA0', p:'P3', a:'A1', cod:'95604PBR' },
+  { loja:'DROSA', ar:'AR1', rua:'BL0-RUA0', p:'P3', a:'A1', cod:'950445PW' },
+];
+const folhaEnderecosDivExpHtml = () => folhaEtiquetasEndHtml({ titulo:'Endereços - Divergências Pacotes (Expedição)', cab2:'GRUPO VALENRO · EXPEDIÇÃO', itens:ENDERECOS_DIV_EXP,
+  sub:'Só para <b>pacotes com divergência</b> na expedição · bipe a etiqueta da loja do pacote',
+  regras:[['1 · Divergência', 'Pacote com problema na expedição: bipe a etiqueta da loja dele e mova no Seenc para este endereço.'], ['2 · Só divergências', 'Nada que não seja pacote divergente da expedição entra aqui.'],
+    ['3 · Resolveu', 'Corrigido o problema, mova deste endereço para o destino certo no Seenc.']] });
+const folhaEnderecosTransfHtml = () => folhaEtiquetasEndHtml({ titulo:'Endereços - Transferências', cab2:'GRUPO VALENRO · TRANSFERÊNCIAS ENTRE LOJAS', itens:ENDERECOS_TRANSF,
+  sub:'Só para pares de <b>transferência entre lojas</b> · bipe a etiqueta da loja certa em cada etapa',
+  regras:[['1 · Loja atual', 'Etapa 1: mova no Seenc os pares para o endereço da loja de origem e inventarie a zero.'], ['2 · Loja nova', 'Etapa 2: inventarie no endereço da loja de destino e confira com o esperado.'],
+    ['3 · Registre', 'Cada etapa vai para Gestão - Transferências no portal: quem fez e quando.']] });
+function folhaEtiquetasEndHtml(o){
+  const css = `
+    .corpo{justify-content:flex-start;padding:2.5mm 10mm 1mm}
+    .k{font-size:10pt;font-weight:700;letter-spacing:2.5pt;color:#566074;text-transform:uppercase}
+    h1{font-size:21pt;color:#02285a;margin:1mm 0 0;line-height:1.1} .sub{font-size:10.5pt;margin-top:1.5mm;color:#1b2333}
+    .sub b{background:#f1c300;color:#02285a;padding:0 2mm;border-radius:1mm}
+    .lj{width:142mm;margin-top:3mm;text-align:left}
+    .lj .cab{display:flex;align-items:center;gap:3mm;margin-bottom:1.5mm} .lj .nm{font-size:15pt;font-weight:800;color:#02285a;border-left:2.2mm solid var(--c);padding-left:2.5mm;line-height:1}
+    .lj .end{margin-left:auto;font-family:Consolas,'Courier New',monospace;font-size:10.5pt;font-weight:700;color:#1b2333;background:#eef2f8;border-radius:1mm;padding:.8mm 2.5mm}
+    .etq{width:140mm;height:50mm;border:.3mm solid #b9c0cc;border-radius:1.5mm;position:relative;background:#fff;font-family:'Arial Narrow',Arial,Helvetica,sans-serif;color:#000;overflow:hidden}
+    .etq .bc{position:absolute;left:3mm;top:2.5mm;width:84mm;height:29mm} .etq .bc svg{width:100%;height:100%;display:block}
+    .etq .ar{position:absolute;left:4mm;top:33mm;font-size:12pt;font-weight:700;line-height:1} .etq .ru{position:absolute;left:4mm;top:38.5mm;font-size:16pt;font-weight:800;line-height:1;letter-spacing:-.3pt}
+    .etq .lo{position:absolute;left:46mm;top:36.5mm;font-size:21pt;font-weight:800;line-height:1}
+    .etq .p{position:absolute;right:3mm;top:3mm;border:.9mm solid #000;font-size:24pt;font-weight:900;line-height:1;padding:.6mm 2mm}
+    .etq .a{position:absolute;right:3mm;top:23mm;width:41mm;height:22mm;background:#000;color:#fff;font-size:34pt;font-weight:900;display:flex;align-items:center;justify-content:center}
+    .etq .cd{position:absolute;left:3mm;top:31.2mm;width:84mm;text-align:center;font-family:Consolas,monospace;font-size:6.5pt;color:#566074;letter-spacing:.5pt;display:none}
+    .reg{margin-top:3.5mm;width:142mm;display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;text-align:left}
+    .reg div{border:.4mm solid #c9cfda;border-radius:2mm;padding:2mm 2.5mm;font-size:8.6pt;line-height:1.3} .reg b{display:block;color:#02285a;font-size:9pt;margin-bottom:.5mm}`;
+  const cor = id => LOJAS[id]?.borda || LOJAS[id]?.cor || '#02285a';
+  const nm = id => nomeLoja(id).toUpperCase();
+  return folhaPadraoHtml({ titulo:o.titulo, cab1:'LOGÍSTICA · ENDEREÇOS FIXOS', cab2:o.cab2, css, rodapeEsq:'Plastifique a folha · confira o bip antes de usar',
+    corpo:`<div class="k">Uso exclusivo</div><h1>${esc(o.titulo)}</h1><div class="sub">${o.sub}</div>
+      ${o.itens.map(e => `<div class="lj"><div class="cab"><span class="nm" style="--c:${cor(e.loja)}">${esc(nm(e.loja))}</span><span class="end">${esc(`${e.ar} · ${e.rua} · ${e.p} · ${e.a}`)}</span></div>
+        <div class="etq"><div class="bc">${code128Svg(e.cod)}</div><div class="ar">${esc(e.ar)}</div><div class="ru">${esc(e.rua.replace('-', ' – '))}</div><div class="lo">${esc(nm(e.loja))}</div>
+          <div class="p">${esc(e.p)}</div><div class="a">${esc(e.a)}</div></div></div>`).join('')}
+      <div class="reg">${o.regras.map(([t, x]) => `<div><b>${esc(t)}</b>${esc(x)}</div>`).join('')}</div>` });
+}
 /* =================== PLACAS DAS GAIOLAS (21 × 14,85 cm, 2 por folha A4) =================== */
 // A fila de placas e os logos enviados ficam guardados só neste navegador (localStorage).
 const PLACAS_KEY = 'valenro_placas_gaiola_v1';
@@ -3686,6 +3742,8 @@ const MODELOS_IMPRESSO = [
   { id:'radios_ficha', nome:'Rádios · Ficha de controle', desc:'A4 com 23 linhas: nº do rádio, data e hora de retirada e de devolução, nome e assinatura. Regras de uso no topo.', ico:'📻', html: () => fichaRadiosHtml(), config: configRadios },
   { id:'radios_numeros', nome:'Rádios · Números (1 a 10)', desc:'Um número por quadrado, no padrão Valenro, numa folha A4: recortar, plastificar e colar atrás de cada rádio. Tamanho ajustável.', ico:'🔢', html: () => numerosRadiosHtml(), config: configRadios },
   { id:'enderecos_mkt', nome:'Endereços do Marketing', desc:'Folha para colar as 3 etiquetas de endereço fixo (14 × 5 cm), uma por loja, e plastificar. Só pares solicitados pelo Marketing.', ico:'📦', html: () => folhaEnderecosMktHtml() },
+  { id:'enderecos_div_exp', nome:'Endereços - Divergências Pacotes (Expedição)', desc:'Folha A4 com as 3 etiquetas de endereço (BL0) de ajuste, uma por loja, com o código de barras já impresso. Plastificar e bipar.', ico:'⚠️', html: () => folhaEnderecosDivExpHtml() },
+  { id:'enderecos_transf', nome:'Endereços - Transferências', desc:'Folha A4 com as 3 etiquetas de endereço de transferência (BL0 · P3), uma por loja, com o código de barras já impresso. Plastificar e bipar.', ico:'🔁', html: () => folhaEnderecosTransfHtml() },
   { id:'kit_lousa_corrida', nome:'Lousa · modelo Corrida da meta', desc:'Uma pista por frente com ímãs META e NÓS: o time vê o ritmo em 3 segundos. Recomendado para time júnior.', ico:'🏁', html: () => kitLousaHtml('corrida') },
 ];
 
