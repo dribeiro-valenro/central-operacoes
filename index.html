@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-a';
+const VERSAO_PORTAL = '20261215-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -887,7 +887,7 @@ const DEMO_PESSOAS = {
     .map((u, i) => ({ usuario:u, funcao:{ 'guilherme porto':'lider', 'degmar gomes':'lider', 'vinicius correa':'apoio', 'douglas ribeiro':'gestao' }[u] || null, ativo:true, obs:null,
       ultimo:addDias(hojeBRT(), -(i % 3)), sep60: ehGenerico(u) ? 0 : 300 + (i * 397) % 2200, lojas: i % 4 ? ['CACAL','DIGOS','DROSA'] : ['DIGOS'] })),
   historico: [],
-  telas: [{ id:'produtividade', nome:'Produtividade', grupo:'Logística · Indicadores', niveis:['ver'] }, { id:'full', nome:'Gestão - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_plan', nome:'Planejamento - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_comercial', nome:'Planejamento comercial - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'cross', nome:'Gestão - CROSS', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'abandono', nome:'Abandono de pedidos', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'layout', nome:'Layout do galpão', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'seenc', nome:'Dados do Seenc (upload)', grupo:'Logística · Indicadores', niveis:['ver','editar'] }, { id:'mkt', nome:'Marketing (Solicitações)', grupo:'Marketing', niveis:['ver','editar','gerir'] }, { id:'transf', nome:'Gestão - Transferências', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'motoristas', nome:'Cadastro de motoristas', grupo:'Logística · Cadastros', niveis:['ver','editar'] }, { id:'oo', nome:'One-on-One', grupo:'Gestão do time', niveis:['resumo','ver','editar','gerir'] }, { id:'ponto', nome:'Apontamentos de ponto', grupo:'Gestão do time', niveis:['ver','editar','gerir'] }, { id:'alocacao', nome:'Alocação do time', grupo:'Gestão do time', niveis:['ver','editar'] }, { id:'pessoas', nome:'Pessoas e acessos', grupo:'Administração', niveis:['ver','editar'] }],
+  telas: [{ id:'produtividade', nome:'Produtividade', grupo:'Logística · Indicadores', niveis:['ver'] }, { id:'full', nome:'Gestão - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_plan', nome:'Planejamento - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'full_comercial', nome:'Planejamento comercial - FULL', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'cross', nome:'Gestão - CROSS', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'abandono', nome:'Abandono de pedidos', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'layout', nome:'Layout do galpão', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'seenc', nome:'Dados do Seenc (upload)', grupo:'Logística · Indicadores', niveis:['ver','editar'] }, { id:'mkt', nome:'Marketing (Solicitações)', grupo:'Marketing', niveis:['ver','editar','gerir'] }, { id:'transf', nome:'Gestão - Transferências', grupo:'Logística · Ferramentas', niveis:['ver','editar','gerir'] }, { id:'pesq_ean', nome:'Pesquisa EAN', grupo:'Logística · Ferramentas', niveis:['ver','editar'] }, { id:'motoristas', nome:'Cadastro de motoristas', grupo:'Logística · Cadastros', niveis:['ver','editar'] }, { id:'oo', nome:'One-on-One', grupo:'Gestão do time', niveis:['resumo','ver','editar','gerir'] }, { id:'ponto', nome:'Apontamentos de ponto', grupo:'Gestão do time', niveis:['ver','editar','gerir'] }, { id:'alocacao', nome:'Alocação do time', grupo:'Gestão do time', niveis:['ver','editar'] }, { id:'pessoas', nome:'Pessoas e acessos', grupo:'Administração', niveis:['ver','editar'] }],
   modelos: { admin:{ produtividade:'ver', full:'gerir', full_plan:'gerir', full_comercial:'editar', cross:'gerir', abandono:'gerir', layout:'editar', seenc:'editar', mkt:'gerir', motoristas:'editar', ponto:'gerir', alocacao:'editar', pessoas:'editar' }, lider:{ produtividade:'ver', full:'gerir', full_plan:'gerir', full_comercial:'ver', cross:'gerir', abandono:'gerir', layout:'ver', seenc:'ver', mkt:'gerir', motoristas:'editar', ponto:'editar', alocacao:'editar', pessoas:'nenhum' }, analista:{ produtividade:'ver', full:'editar', full_plan:'editar', full_comercial:'nenhum', cross:'editar', abandono:'editar', layout:'nenhum', seenc:'nenhum', mkt:'ver', motoristas:'editar', ponto:'nenhum', alocacao:'nenhum', pessoas:'nenhum' }, operacional:{ produtividade:'nenhum', full:'editar', full_plan:'nenhum', full_comercial:'nenhum', cross:'editar', abandono:'editar', layout:'nenhum', seenc:'nenhum', mkt:'gerir', motoristas:'editar', ponto:'nenhum', alocacao:'nenhum', pessoas:'nenhum' }, rh:{ produtividade:'nenhum', full:'nenhum', full_plan:'nenhum', full_comercial:'nenhum', cross:'nenhum', abandono:'nenhum', layout:'nenhum', seenc:'nenhum', mkt:'nenhum', motoristas:'nenhum', ponto:'gerir', alocacao:'nenhum', pessoas:'nenhum' } , marketing:{ mkt:'editar' } },
   funcoes: ['operacional','lider','apoio','gestao'], dominio:'op.valenro.local',
   perfis: [{ id:'admin', nome:'Admin', descricao:'Acesso total; único que cria e edita perfis', sistema:true }, { id:'lider', nome:'Líder', descricao:'Gestão da operação e do time', sistema:true },
@@ -14708,6 +14708,167 @@ function formTR(t){
   desenha(); if (itens.length) confere();
 }
 
+/* =================== PESQUISA EAN (15/12/2026) =================== */
+// Bipa o código (leitor laser do coletor = teclado + Enter) → em qual loja o produto está cadastrado e onde tem estoque, endereços do maior para o menor.
+const CSS_EAN = `
+  .ea-scan{display:flex;gap:8px;align-items:stretch;margin:0 0 8px} .ea-scan input{flex:1;font-size:22px;padding:10px 14px;border:2px solid var(--pri);border-radius:12px;font-family:Consolas,monospace;letter-spacing:.5px;min-width:0}
+  .ea-scan input:focus{outline:3px solid #ffd54a55} .ea-scan .btn{font-size:15px}
+  .ea-st{font-size:12px;color:var(--mute);margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+  .ea-head{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 10px}
+  .ea-head .cod{font-family:Consolas,monospace;font-size:13px;color:var(--mute)} .ea-head .nm{font-size:17px;font-weight:700;margin:2px 0}
+  .ea-veredito{font-size:20px;font-weight:800;margin:4px 0 0} .ea-veredito.ok{color:#1b6e3e} .ea-veredito.dup{color:#8a4b00} .ea-veredito.nao{color:#a11d1d}
+  .ea-lojas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+  .ea-loja{background:#fff;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:10px 12px}
+  .ea-loja.vazia{opacity:.6} .ea-loja h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:16px}
+  .ea-loja .tot{margin-left:auto;font-size:22px;font-weight:800} .ea-loja .tot small{font-size:12px;font-weight:600;color:var(--mute)}
+  .ea-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700} .ea-chip.ok{background:#e3f5ea;color:#1b6e3e} .ea-chip.mod{background:#e8f0fb;color:#0b4fa8}
+  .ea-chip.nao{background:#fdecec;color:#a11d1d} .ea-chip.sem{background:#f3f4f6;color:#6b7280;border:1px dashed #c9ced6} .ea-chip.av{background:#fff4e0;color:#8a4b00}
+  .ea-end{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px} .ea-end td{padding:5px 6px;border-bottom:1px solid #eef0f4;vertical-align:middle}
+  .ea-end td.rk{width:26px;color:var(--mute);font-weight:700} .ea-end td.p{font-family:Consolas,monospace;font-weight:700;font-size:15px;white-space:nowrap}
+  .ea-end td.q{text-align:right;font-weight:800;font-size:16px;white-space:nowrap} .ea-end tr.top td{background:#fff8d6} .ea-end .bar{height:6px;border-radius:3px;background:var(--c);opacity:.75;margin-top:3px}
+  .ea-end td.d{font-size:11.5px;color:var(--mute)} .ea-end td.neg{color:#a11d1d}
+  .ea-hist{margin-top:14px} .ea-hist table{width:100%;border-collapse:collapse;font-size:12.5px} .ea-hist td{padding:4px 6px;border-bottom:1px solid #eef0f4} .ea-hist tr{cursor:pointer} .ea-hist tr:hover td{background:#f5f8fd}
+  .ea-hist td.c{font-family:Consolas,monospace}
+  @media (max-width:700px){ .ea-scan input{font-size:19px} .ea-lojas{grid-template-columns:1fr} .barra .info{display:none} }`;
+const COL_CAD_EAN = { sku:['sku', 'sku variacao', 'sku da variacao', 'codigo sku'], gtin:['gtin', 'ean', 'gtin/ean', 'codigo de barras', 'ean/gtin'], nome:['nome', 'produto', 'nome do produto', 'descricao'],
+  marca:['marca'], modelo:['modelo'], tipo:['tipo'], estq:['estoque fisico (wms)', 'estoque fisico (erp)', 'estoque fisico', 'estoque'] };
+let DEMO_CAD_EAN = null;
+function demoCadEAN(){
+  if (DEMO_CAD_EAN) return DEMO_CAD_EAN;
+  const pais = [...new Set(DEMO_EST.L.map(x => partesSkuEST(x.sku).pai))], C = {};
+  ORDEM_LOJAS.forEach((l, k) => { C[l] = pais.filter((p, i) => l === 'DIGOS' || (i + k) % 3 === 0).map(p => ({ sku:p, gtin:null, nome:(DEMO_EST.L.find(x => x.sku.startsWith(p + '-')) || {}).produto + ' ' + p, marca:'' })); });
+  return DEMO_CAD_EAN = { C, cargas:ORDEM_LOJAS.filter(l => l !== 'DROSA').map(l => ({ loja:l, em:new Date(Date.now() - 864e5).toISOString(), por:'demonstracao', arquivo:`produtos-${l.toLowerCase()}.csv`, linhas:C[l].length, com_gtin:0 })) };
+}
+async function apiEAN(path, corpo){
+  if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  await new Promise(r => setTimeout(r, 80)); const D = demoCadEAN();
+  if (path === '/ean/cargas') return { cargas:D.cargas };
+  if (path === '/ean/cadastro') { D.C[corpo.loja] = corpo.linhas.map(x => ({ sku:String(x.sku).toUpperCase(), gtin:x.gtin || null, nome:x.nome, marca:x.marca }));
+    const c = { loja:corpo.loja, em:new Date().toISOString(), por:'demonstracao', arquivo:corpo.arquivo, linhas:corpo.linhas.length, com_gtin:corpo.linhas.filter(x => x.gtin).length };
+    D.cargas = [...D.cargas.filter(x => x.loja !== corpo.loja), c]; return { ok:true, loja:corpo.loja, linhas:c.linhas, com_gtin:c.com_gtin, repetidos:0 }; }
+  if (path.startsWith('/ean/busca')) { const q = String(new URLSearchParams(path.split('?')[1]).get('q') || '').trim().toUpperCase().replace(/\s+/g, '');
+    const cadEx = ORDEM_LOJAS.flatMap(l => D.C[l].filter(c => c.sku === q || c.gtin === q).map(c => c.sku)), skus = new Set([q, ...cadEx]);
+    let est = DEMO_EST.L.filter(x => skus.has(x.sku) || x.gtin === q && q); let porModelo = false;
+    if (!est.length && !/^\d+$/.test(q)) { est = DEMO_EST.L.filter(x => x.sku.startsWith(q + '-')); porModelo = est.length > 0; }
+    est.forEach(e => skus.add(e.sku));
+    const lojas = ORDEM_LOJAS.map(loja => { const C = D.C[loja].filter(c => skus.has(c.sku) || c.gtin === q || [...skus].some(a => a.startsWith(c.sku + '-')) || porModelo && c.sku === q)
+        .map(c => ({ ...c, loja, nivel:skus.has(c.sku) && !(porModelo && c.sku === q) || c.gtin === q ? 'exato' : 'modelo' }));
+      const E = est.filter(e => e.loja === loja).map(e => ({ pos:e.pos, sku:e.sku, q:e.q, produto:e.produto })).sort((a, b) => b.q - a.q);
+      return { loja, cadastro:C, estoque:{ total:E.reduce((t, e) => t + e.q, 0), enderecos:E, n:E.length }, estoque_em:DEMO_EST.em, carga:D.cargas.find(c => c.loja === loja) || null }; });
+    return { codigo:q, skus:[...new Set(est.map(e => e.sku))], por_modelo:porModelo, nome:est[0]?.produto || null, lojas }; }
+  throw new Error('Rota de demonstração não encontrada');
+}
+// bip de retorno (achou em 1 loja: 1 bip agudo; em 2+: 2 bips; não achou: grave)
+let audioEAN = null;
+function somEAN(tipo){
+  let on = true; try { on = localStorage.getItem('valenro.ean.som') !== '0'; } catch (e) {} if (!on) return;
+  try { audioEAN ||= new (window.AudioContext || window.webkitAudioContext)();
+    const toca = (f, ini, dur) => { const o = audioEAN.createOscillator(), g = audioEAN.createGain(); o.frequency.value = f; o.type = 'square'; g.gain.value = .06; o.connect(g); g.connect(audioEAN.destination); o.start(audioEAN.currentTime + ini); o.stop(audioEAN.currentTime + ini + dur); };
+    if (tipo === 'ok') toca(1320, 0, .09); else if (tipo === 'dup') { toca(1320, 0, .08); toca(1320, .14, .08); } else toca(220, 0, .35); } catch (e) {}
+}
+function telaEAN(){
+  if (!document.getElementById('css-ean')) { const st = document.createElement('style'); st.id = 'css-ean'; st.textContent = CSS_EAN; document.head.appendChild(st); }
+  const s = state.ean ||= { hist:[], res:null, teclado:false };
+  let som = true; try { som = localStorage.getItem('valenro.ean.som') !== '0'; } catch (e) {}
+  $app.innerHTML = `<div class="barra"><h2>Pesquisa EAN</h2><span class="info">Bipe o código de barras da caixa (EAN) ou digite o SKU / modelo</span><span style="flex:1"></span>
+      <button class="btn" id="ea-som" title="Bip de retorno: 1 bip = achou em uma loja · 2 bips = em mais de uma · grave = não achou">${som ? '🔊' : '🔇'}</button>
+      ${pode('pesq_ean', 'editar') ? '<button class="btn" id="ea-cad">⇧ Cadastro de produtos</button>' : ''}</div>
+    <form class="ea-scan" id="ea-f" autocomplete="off"><input id="ea-q" placeholder="Bipe aqui…" ${s.teclado ? '' : 'inputmode="none"'} enterkeyhint="search" autocapitalize="characters" spellcheck="false">
+      <button type="button" class="btn" id="ea-tec" title="Mostrar / esconder o teclado do celular (no coletor, o leitor já digita)">⌨</button><button class="btn pri">Pesquisar</button></form>
+    <div class="ea-st" id="ea-st"></div><div id="ea-res"></div><div class="ea-hist" id="ea-hist"></div>`;
+  const $q = document.getElementById('ea-q'), foca = () => { $q.focus(); $q.select(); };
+  document.getElementById('ea-f').onsubmit = ev => { ev.preventDefault(); const c = $q.value.trim(); if (c) pesquisaEAN(c); foca(); };
+  document.getElementById('ea-tec').onclick = () => { s.teclado = !s.teclado; s.teclado ? $q.removeAttribute('inputmode') : $q.setAttribute('inputmode', 'none'); $q.blur(); setTimeout(foca, 50); };
+  document.getElementById('ea-som').onclick = ev => { let on = true; try { on = localStorage.getItem('valenro.ean.som') === '0'; localStorage.setItem('valenro.ean.som', on ? '1' : '0'); } catch (e) {} ev.target.textContent = on ? '🔊' : '🔇'; foca(); };
+  document.getElementById('ea-cad')?.addEventListener('click', () => cadastroEAN());
+  // o leitor "digita" onde estiver o foco: tecla fora de um campo volta para a caixa de bip
+  if (!window.teclaEAN) document.addEventListener('keydown', window.teclaEAN = ev => { if (state.view !== 'ean' || document.querySelector('.pl-modal')) return; const a = document.activeElement, q = document.getElementById('ea-q');
+    if (!q || a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) { q.value = ''; q.focus(); } });
+  statusEAN(); renderEAN(); renderHistEAN(); foca();
+}
+async function statusEAN(){
+  const $s = document.getElementById('ea-st'); if (!$s) return;
+  try { const r = await apiEAN('/ean/cargas'); state.ean.cargas = r.cargas;
+    $s.innerHTML = 'Cadastros carregados: ' + ORDEM_LOJAS.map(l => { const c = r.cargas.find(x => x.loja === l);
+      return `${tagLoja(l)} ${c ? `<span title="${esc(c.arquivo || '')} · por ${esc(quemTxt(c.por))}">${fmtN(c.linhas)} produto(s) · ${dataBR(isoLocal(c.em).slice(0, 10))}${c.com_gtin >= c.linhas * 0.1 ? '' : ' · <span class="ea-chip av" title="A planilha não trouxe EAN: o bip do EAN acha a loja pelo estoque do Seenc">sem EAN</span>'}</span>` : '<span class="ea-chip sem">não carregado</span>'}`; }).join(' &nbsp; '); }
+  catch (e) { if (e instanceof SemSessao) throw e; $s.textContent = e.message; }
+}
+async function pesquisaEAN(cod){
+  const s = state.ean, $r = document.getElementById('ea-res'); if ($r) $r.innerHTML = '<div class="carregando">Procurando…</div>';
+  try { const r = await apiEAN(`/ean/busca?q=${encodeURIComponent(cod)}`); s.res = r;
+    const cad = r.lojas.filter(l => l.cadastro.length), est = r.lojas.filter(l => l.estoque.n);
+    const tipo = cad.length > 1 ? 'dup' : cad.length || est.length ? 'ok' : 'nao'; somEAN(tipo);
+    s.hist.unshift({ cod:r.codigo, em:new Date().toISOString(), nome:r.nome, cad:cad.map(l => l.loja), est:est.map(l => `${l.loja} ${fmtN(l.estoque.total)}`) }); s.hist = s.hist.slice(0, 20); }
+  catch (e) { if (e instanceof SemSessao) throw e; somEAN('nao'); s.res = { erro:e.message, codigo:cod }; }
+  renderEAN(); renderHistEAN();
+}
+function renderEAN(){
+  const $r = document.getElementById('ea-res'), r = state.ean.res; if (!$r) return;
+  if (!r) { $r.innerHTML = '<div class="vazio" style="padding:22px">Bipe um código para ver em qual loja ele está cadastrado e onde tem estoque.</div>'; return; }
+  if (r.erro) { $r.innerHTML = `<div class="erro">${esc(r.codigo)}: ${esc(r.erro)}</div>`; return; }
+  const cad = r.lojas.filter(l => l.cadastro.length), nomes = L => L.map(l => nomeLoja(l.loja)).join(' e ');
+  const ver = cad.length > 1 ? `<div class="ea-veredito dup">⚠ Cadastrado em ${cad.length} lojas: ${esc(nomes(cad))}</div>` : cad.length ? `<div class="ea-veredito ok">✓ Cadastrado em ${esc(nomes(cad))}</div>`
+    : r.lojas.some(l => l.estoque.n) ? `<div class="ea-veredito dup">Não achei no cadastro, mas tem estoque em ${esc(nomes(r.lojas.filter(l => l.estoque.n)))}</div>` : '<div class="ea-veredito nao">✗ Não encontrado em nenhuma loja</div>';
+  const card = l => { const E = l.estoque.enderecos, mx = Math.max(1, ...E.map(e => e.q)), vSku = new Set(E.map(e => e.sku)).size > 1, c0 = l.cadastro[0];
+    const st = c0 ? (c0.nivel === 'exato' ? `<span class="ea-chip ok">✓ cadastrado</span>` : `<span class="ea-chip mod" title="A planilha desta loja é por modelo: achei o modelo ${esc(c0.sku)}">✓ cadastrado (modelo ${esc(c0.sku)})</span>`)
+      : l.carga ? '<span class="ea-chip nao">✗ não cadastrado</span>' : '<span class="ea-chip sem" title="Suba a planilha de cadastro desta loja">cadastro não carregado</span>';
+    const alerta = !c0 && l.carga && E.length ? '<div class="tr-aviso">Tem estoque no Seenc desta loja, mas não está na planilha de cadastro. A planilha pode estar desatualizada.</div>' : '';
+    return `<div class="ea-loja ${c0 || E.length ? '' : 'vazia'}" style="--c:${LOJAS[l.loja]?.borda || LOJAS[l.loja]?.cor || '#02285a'}">
+      <h3>${tagLoja(l.loja)} ${st}<span class="tot">${fmtN(l.estoque.total)} <small>par(es)</small></span></h3>
+      ${c0?.nome ? `<div class="info">${esc(c0.nome)}${c0.marca ? ` · ${esc(c0.marca)}` : ''}</div>` : ''}${alerta}
+      ${E.length ? `<table class="ea-end">${E.map((e, k) => `<tr class="${k === 0 && e.q > 0 ? 'top' : ''}"><td class="rk">${k + 1}º</td><td class="p">${esc(curtoEnd(e.pos))}<div class="bar" style="width:${Math.max(4, e.q / mx * 100)}%"></div></td>
+          <td class="d">${esc(descEnd(e.pos))}${vSku ? `<br><b>${esc(e.sku)}</b>` : ''}</td><td class="q ${e.q < 0 ? 'neg' : ''}">${fmtN(e.q)}</td></tr>`).join('')}</table>
+        ${l.estoque.n > E.length ? `<div class="info">+ ${l.estoque.n - E.length} endereço(s)</div>` : ''}` : '<div class="info">Sem estoque nesta loja.</div>'}
+      <div class="info" style="margin-top:4px">${l.estoque_em ? `Estoque do Seenc de ${dhTR(l.estoque_em)}` : 'Sem estoque do Seenc carregado'}</div></div>`; };
+  const ordem = [...r.lojas].sort((a, b) => (b.cadastro.length || b.estoque.n ? 1 : 0) - (a.cadastro.length || a.estoque.n ? 1 : 0) || b.estoque.total - a.estoque.total);
+  $r.innerHTML = `<div class="ea-head"><div class="cod">${esc(r.codigo)}${r.skus.length && !(r.skus.length === 1 && r.skus[0] === r.codigo) ? ` → SKU ${r.skus.slice(0, 6).map(esc).join(', ')}${r.skus.length > 6 ? '…' : ''}` : ''}${r.por_modelo ? ' · <b>busca pelo modelo</b> (todas as variações)' : ''}</div>
+      ${r.nome ? `<div class="nm">${esc(r.nome)}</div>` : ''}${ver}</div><div class="ea-lojas">${ordem.map(card).join('')}</div>`;
+}
+function renderHistEAN(){
+  const $h = document.getElementById('ea-hist'), H = state.ean.hist; if (!$h) return;
+  $h.innerHTML = H.length ? `<div class="info" style="margin-bottom:4px">Últimos bips (${H.length}) · clique para ver de novo</div><table>${H.map((h, k) => `<tr data-h="${k}"><td>${isoLocal(h.em).slice(11, 19)}</td><td class="c">${esc(h.cod)}</td>
+      <td>${esc(h.nome || '')}</td><td>${h.cad.length ? h.cad.map(tagLoja).join(' ') : '<span class="ea-chip nao">sem cadastro</span>'}</td><td class="info">${esc(h.est.join(' · ') || 'sem estoque')}</td></tr>`).join('')}</table>` : '';
+  $h.querySelectorAll('[data-h]').forEach(tr => tr.onclick = () => pesquisaEAN(H[tr.dataset.h].cod));
+}
+// ---- upload da planilha de cadastro (CSV ";" do Seenc ou Excel) — substitui o cadastro da loja
+async function lerCadastroEAN(arq){
+  let rows;
+  if (/\.xlsx?$/i.test(arq.name)) { await libExp('xlsx'); const wb = XLSX.read(await arq.arrayBuffer(), { type:'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' }); }
+  else { const txt = (await textoArquivo(arq)).replace(/^﻿/, ''), l1 = txt.split(/\r?\n/)[0] || '';
+    const sep = [';', '\t', ','].sort((a, b) => l1.split(b).length - l1.split(a).length)[0]; rows = lerCsvAspas(txt, sep); }
+  if (!rows.length) throw new Error('Planilha vazia');
+  const H = rows[0].map(semAcento), col = k => { for (const n of COL_CAD_EAN[k]) { const i = H.indexOf(n); if (i >= 0) return i; } return -1; };
+  const I = Object.fromEntries(Object.keys(COL_CAD_EAN).map(k => [k, col(k)]));
+  if (I.sku < 0) throw new Error('Não achei a coluna "SKU" na planilha');
+  const v = (r, k) => I[k] >= 0 ? String(r[I[k]] ?? '').trim() : '';
+  return rows.slice(1).map(r => ({ sku:v(r, 'sku'), gtin:v(r, 'gtin').replace(/\D/g, ''), nome:v(r, 'nome'), marca:v(r, 'marca'), modelo:v(r, 'modelo'), tipo:v(r, 'tipo'), estq:v(r, 'estq') })).filter(x => x.sku);
+}
+function cadastroEAN(){
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal'; let L = null, nome = '';
+  dlg.innerHTML = `<div class="painel" style="width:min(640px,100%)"><h3 style="margin:0 0 6px">Cadastro de produtos por loja</h3>
+    <div class="info">Exporte no Seenc a planilha de cadastro de produtos de <b>uma loja</b> e suba aqui (CSV ou Excel). O upload <b>substitui</b> o cadastro daquela loja no portal. Para o bip do EAN achar direto, exporte <b>com as variações</b> (SKU e EAN de cada cor/numeração).</div>
+    <div class="grade-form g2" style="margin-top:8px"><label>Loja *<select id="ec-l"><option value="">— escolha —</option>${ORDEM_LOJAS.map(l => `<option value="${l}">${esc(nomeLoja(l))}</option>`).join('')}</select></label>
+      <label>Planilha *<input type="file" id="ec-f" accept=".csv,.txt,.xlsx,.xls"></label></div>
+    <div id="ec-prev" style="margin-top:8px"></div>
+    <div class="gv-acoes"><span style="flex:1"></span><button class="btn" data-x>Fechar</button><button class="btn pri" id="ec-ok" disabled>Substituir cadastro</button></div></div>`;
+  document.body.appendChild(dlg); const q = k => dlg.querySelector(k);
+  dlg.querySelector('[data-x]').onclick = () => { dlg.remove(); document.getElementById('ea-q')?.focus(); };
+  const prev = () => { const lj = q('#ec-l').value; q('#ec-ok').disabled = !(L && L.length && lj); if (!L) return;
+    const g = L.filter(x => x.gtin).length, ex = L.slice(0, 4).map(x => x.sku).join(', ');
+    q('#ec-prev').innerHTML = `<div class="ea-head"><b>${esc(nome)}</b>: ${fmtN(L.length)} produto(s) · ${fmtN(g)} com EAN<div class="info">ex.: ${esc(ex)}</div>
+      ${g < L.length * 0.1 ? '<div class="tr-aviso">⚠ Esta planilha está no nível do <b>modelo</b> (SKU pai, quase sem EAN). Funciona, mas o bip do EAN só acha a loja quando o EAN aparece no estoque do Seenc (produto com saldo). Se o Seenc deixar exportar <b>com variações</b>, prefira.</div>' : ''}
+      ${lj ? `<div style="margin-top:6px">Vai substituir o cadastro de ${tagLoja(lj)}.</div>` : ''}</div>`;
+    q('#ec-ok').textContent = lj ? `Substituir cadastro de ${nomeLoja(lj)} (${fmtN(L.length)})` : 'Substituir cadastro'; };
+  q('#ec-l').onchange = prev;
+  q('#ec-f').onchange = async () => { const a = q('#ec-f').files[0]; L = null; if (!a) return prev(); nome = a.name;
+    q('#ec-prev').innerHTML = '<div class="carregando">Lendo…</div>';
+    try { L = await lerCadastroEAN(a); prev(); } catch (e) { q('#ec-prev').innerHTML = `<div class="erro">${esc(e.message)}</div>`; } };
+  q('#ec-ok').onclick = async ev => { const lj = q('#ec-l').value; if (!lj || !L) return; ev.target.disabled = true;
+    try { const r = await apiEAN('/ean/cadastro', { loja:lj, arquivo:nome, linhas:L }); avisar(`Cadastro de ${nomeLoja(lj)}: ${fmtN(r.linhas)} produto(s)${r.repetidos ? ` (${r.repetidos} repetido(s) ignorado(s))` : ''}`);
+      dlg.remove(); statusEAN(); document.getElementById('ea-q')?.focus(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); ev.target.disabled = false; } };
+}
+
 /* =================== MENU LATERAL =================== */
 const MENU = [
   { id:'logistica', titulo:'Logística', filhos:[
@@ -14719,6 +14880,7 @@ const MENU = [
       { view:'ressuprimento', titulo:'Ressuprimento - Cross', tela:'ressuprimento' },
       { view:'estoque', titulo:'Gestão - Estoque', tela:'estoque' },
       { view:'transf', titulo:'Gestão - Transferências', tela:'transf' },
+      { view:'ean', titulo:'Pesquisa EAN', tela:'pesq_ean' },
       { view:'insumos', titulo:'Gestão - Insumos', tela:'insumos' },
       { view:'layout', titulo:'Layout do galpão', tela:'layout' },
       { view:'mkt', titulo:'Marketing (Solicitações)', tela:'mkt' },
@@ -14752,7 +14914,7 @@ const MENU = [
   ]},
 ];
 // view -> tela de permissão (views sem tela são livres)
-const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
+const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', ean:'pesq_ean', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
 const NIVEL_MIN_TELA = { oo:'resumo' };   // telas que abrem com nível menor que "ver"
 const podeAbrir = tela => Array.isArray(tela) ? tela.some(podeAbrir) : pode(tela, NIVEL_MIN_TELA[tela] || 'ver');   // lista = basta uma
 const viewLiberada = v => !TELA_DA_VIEW[v] || podeAbrir(TELA_DA_VIEW[v]);
@@ -14828,7 +14990,7 @@ if (telaPequena() || lerPref().oculto) document.body.classList.add('menu-fechado
 // tela de entrada: a primeira desta lista que a pessoa pode abrir
 const TELA_INICIAL = ['separacao', 'full', 'cross', 'mkt', 'alocacao', 'oo', 'pessoas'];
 function irPara(view){
-  if (!['separacao', 'ressuprimento', 'estoque', 'transf', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
+  if (!['separacao', 'ressuprimento', 'estoque', 'transf', 'ean', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
   if (!viewLiberada(view)) view = TELA_INICIAL.find(viewLiberada) || 'nada';
   document.body.classList.remove('gaveta-aberta');
   state.view = view;
@@ -14852,6 +15014,7 @@ function irPara(view){
   if (view === 'seenc') return telaSeenc();
   if (view === 'mkt') return telaMkt();
   if (view === 'transf') return telaTR();
+  if (view === 'ean') return telaEAN();
   if (view === 'picking') return telaPicking();
   if (view === 'separacao') return telaSeparacao();
   if (view === 'ressuprimento') return telaRessuprimento();
