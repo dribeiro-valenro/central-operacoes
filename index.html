@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-e';
+const VERSAO_PORTAL = '20261215-g';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -4294,23 +4294,24 @@ function demoCrossInd(ini, fim, base, bl = null, op = null){
       horas_ef:he * [.24, .25, .29, .22][i], gap_min:2.8 + i * .4, pausas:20 + i * 5, primeira_media:400 + i * 9, ultima_media:990 + i * 12 })) : null };
 }
 /* ---------- Produção do time: Visão geral + Conferência, Alocação e Inventário (Ações de usuários do Seenc) ---------- */
-const ABAS_PROD = [['geral', '📊 Visão geral'], ['cross', '🚚 Separação'], ['conf', '✅ Conferência'], ['aloc', '📥 Alocação'], ['inv', '📋 Inventário'], ['full', '📦 FULL · apontamentos']];
+const ABAS_PROD = [['geral', '📊 Visão geral'], ['cross', '🚚 Separação'], ['conf', '✅ Conferência'], ['aloc', '📥 Alocação'], ['mov', '🔀 Movimentação'], ['inv', '📋 Inventário'], ['full', '📦 FULL · apontamentos']];
 const PROC_PR = {
   conf:{ proc:'conferencia', nome:'Conferência', ico:'✅', un:'pares', Un:'Pares conferidos', ped:'Pedidos', cor:'#0f7b6c' },
   aloc:{ proc:'alocacao', nome:'Alocação', ico:'📥', un:'unidades', Un:'Unidades alocadas', ped:'Alocações', cor:'#7a4fd0' },
+  mov:{ proc:'movimentacao', nome:'Movimentação', ico:'🔀', un:'pares', Un:'Pares movimentados', ped:'Movimentações', cor:'#566074' },
   inv:{ proc:'inventario', nome:'Inventário', ico:'📋', un:'itens', Un:'Itens contados', ped:'Contagens', cor:'#e07b24' } };
-const ABA_PR = { conferencia:'conf', alocacao:'aloc', inventario:'inv' };
+const ABA_PR = { conferencia:'conf', alocacao:'aloc', movimentacao:'mov', inventario:'inv' };
 const GERAL_PR = [['sep_cross', 'Separação · Cross', 'pares', '#174f7a', 'cross', 'cross'], ['sep_full', 'Separação · Full', 'pares', '#c9a227', 'cross', 'full'],
   ['conf_cross', 'Conferência · Cross', 'pares', '#0f7b6c', 'conf', 'cross'], ['conf_full', 'Conferência · Full', 'pares', '#1aa0b5', 'conf', 'full'],
-  ['alocacao', 'Alocação', 'unidades', '#7a4fd0', 'aloc', null], ['inventario', 'Inventário', 'itens', '#e07b24', 'inv', null]];
+  ['alocacao', 'Alocação', 'unidades', '#7a4fd0', 'aloc', null], ['movimentacao', 'Movimentação', 'pares', '#566074', 'mov', null], ['inventario', 'Inventário', 'itens', '#e07b24', 'inv', null]];
 const verPessoasPR = () => pode('produtividade', 'editar') || pode('pessoas', 'editar');
 const rndPR = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 function demoProcPR(proc, ini, fim, bl = null, op = null, base = null){
   const fb = proc !== 'conferencia' ? 1 : base === 'full' ? .3 : base === 'cross' ? .7 : base === 'sem_canal' ? .01 : 1;
-  const f = { conferencia:[620 * fb, base === 'full' ? 140 : 72], alocacao:[900, 120], inventario:[420, 210] }[proc], pes = ['Davi Duarte', 'Kelvin Alves', 'Tiago Santos', 'Vitor Maciel'], dias = [], mat = [];
+  const f = { conferencia:[620 * fb, base === 'full' ? 140 : 72], alocacao:[900, 120], movimentacao:[380, 95], inventario:[420, 210] }[proc], pes = ['Davi Duarte', 'Kelvin Alves', 'Tiago Santos', 'Vitor Maciel'], dias = [], mat = [];
   for (let d = ini; d <= fim; d = addDias(d, 1)) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (w === 0) continue; const i = dias.length, vol = Math.round(f[0] * (0.7 + rndPR(i, 1) * 0.6) * (op ? .3 : 1) * (bl != null ? .4 : 1)), he = vol / (f[1] * (0.85 + rndPR(i, 2) * 0.3));
     const div = proc === 'inventario' ? Math.round(vol * (0.05 + rndPR(i, 3) * 0.12)) : 0;
-    dias.push({ dia:d, vol, linhas:proc === 'alocacao' ? Math.round(vol / 3.2) : vol, pedidos:proc === 'conferencia' ? Math.round(vol * .8) : 0, operadores:3, enderecos:Math.round(vol / 6), primeira:420 + Math.round(rndPR(i, 4) * 60), ultima:960 + Math.round(rndPR(i, 5) * 60),
+    dias.push({ dia:d, vol, linhas:proc === 'alocacao' ? Math.round(vol / 3.2) : proc === 'movimentacao' ? Math.round(vol / 3) : vol, pedidos:proc === 'conferencia' ? Math.round(vol * .8) : 0, operadores:3, enderecos:Math.round(vol / 6), primeira:420 + Math.round(rndPR(i, 4) * 60), ultima:960 + Math.round(rndPR(i, 5) * 60),
       div, aj_liq:div ? Math.round(div * (rndPR(i, 6) - .6) * 3) : 0, aj_abs:div * 3, abandonos:proc === 'conferencia' ? Math.round(rndPR(i, 7) * 3) : 0, cancelados:proc === 'conferencia' ? Math.round(rndPR(i, 8) * 4) : 0, horas_ef:he, gap_min:1 + rndPR(i, 9) * 2, pausas:4 });
     pes.filter(o => !op || o === op).forEach((o, j) => { const v = Math.round(vol / (op ? 1 : 4) * (0.7 + rndPR(i, j + 20) * 0.6)); mat.push({ dia:d, operador:o, pares:v, pedidos:Math.round(v * .8), linhas:v, horas_ef:v / (f[1] * (0.8 + j * .1)), gap_n:50, gap_soma:50 * (1 + j * .3), pausas:2, primeira:420 + j * 10, ultima:980 - j * 8 }); }); }
   const S = k => dias.reduce((t, d) => t + d[k], 0), he = S('horas_ef'), vol = S('vol'), lin = S('linhas');
@@ -4331,7 +4332,7 @@ function demoGeralPR(ini, fim, ref){
   const res = (r, sep) => ({ vol:sep ? r.tot.pares : r.tot.vol, linhas:r.tot.linhas, pedidos:r.tot.pedidos, operadores:r.tot.operadores, dias:r.tot.dias, horas_ef:r.tot.horas_ef, por_hora:r.tot.horas_ef ? (sep ? r.tot.pares : r.tot.vol) / r.tot.horas_ef : null,
     acuracidade:r.tot.acuracidade ?? null, tempo_pedido:r.tot.tempo_pedido ?? null, dias_serie:r.dias.map(d => ({ dia:d.dia, vol:sep ? d.pares : d.vol, horas_ef:d.horas_ef, operadores:d.operadores })) });
   for (const [k, bs] of [['sep_cross', 'cross'], ['sep_full', 'full']]) { const p = demoCrossInd(ini, fim, bs), r = demoCrossInd(rIni, rFim, bs); proc[k] = { periodo:res(p, true), ref:res(r, true) }; (p.operadores || []).forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.pares, horas:o.horas_ef, dias:o.dias }; }); }
-  for (const [k, pr, bs] of [['conf_cross', 'conferencia', 'cross'], ['conf_full', 'conferencia', 'full'], ['alocacao', 'alocacao'], ['inventario', 'inventario']]) { const p = demoProcPR(pr, ini, fim, null, null, bs), r = demoProcPR(pr, rIni, rFim, null, null, bs);
+  for (const [k, pr, bs] of [['conf_cross', 'conferencia', 'cross'], ['conf_full', 'conferencia', 'full'], ['alocacao', 'alocacao'], ['movimentacao', 'movimentacao'], ['inventario', 'inventario']]) { const p = demoProcPR(pr, ini, fim, null, null, bs), r = demoProcPR(pr, rIni, rFim, null, null, bs);
     proc[k] = { periodo:res(p, false), ref:res(r, false) }; p.operadores.forEach(o => { (pessoas[o.operador] ||= {})[k] = { vol:o.vol, horas:o.horas_ef, dias:o.dias }; }); }
   return { ini, fim, ref_ini:rIni, ref_fim:rFim, loja:'todos', hoje:hojeBRT(), processos:proc, pessoas:Object.entries(pessoas).sort(([a], [b]) => a.localeCompare(b)).map(([operador, p]) => ({ operador, ...p })) };
 }
@@ -4410,7 +4411,7 @@ function renderProcPR(){
     ['Horas efetivas por dia', pd(T, 'horas_ef'), pd(CT, 'horas_ef'), n1CX, null],
     ...(P === 'conferencia' ? [['Pedidos por dia', pd(T, 'pedidos'), pd(CT, 'pedidos'), v => fmtN(Math.round(v || 0)), false], ['Tempo médio por pedido (min)', T.tempo_pedido, CT.tempo_pedido, n1CX, true], ['Abandonos por dia', pd(T, 'abandonos'), pd(CT, 'abandonos'), n1CX, true]]
       : P === 'inventario' ? [['Acuracidade', T.acuracidade, CT.acuracidade, v => v == null ? '–' : pctCX(v, 1), false], ['Contagens por dia', pd(T, 'linhas'), pd(CT, 'linhas'), v => fmtN(Math.round(v || 0)), false]]
-      : [['Unidades por alocação', T.linhas ? T.vol / T.linhas : null, CT.linhas ? CT.vol / CT.linhas : null, n1CX, false]]),
+      : [[P === 'movimentacao' ? 'Pares por movimentação' : 'Unidades por alocação', T.linhas ? T.vol / T.linhas : null, CT.linhas ? CT.vol / CT.linhas : null, n1CX, false]]),
     ['Intervalo entre registros (min)', T.gap_min, CT.gap_min, n1CX, true],
     ['1º registro (média)', T.primeira_media, CT.primeira_media, hmCX, null], ['Último registro (média)', T.ultima_media, CT.ultima_media, hmCX, null]], C.ri, C.rf);
   const maxH = Math.max(1, ...R.horas.map(h => h.vol / Math.max(1, umDia ? 1 : h.dias)));
@@ -4421,13 +4422,14 @@ function renderProcPR(){
   const linhaB = (rot, x, prof, k) => `<tr class="cx-n${prof}" ${k ? `data-prk="${k}" style="cursor:pointer"` : ''}><td style="text-align:left;padding-left:${10 + prof * 20}px">${k ? (f.ab.has(k) ? '▾ ' : '▸ ') : ''}${prof ? rot : `<b>${rot}</b>`}</td>
       <td><b>${fmtN(Math.round(x.vol))}</b></td><td>${pctCX(x.vol, volEnd)}</td><td>${fmtN(x.linhas)}</td>${P === 'inventario' ? `<td>${fmtN(x.div)}</td><td>${pctCX(x.linhas - x.div, x.linhas)}</td>` : ''}
       <td style="text-align:left"><span class="cx-bar"><i style="width:${Math.max(1, x.vol / Math.max(1, volEnd) * 100 * (prof ? 3 : 1))}%"></i></span></td></tr>`;
-  const tabB = P === 'conferencia' ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">${P === 'alocacao' ? 'Onde foi alocado' : 'Onde foi contado'}</h3><span class="info">clique no bloco para abrir as ruas</span></div>
+  const tabB = P === 'conferencia' ? '' : `<div class="painel" style="padding:0;overflow-x:auto"><div class="cs-cab" style="padding:10px 12px 0"><h3 class="cs-sub">${P === 'alocacao' ? 'Onde foi alocado' : P === 'movimentacao' ? 'Para onde foi movimentado (endereço de destino)' : 'Onde foi contado'}</h3><span class="info">clique no bloco para abrir as ruas</span></div>
       <table class="tab-full cs-tab"><thead><tr><th style="text-align:left">Endereço</th><th>${U.Un}</th><th>% do total</th><th>${U.ped}</th>${P === 'inventario' ? '<th>Com diferença</th><th>Acuracidade</th>' : ''}<th style="width:22%"></th></tr></thead><tbody>
       ${Object.entries(B).sort((a, b) => b[1].vol - a[1].vol).map(([b, x]) => linhaB(b === '0' ? 'Sem endereço (BL0)' : `Bloco ${b}`, x, 0, `B${b}`) + (f.ab.has(`B${b}`) ? Object.entries(x.ruas).sort((a, c) => c[1].vol - a[1].vol).map(([r, y]) => linhaB(`Rua ${r}`, y, 1, null)).join('') : '')).join('') || '<tr><td colspan="7" class="vazio">Sem endereço nos registros.</td></tr>'}</tbody></table></div>`;
   const tiles = [tileCX(U.Un, fmtN(Math.round(T.vol)), P === 'conferencia' ? `${fmtN(T.pedidos)} pedidos · ${fmtN(T.dias)} dia(s)` : `${fmtN(T.linhas)} ${U.ped.toLowerCase()} · ${fmtN(T.enderecos)} endereços · ${fmtN(T.dias)} dia(s)`, U.cor),
     tileCX(`${U.Un} por hora efetiva`, n1CX(T.por_hora), `${n1CX(T.horas_ef)} h efetivas (soma das pessoas)`, '#174f7a', P === 'conferencia' ? 'Hora efetiva = união dos intervalos início → fim da conferência de cada pedido, por pessoa e dia.' : 'Hora efetiva = intervalos entre registros seguidos de até 30 min (+1 min por trecho), por pessoa e dia.'),
     P === 'conferencia' ? tileCX('Tempo médio por pedido', T.tempo_pedido == null ? '–' : `${n1CX(T.tempo_pedido)} min`, `${n1CX(T.tempo_pedido ? 60 / T.tempo_pedido : null)} pedidos/h por pessoa`, '#1aa0b5', 'Conferência iniciada → finalizada.')
       : P === 'inventario' ? tileCX('Acuracidade', T.acuracidade == null ? '–' : pctCX(T.acuracidade, 1), `${fmtN(T.div)} de ${fmtN(T.linhas)} contagens com diferença`, '#2a9d5c', 'Contagens em que a quantidade anterior (sistema) = a contada.')
+      : P === 'movimentacao' ? tileCX('Pares por movimentação', n1CX(T.linhas ? T.vol / T.linhas : null), `${fmtN(T.linhas)} movimentações`, '#1aa0b5')
       : tileCX('Unidades por alocação', n1CX(T.linhas ? T.vol / T.linhas : null), `${fmtN(T.linhas)} alocações`, '#1aa0b5'),
     tileCX('Intervalo entre registros', T.gap_min == null ? '–' : `${n1CX(T.gap_min)} min`, `${fmtN(T.pausas)} pausa(s) acima de 30 min (${n1CX(T.pausa_h)} h), fora da média`, '#c9a227'),
     tileCX('1º e último registro', `${hmCX(T.primeira_media)} → ${hmCX(T.ultima_media)}`, umDia ? 'horário do 1º e do último registro do dia' : 'horário típico: média dos dias', '#e07b24'),
@@ -4468,6 +4470,7 @@ function renderProcPR(){
       ${R.operadores.map(o => `<tr><td style="text-align:left">${esc(o.operador)}</td><td>${o.dias}</td><td>${fmtN(Math.round(o.vol))}</td><td>${fmtN(P === 'conferencia' ? o.pedidos : o.linhas)}</td><td>${n1CX(o.horas_ef)}</td><td><b>${n1CX(o.horas_ef ? o.vol / o.horas_ef : null)}</b></td>
         <td>${n1CX(o.gap_min)}</td><td>${o.pausas}</td><td>${hmCX(o.primeira_media)}</td><td>${hmCX(o.ultima_media)}</td>${P === 'inventario' ? `<td>${pctCX(o.linhas - o.div, o.linhas)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}`}
     <div class="info cs-nota"><b>Como ler:</b> ${P === 'conferencia' ? '<b>Cross × Full</b>: mesma regra da separação (forma de entrega, perfil ou canal com "full" = Full; ex.: "Envio fulfillment"). pares = quantidade conferida de cada item. <b>Hora efetiva</b> = união dos intervalos "conferência iniciada → finalizada" de cada pedido, por pessoa e dia (pausas entre pedidos não contam).'
+      : P === 'movimentacao' ? 'pares = Quantidade movimentada (uma linha por SKU e endereço de origem → destino). Mapa e blocos pelo endereço de <b>destino</b>. Inclui ressuprimento, transferências e ajustes de endereço: tudo o que foi movido no Seenc. <b>Hora efetiva</b> = intervalos entre movimentações seguidas da mesma pessoa de até 30 min, +1 min por trecho (o Seenc grava só o minuto da movimentação).'
       : P === 'alocacao' ? 'unidades = quantidade posterior − anterior no endereço (o que foi guardado). <b>Hora efetiva</b> = intervalos entre alocações seguidas da mesma pessoa de até 30 min, +1 min por trecho (o Seenc não grava início e fim da alocação).'
       : 'cada item contado (SKU × endereço) é uma contagem; <b>com diferença</b> = quantidade anterior (sistema) ≠ contada. Contagens canceladas ficam fora. <b>Hora efetiva</b> = intervalos entre contagens seguidas da mesma pessoa de até 30 min, +1 min por trecho.'}
       O Seenc grava o horário em minutos: vários registros no mesmo minuto contam juntos. O dia é o do registro.</div></div>`;
@@ -10291,7 +10294,7 @@ function tipoPeloCabecalho(cab){
   if (/separad[oa] por|separacao iniciada/.test(t)) return 'separacao';
   if (/conferid[oa] por|conferencia iniciada/.test(t)) return 'conferencia';
   if (/inventariad[oa] por|inventario|contad[oa] por/.test(t)) return 'inventario';
-  if (/movimentad[oa] por|movimentacao/.test(t)) return 'movimentacao';
+  if (/movimentad[oa] por|movid[oa] por|quantidade movimentada|movimentacao/.test(t)) return 'movimentacao';   // 15/12: "Movido por" / "Movido em"
   if (/alocad[oa] por|guardad[oa] por|enderecad[oa] por|alocacao/.test(t)) return 'alocacao';
   if (/recebid[oa] por|recebimento/.test(t)) return 'recebimento';
   if (/expedid[oa] por|expedicao/.test(t)) return 'expedicao';
@@ -10314,7 +10317,7 @@ function lerRelatorioSeenc(txt, lojas, tipoEscolhido, lojaEscolhida){
     // inventário: o relatório tem "Criado por", "Cancelado por", "Ação por"... quem contou é o "Contado por"
     op:[achar(/^contad[oa] por$|^inventariad[oa] por$/)].find(i => i >= 0) ?? achar(/( por|^usuario|^operador|^responsavel|^colaborador)$/), pedido:achar(/^pedido$|^numero do pedido$/), mkt:achar(/^pedido no marketplace$/), venda:achar(/^data da venda$/),
     status:achar(/^status|^situacao/), conta:achar(/^conta/), canal:achar(/^canal$/), forma:achar(/^forma de entrega$/), perfil:achar(/^perfil/), motivo:achar(/^motivo/),
-    sku:achar(/sku/), gtin:achar(/gtin|^ean/), produto:achar(/^produto|^descricao/),
+    sku:(tipo === 'movimentacao' ? [achar(/^sku.*varia/)].find(i => i >= 0) : undefined) ?? achar(/sku/), gtin:achar(/gtin|^ean/), produto:achar(/^produto|^descricao/),
     qsol:achar(/^quantidade solicitada|^qtd solicitada/), qend:achar(/quantidade .* no endereco/),
     end:achar(/endereco.*origem|^origem|^endereco$|^local$|^posicao$/), dest:achar(/endereco.*destino|^destino/),
     ini:tempos.find(i => /inici/.test(cab[i])) ?? -1, fim:tempos.find(i => /finaliz|termin|conclu/.test(cab[i])) ?? -1,
@@ -14316,6 +14319,12 @@ const tagPrazoTR = t => { const z = prazoTR(t); if (z === 'canc') return ''; if 
   return `<span class="tr-pz ${z}">${txt}</span>`; };
 const txtDiasTR = t => { const n = diasAbertoTR(t); return t.status === 'concluido' ? `levou ${n} dia(s)` : t.status === 'cancelado' ? '' : n ? `aberta há ${n} dia(s)` : 'aberta hoje'; };
 // filtros de prioridade e prazo (cruzados: o resumo de prioridade ignora o filtro de prioridade, e o de prazo ignora o de prazo)
+// duplicidade (15/12): o SKU já está em outra transferência em aberto (qualquer etapa antes de Concluído)
+const abertasTR = () => (state.trDados?.transferencias || []).filter(t => !['concluido', 'cancelado'].includes(t.status));
+const dupsTR = (sku, idAtual) => abertasTR().filter(t => t.id !== idAtual && t.itens.some(i => !i.extra && i.sku === sku));
+const txtDupTR = d => `#${d.id} (${nomeLoja(d.origem)} → ${nomeLoja(d.destino)}, ${ROT_ST_TR[d.status] || d.status}, por ${d.solic_feito_por || quemTxt(d.solic_reg_por)})`;
+// modelos da transferência para o card (o SKU pai de cada variação)
+const modelosTR = t => { const M = new Map(); t.itens.filter(i => !i.extra).forEach(i => { const p = partesSkuEST(i.sku).pai || i.sku; M.set(p, (M.get(p) || 0) + i.qtd); }); return [...M]; };
 const passaTR = (t, s, ignora) => (ignora === 'p' || !s.fP || (t.prioridade || 'media') === s.fP) && (ignora === 'z' || !s.fPz || prazoTR(t) === s.fPz);
 const ordemTR = (a, b) => PRIOR_TR.indexOf(priorTR(a)) - PRIOR_TR.indexOf(priorTR(b)) || (a.prazo || '9999').localeCompare(b.prazo || '9999') || new Date(a.solic_feito_em) - new Date(b.solic_feito_em);
 const paresTR = t => t.itens.reduce((a, i) => a + (i.extra ? 0 : i.qtd), 0);
@@ -14353,6 +14362,8 @@ const CSS_TR = `
   .tr-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 10px}
   .tr-res .k{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:7px 11px;font-size:12.5px;cursor:pointer;user-select:none}
   .tr-res .k b{font-size:19px;display:block} .tr-res .k.on{outline:2px solid var(--c);background:var(--b,#f8fafc)} .tr-res .k.zero{opacity:.55}
+  .tr-mods{display:block;font-family:Consolas,monospace;font-size:11px;color:#3b4656;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr-dup{display:inline-block;border-radius:99px;padding:0 7px;font-size:11px;font-weight:700;background:#fdecec;color:#a11d1d;border:1px solid #f3b9b9;cursor:help} .tr-it tr.dup td{background:#fff1f1}
   .tr-res h5{grid-column:1/-1;margin:2px 0 -2px;font-size:12px;color:var(--mute);font-weight:600}`;
 function cssTR(){ ['css-mk', 'css-tr'].forEach((id, k) => { if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = k ? CSS_TR : CSS_MK; document.head.appendChild(st); } }); }
 
@@ -14396,6 +14407,8 @@ async function apiTR(path, corpo){
     const its = (corpo.itens || []).filter(i => i.sku); if (!its.length) throw new Error('Inclua pelo menos um SKU'); if (its.some(i => !(i.qtd >= 1))) throw new Error('Quantidade inválida');
     const novo = its.map(i => ({ id:String(Math.random()).slice(2, 9), sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:Number(i.qtd), pend_origem:0, qtd_recebida:null, extra:false }));
     if (!['alta', 'media', 'baixa'].includes(corpo.prioridade)) throw new Error('Escolha o nível de prioridade'); if (!corpo.prazo) throw new Error('Informe a data (prazo esperado)');
+    const dup = D.lista.filter(x => x.id !== corpo.id && !['concluido', 'cancelado'].includes(x.status)).flatMap(x => x.itens.filter(i => !i.extra && its.some(y => y.sku === i.sku)).map(i => ({ id:x.id, sku:i.sku, qtd:i.qtd, status:x.status, origem:x.origem, destino:x.destino, solic_feito_por:x.solic_feito_por, solic_reg_por:x.solic_reg_por })));
+    if (dup.length && corpo.confirmar_duplicidade !== true) return { ok:false, duplicados:dup };
     const base = { origem:corpo.origem, destino:corpo.destino, motivo:corpo.motivo, observacao:corpo.observacao || null, solic_feito_em:corpo.solic_feito_em || ag, solic_feito_por:corpo.solic_feito_por, itens:novo, atualizado_em:ag, prioridade:corpo.prioridade, prazo:corpo.prazo };
     if (corpo.id) { const t = D.lista.find(x => x.id === corpo.id); Object.assign(t, base); D.eventos.unshift({ id:t.id, em:ag, por:eu, acao:'editou' }); return { ok:true, id:t.id }; }
     const id = String(++D.seq); D.lista.unshift({ id, status:'solicitado', solic_reg_em:ag, solic_reg_por:eu, ...base }); D.eventos.unshift({ id, em:ag, por:eu, acao:'solicitou' }); return { ok:true, id }; }
@@ -14482,6 +14495,7 @@ function renderTR(){
   const card = t => { const e = ETAPAS_TR.find(x => x.id === t.status), pend = pendTR(t), dv = divTR(t), ult = e?.pfx ? t[`${e.pfx}_feito_em`] : t.solic_feito_em;
     return `<div class="mk-card tr-c" data-tr="${t.id}" style="--pc:${priorTR(t).cor}"><div class="t"><b>#${t.id}</b><span>${fmtN(paresTR(t))} par(es) · ${skusTR(t)} SKU(s)</span></div>
       <div class="ln">${tagLoja(t.origem)} → ${tagLoja(t.destino)} <span style="flex:1"></span>${tagPriorTR(t)}</div><small>${esc(t.motivo)}</small>
+      ${(() => { const M = modelosTR(t); return M.length ? `<small class="tr-mods" title="${esc(t.itens.filter(i => !i.extra).map(i => `${i.sku}: ${i.qtd}`).join('\n'))}">${M.slice(0, 3).map(([m, q]) => `<b>${esc(m)}</b> ${q}`).join(' · ')}${M.length > 3 ? ` · +${M.length - 3} modelo(s)` : ''}</small>` : ''; })()}
       ${t.status === 'cancelado' ? '' : `<div class="ln"><span class="dias">${txtDiasTR(t)}</span>${tagPrazoTR(t)}</div>`}
       <small>${t.status === 'cancelado' ? `cancelado ${quando(t.cancel_em)}` : `${t.status === 'solicitado' ? 'solicitado' : 'última etapa'} ${dhTR(ult)}${e?.pfx ? ` · ${esc(t[`${e.pfx}_feito_por`] || '')}` : ` · ${esc(t.solic_feito_por)}`}`}</small>
       ${e?.prox ? `<div class="tr-prox">➜ falta: ${esc(e.prox)}</div>` : ''}
@@ -14703,8 +14717,11 @@ function formTR(t){
   const origem = () => q('#tf-o').value;
   const desenha = () => {
     q('#tf-itens').innerHTML = itens.length ? `<div style="overflow:auto;max-height:300px"><table class="mk-itens tr-it"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Nº</th><th class="n">Saldo origem</th><th class="n">Qtd *</th><th></th></tr></thead><tbody>
-      ${itens.map((i, k) => `<tr class="${i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
-        <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}">${i.saldo > 0 && i.qtd !== i.saldo ? ` <span class="mk-lnk" data-cheio="${k}" title="Quantidade = todo o saldo da origem">100%</span>` : i.saldo > 0 ? ' <span class="tr-ok" title="Todo o saldo da origem">100%</span>' : ''}</td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`).join('')}</tbody></table></div>
+      ${itens.map((i, k) => { const dp = dupsTR(i.sku, t?.id); return `<tr class="${dp.length ? 'dup' : i.saldo != null && i.qtd > i.saldo ? 'dv' : ''}"><td class="sku">${esc(i.sku)}${dp.length ? ` <span class="tr-dup" title="${esc(dp.map(txtDupTR).join('\n'))}">⚠ já em ${dp.map(d => '#' + d.id).join(', ')}</span>` : ''}</td><td>${esc(i.produto || '')}</td><td>${esc(i.cor || '')}</td><td>${esc(i.tamanho || '')}</td>
+        <td class="n">${i.saldo == null ? '<span class="info">?</span>' : fmtN(i.saldo)}</td><td class="n"><input type="number" min="1" value="${i.qtd}" data-q="${k}">${i.saldo > 0 && i.qtd !== i.saldo ? ` <span class="mk-lnk" data-cheio="${k}" title="Quantidade = todo o saldo da origem">100%</span>` : i.saldo > 0 ? ' <span class="tr-ok" title="Todo o saldo da origem">100%</span>' : ''}</td><td><span class="mk-lnk" data-rm="${k}">✕</span></td></tr>`; }).join('')}</tbody></table></div>
+      ${(() => { const D2 = itens.map(i => [i.sku, dupsTR(i.sku, t?.id)]).filter(([, d]) => d.length); if (!D2.length) return '';
+        const T = new Map(); D2.forEach(([, d]) => d.forEach(x => T.set(x.id, x)));
+        return `<div class="tr-aviso" style="background:#fdecec;border-color:#f3b9b9;color:#a11d1d">⚠ <b>${D2.length} SKU(s) já estão em transferência(s) em aberto:</b> ${[...T.values()].map(x => esc(txtDupTR(x))).join('; ')}. Confira se não é pedido repetido antes de solicitar.</div>`; })()}
       ${itens.some(i => i.saldo > 0) ? `<div style="margin-top:4px"><span class="mk-lnk" id="tf-cheio">Colocar 100% do saldo em todas as linhas</span></div>` : ''}
       ${itens.some(i => i.saldo != null && i.qtd > i.saldo) ? '<div class="tr-aviso">⚠ Linha em amarelo: quantidade maior que o saldo da origem no último estoque do Seenc. Dá para solicitar mesmo assim (o estoque pode estar desatualizado).</div>' : ''}` : '<div class="vazio" style="padding:10px">Nenhum SKU na lista ainda.</div>';
     q('#tf-tot').textContent = `${itens.length} SKU(s) · ${fmtN(itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0))} par(es)`;
@@ -14761,7 +14778,13 @@ function formTR(t){
     const corpo = { id:t?.id, origem:origem(), destino:q('#tf-d').value, motivo:q('#tf-mot').value.trim(), observacao:q('#tf-obs').value.trim(), solic_feito_por:q('#tf-quem').value.trim(),
       solic_feito_em:em ? new Date(em + ':00-03:00').toISOString() : null, prioridade:q('#tf-pri').value, prazo:q('#tf-prazo').value || null, itens:itens.map(i => ({ sku:i.sku, produto:i.produto, cor:i.cor, tamanho:i.tamanho, qtd:Number(i.qtd) })) };
     ev.target.disabled = true;
-    try { const r = await apiTR('/transf/salvar', corpo); dlg.remove(); avisar(novo ? `Transferência #${r.id} solicitada` : 'Transferência salva'); state.tr?.modo === 'lista' ? await carregarListaTR() : await carregarTR(); abrirTR(r.id); }
+    try { let r = await apiTR('/transf/salvar', corpo);
+      if (r.duplicados?.length) {   // o servidor achou SKU em outra transferência em aberto (pode ter sido criada depois que a tela abriu)
+        const T = new Map(); r.duplicados.forEach(d => { const x = T.get(d.id) || T.set(d.id, { ...d, skus:[] }).get(d.id); x.skus.push(`${d.sku} (${d.qtd})`); });
+        const msg = `Atenção: ${new Set(r.duplicados.map(d => d.sku)).size} SKU(s) desta solicitação já estão em transferência em aberto:\n\n${[...T.values()].map(x => `• ${txtDupTR(x)}: ${x.skus.slice(0, 8).join(', ')}${x.skus.length > 8 ? '…' : ''}`).join('\n')}\n\nSolicitar mesmo assim?`;
+        if (!confirm(msg)) return;
+        r = await apiTR('/transf/salvar', { ...corpo, confirmar_duplicidade:true }); }
+      dlg.remove(); avisar(novo ? `Transferência #${r.id} solicitada` : 'Transferência salva'); state.tr?.modo === 'lista' ? await carregarListaTR() : await carregarTR(); abrirTR(r.id); }
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { ev.target.disabled = false; } };
   desenha(); if (itens.length) confere();
 }
