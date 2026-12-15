@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-h';
+const VERSAO_PORTAL = '20261215-j';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -14821,8 +14821,9 @@ const CSS_EAN = `
   .ea-hist{margin-top:14px} .ea-hist table{width:100%;border-collapse:collapse;font-size:12.5px} .ea-hist td{padding:4px 6px;border-bottom:1px solid #eef0f4} .ea-hist tr{cursor:pointer} .ea-hist tr:hover td{background:#f5f8fd}
   .ea-hist td.c{font-family:Consolas,monospace}
   @media (max-width:700px){ .ea-scan input{font-size:19px} .ea-lojas{grid-template-columns:1fr} .barra .info{display:none} }`;
-const COL_CAD_EAN = { sku:['sku', 'sku variacao', 'sku da variacao', 'codigo sku'], gtin:['gtin', 'ean', 'gtin/ean', 'codigo de barras', 'ean/gtin'], nome:['nome', 'produto', 'nome do produto', 'descricao'],
-  marca:['marca'], modelo:['modelo'], tipo:['tipo'], estq:['estoque fisico (wms)', 'estoque fisico (erp)', 'estoque fisico', 'estoque'] };
+const COL_CAD_EAN = { skuv:['sku_variacao', 'sku variacao', 'sku da variacao', 'sku (variacao)'], gtinv:['gtin_variacao', 'gtin variacao', 'gtin da variacao', 'gtin (variacao)', 'ean variacao'],
+  sku:['sku', 'sku (produto)', 'sku produto', 'codigo sku'], gtin:['gtin', 'ean', 'gtin/ean', 'codigo de barras', 'ean/gtin'], nome:['nome', 'produto', 'nome do produto', 'descricao'],
+  marca:['marca'], modelo:['modelo'], tipo:['tipo'], estq:['estoque fisico (wms)', 'estq_fisico', 'estoque fisico (erp)', 'estoque fisico', 'estoque'] };
 let DEMO_CAD_EAN = null;
 function demoCadEAN(){
   if (DEMO_CAD_EAN) return DEMO_CAD_EAN;
@@ -14834,7 +14835,9 @@ async function apiEAN(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
   await new Promise(r => setTimeout(r, 80)); const D = demoCadEAN();
   if (path === '/ean/cargas') return { cargas:D.cargas };
-  if (path === '/ean/cadastro') { D.C[corpo.loja] = corpo.linhas.map(x => ({ sku:String(x.sku).toUpperCase(), gtin:x.gtin || null, nome:x.nome, marca:x.marca }));
+  if (path === '/ean/cadastro') { const nv = corpo.linhas.map(x => ({ sku:String(x.sku).toUpperCase(), gtin:x.gtin || null, nome:x.nome, marca:x.marca, modelo:x.modelo ? String(x.modelo).toUpperCase() : null }));
+    D.C[corpo.loja] = corpo.parte ? [...D.C[corpo.loja], ...nv] : nv; if (!corpo.fim) return { ok:true, parcial:true }; const M = new Map(D.C[corpo.loja].map(c => [c.sku, c])); D.C[corpo.loja] = [...M.values()];
+    corpo = { ...corpo, linhas:D.C[corpo.loja] };
     const c = { loja:corpo.loja, em:new Date().toISOString(), por:'demonstracao', arquivo:corpo.arquivo, linhas:corpo.linhas.length, com_gtin:corpo.linhas.filter(x => x.gtin).length };
     D.cargas = [...D.cargas.filter(x => x.loja !== corpo.loja), c]; return { ok:true, loja:corpo.loja, linhas:c.linhas, com_gtin:c.com_gtin, repetidos:0 }; }
   if (path.startsWith('/ean/busca')) { const q = String(new URLSearchParams(path.split('?')[1]).get('q') || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -14842,11 +14845,11 @@ async function apiEAN(path, corpo){
     let est = DEMO_EST.L.filter(x => skus.has(x.sku) || x.gtin === q && q); let porModelo = false;
     if (!est.length && !/^\d+$/.test(q)) { est = DEMO_EST.L.filter(x => x.sku.startsWith(q + '-')); porModelo = est.length > 0; }
     est.forEach(e => skus.add(e.sku));
-    const lojas = ORDEM_LOJAS.map(loja => { const C = D.C[loja].filter(c => skus.has(c.sku) || c.gtin === q || [...skus].some(a => a.startsWith(c.sku + '-')) || porModelo && c.sku === q)
+    const lojas = ORDEM_LOJAS.map(loja => { const C = D.C[loja].filter(c => skus.has(c.sku) || c.gtin === q || [...skus].some(a => a.startsWith(c.sku + '-')) || porModelo && c.sku === q || c.modelo === q)
         .map(c => ({ ...c, loja, nivel:skus.has(c.sku) && !(porModelo && c.sku === q) || c.gtin === q ? 'exato' : 'modelo' }));
       const E = est.filter(e => e.loja === loja).map(e => ({ pos:e.pos, sku:e.sku, q:e.q, produto:e.produto })).sort((a, b) => b.q - a.q);
       return { loja, cadastro:C, estoque:{ total:E.reduce((t, e) => t + e.q, 0), enderecos:E, n:E.length }, estoque_em:DEMO_EST.em, carga:D.cargas.find(c => c.loja === loja) || null }; });
-    return { codigo:q, skus:[...new Set(est.map(e => e.sku))], por_modelo:porModelo, nome:est[0]?.produto || null, lojas }; }
+    return { codigo:q, skus:[...new Set(est.map(e => e.sku))], skus_ean:/^\d+$/.test(q) ? [...new Set(ORDEM_LOJAS.flatMap(l => D.C[l].filter(c => c.gtin === q).map(c => c.sku)))] : [], por_modelo:porModelo, nome:est[0]?.produto || null, lojas }; }
   throw new Error('Rota de demonstração não encontrada');
 }
 // bip de retorno (achou em 1 loja: 1 bip agudo; em 2+: 2 bips; não achou: grave)
@@ -14859,14 +14862,22 @@ function somEAN(tipo){
 }
 function telaEAN(){
   if (!document.getElementById('css-ean')) { const st = document.createElement('style'); st.id = 'css-ean'; st.textContent = CSS_EAN; document.head.appendChild(st); }
-  const s = state.ean ||= { hist:[], res:null, teclado:false };
+  const s = state.ean ||= { hist:[], res:null, teclado:false, aba:'bip' };
   let som = true; try { som = localStorage.getItem('valenro.ean.som') !== '0'; } catch (e) {}
+  const abas = `<div class="abas" style="margin:0 0 10px">${[['bip', '🔫 Bipar'], ['tab', '☰ Consulta de itens']].map(([k, t]) => `<button data-eaba="${k}" class="${s.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const ligaAbas = () => document.querySelectorAll('[data-eaba]').forEach(b => b.onclick = () => { s.aba = b.dataset.eaba; telaEAN(); });
+  if (s.aba === 'tab') {
+    $app.innerHTML = `<div class="barra"><h2>Pesquisa EAN</h2><span class="info">Consulta do cadastro de produtos das 3 lojas</span><span style="flex:1"></span>
+        ${pode('pesq_ean', 'editar') ? '<button class="btn" id="ea-cad">⇧ Cadastro de produtos</button>' : ''}</div>${abas}<div class="ea-st" id="ea-st"></div><div id="ea-tab"></div>`;
+    ligaAbas(); document.getElementById('ea-cad')?.addEventListener('click', () => cadastroEAN()); statusEAN(); return tabelaEAN();
+  }
   $app.innerHTML = `<div class="barra"><h2>Pesquisa EAN</h2><span class="info">Bipe o código de barras da caixa (EAN) ou digite o SKU / modelo</span><span style="flex:1"></span>
       <button class="btn" id="ea-som" title="Bip de retorno: 1 bip = achou em uma loja · 2 bips = em mais de uma · grave = não achou">${som ? '🔊' : '🔇'}</button>
-      ${pode('pesq_ean', 'editar') ? '<button class="btn" id="ea-cad">⇧ Cadastro de produtos</button>' : ''}</div>
+      ${pode('pesq_ean', 'editar') ? '<button class="btn" id="ea-cad">⇧ Cadastro de produtos</button>' : ''}</div>${abas}
     <form class="ea-scan" id="ea-f" autocomplete="off"><input id="ea-q" placeholder="Bipe aqui…" ${s.teclado ? '' : 'inputmode="none"'} enterkeyhint="search" autocapitalize="characters" spellcheck="false">
       <button type="button" class="btn" id="ea-tec" title="Mostrar / esconder o teclado do celular (no coletor, o leitor já digita)">⌨</button><button class="btn pri">Pesquisar</button></form>
     <div class="ea-st" id="ea-st"></div><div id="ea-res"></div><div class="ea-hist" id="ea-hist"></div>`;
+  ligaAbas();
   const $q = document.getElementById('ea-q'), foca = () => { $q.focus(); $q.select(); };
   document.getElementById('ea-f').onsubmit = ev => { ev.preventDefault(); const c = $q.value.trim(); if (c) pesquisaEAN(c); foca(); };
   document.getElementById('ea-tec').onclick = () => { s.teclado = !s.teclado; s.teclado ? $q.removeAttribute('inputmode') : $q.setAttribute('inputmode', 'none'); $q.blur(); setTimeout(foca, 50); };
@@ -14888,8 +14899,8 @@ async function pesquisaEAN(cod){
   const s = state.ean, $r = document.getElementById('ea-res'); if ($r) $r.innerHTML = '<div class="carregando">Procurando…</div>';
   try { const r = await apiEAN(`/ean/busca?q=${encodeURIComponent(cod)}`); s.res = r;
     const cad = r.lojas.filter(l => l.cadastro.length), est = r.lojas.filter(l => l.estoque.n);
-    const tipo = cad.length > 1 ? 'dup' : cad.length || est.length ? 'ok' : 'nao'; somEAN(tipo);
-    s.hist.unshift({ cod:r.codigo, em:new Date().toISOString(), nome:r.nome, cad:cad.map(l => l.loja), est:est.map(l => `${l.loja} ${fmtN(l.estoque.total)}`) }); s.hist = s.hist.slice(0, 20); }
+    const comEst = r.lojas.filter(l => l.estoque.total > 0), tipo = comEst.length > 1 ? 'dup' : comEst.length ? 'ok' : 'nao'; somEAN(tipo);
+    s.hist.unshift({ cod:r.codigo, em:new Date().toISOString(), nome:r.nome, cad:cad.map(l => l.loja), est:est.filter(l => l.estoque.total > 0).map(l => `${nomeLoja(l.loja)} ${fmtN(l.estoque.total)}`) }); s.hist = s.hist.slice(0, 20); }
   catch (e) { if (e instanceof SemSessao) throw e; somEAN('nao'); s.res = { erro:e.message, codigo:cod }; }
   renderEAN(); renderHistEAN();
 }
@@ -14898,10 +14909,14 @@ function renderEAN(){
   if (!r) { $r.innerHTML = '<div class="vazio" style="padding:22px">Bipe um código para ver em qual loja ele está cadastrado e onde tem estoque.</div>'; return; }
   if (r.erro) { $r.innerHTML = `<div class="erro">${esc(r.codigo)}: ${esc(r.erro)}</div>`; return; }
   const cad = r.lojas.filter(l => l.cadastro.length), nomes = L => L.map(l => nomeLoja(l.loja)).join(' e ');
-  const ver = cad.length > 1 ? `<div class="ea-veredito dup">⚠ Cadastrado em ${cad.length} lojas: ${esc(nomes(cad))}</div>` : cad.length ? `<div class="ea-veredito ok">✓ Cadastrado em ${esc(nomes(cad))}</div>`
-    : r.lojas.some(l => l.estoque.n) ? `<div class="ea-veredito dup">Não achei no cadastro, mas tem estoque em ${esc(nomes(r.lojas.filter(l => l.estoque.n)))}</div>` : '<div class="ea-veredito nao">✗ Não encontrado em nenhuma loja</div>';
+  // 15/12: o cadastro do Seenc é quase o mesmo nas 3 lojas (9,7 mil SKUs nas três): o que decide é ONDE TEM ESTOQUE; o cadastro vem na linha de baixo
+  const est = r.lojas.filter(l => l.estoque.total > 0);
+  const ver = (est.length > 1 ? `<div class="ea-veredito dup">⚠ Estoque em ${est.length} lojas: ${esc(nomes(est))}</div>` : est.length ? `<div class="ea-veredito ok">✓ Estoque em ${esc(nomes(est))}</div>`
+      : cad.length ? '<div class="ea-veredito nao">Sem estoque em nenhuma loja</div>' : '<div class="ea-veredito nao">✗ Não encontrado em nenhuma loja</div>')
+    + `<div class="info" style="margin-top:2px">${cad.length ? `Cadastrado em: ${cad.map(l => tagLoja(l.loja)).join(' ')}` : 'Não está na planilha de cadastro de nenhuma loja'}</div>`
+    + (/^\d{8,14}$/.test(r.codigo) && (r.skus_ean || []).length > 1 ? `<div class="tr-aviso" style="margin-top:6px">⚠ Este EAN está ligado a <b>${r.skus_ean.length} SKUs diferentes</b> no cadastro (${r.skus_ean.map(esc).join(', ')}). Erro de cadastro no Seenc: confira qual é o certo.</div>` : '');
   const card = l => { const E = l.estoque.enderecos, mx = Math.max(1, ...E.map(e => e.q)), vSku = new Set(E.map(e => e.sku)).size > 1, c0 = l.cadastro[0];
-    const st = c0 ? (c0.nivel === 'exato' ? `<span class="ea-chip ok">✓ cadastrado</span>` : `<span class="ea-chip mod" title="A planilha desta loja é por modelo: achei o modelo ${esc(c0.sku)}">✓ cadastrado (modelo ${esc(c0.sku)})</span>`)
+    const st = c0 ? (c0.nivel === 'exato' ? `<span class="ea-chip ok">✓ cadastrado</span>` : `<span class="ea-chip mod" title="Achei pelo modelo ${esc(c0.modelo || c0.sku)}">✓ cadastrado (modelo ${esc(c0.modelo || c0.sku)})</span>`)
       : l.carga ? '<span class="ea-chip nao">✗ não cadastrado</span>' : '<span class="ea-chip sem" title="Suba a planilha de cadastro desta loja">cadastro não carregado</span>';
     const alerta = !c0 && l.carga && E.length ? '<div class="tr-aviso">Tem estoque no Seenc desta loja, mas não está na planilha de cadastro. A planilha pode estar desatualizada.</div>' : '';
     return `<div class="ea-loja ${c0 || E.length ? '' : 'vazia'}" style="--c:${LOJAS[l.loja]?.borda || LOJAS[l.loja]?.cor || '#02285a'}">
@@ -14918,13 +14933,64 @@ function renderEAN(){
 function renderHistEAN(){
   const $h = document.getElementById('ea-hist'), H = state.ean.hist; if (!$h) return;
   $h.innerHTML = H.length ? `<div class="info" style="margin-bottom:4px">Últimos bips (${H.length}) · clique para ver de novo</div><table>${H.map((h, k) => `<tr data-h="${k}"><td>${isoLocal(h.em).slice(11, 19)}</td><td class="c">${esc(h.cod)}</td>
-      <td>${esc(h.nome || '')}</td><td>${h.cad.length ? h.cad.map(tagLoja).join(' ') : '<span class="ea-chip nao">sem cadastro</span>'}</td><td class="info">${esc(h.est.join(' · ') || 'sem estoque')}</td></tr>`).join('')}</table>` : '';
+      <td>${esc(h.nome || '')}</td><td>${esc(h.est.join(' · ') || 'sem estoque')}</td><td class="info">${h.cad.length ? `cadastro: ${h.cad.map(nomeLoja).join(', ')}` : 'sem cadastro'}</td></tr>`).join('')}</table>` : '';
   $h.querySelectorAll('[data-h]').forEach(tr => tr.onclick = () => pesquisaEAN(H[tr.dataset.h].cod));
+}
+
+// ---- aba "Consulta de itens": o cadastro das 3 lojas em tabela, com filtros de duplicidade e Excel
+const FILTROS_EAN = [['', 'Todos os itens'], ['dup_loja', 'EAN em mais de um SKU (na mesma loja)'], ['dup_todas', 'EAN em mais de um SKU (entre as lojas)'], ['sem_ean', 'Sem EAN'], ['com_estoque', 'Com estoque no Seenc'], ['sem_estoque', 'Sem estoque no Seenc']];
+function demoItensEAN(p){
+  const D = demoCadEAN(), est = {}; DEMO_EST.L.forEach(x => { const k = x.loja + '|' + x.sku; est[k] = (est[k] || 0) + x.q; });
+  let L = ORDEM_LOJAS.flatMap(l => (p.loja && p.loja !== l ? [] : D.C[l].map(c => ({ loja:l, sku:c.sku, gtin:c.gtin, modelo:c.modelo || null, nome:c.nome, marca:c.marca || null, tipo:c.tipo || null, estoque:est[l + '|' + c.sku] ?? null }))));
+  const porG = {}, porGl = {}; ORDEM_LOJAS.forEach(l => D.C[l].forEach(c => { if (!c.gtin) return; (porG[c.gtin] ||= new Set()).add(c.sku); (porGl[l + '|' + c.gtin] ||= new Set()).add(c.sku); }));
+  L.forEach(x => { x.skus_ean_loja = x.gtin ? porGl[x.loja + '|' + x.gtin].size : 0; x.skus_ean = x.gtin ? porG[x.gtin].size : 0; });
+  const q = (p.q || '').toUpperCase().trim();
+  if (q) L = L.filter(x => x.sku.includes(q) || x.gtin === q || (x.modelo || '').includes(q) || (x.nome || '').toUpperCase().includes(q));
+  L = L.filter(x => !p.filtro || (p.filtro === 'dup_loja' ? x.skus_ean_loja > 1 : p.filtro === 'dup_todas' ? x.skus_ean > 1 : p.filtro === 'sem_ean' ? !x.gtin : p.filtro === 'com_estoque' ? x.estoque > 0 : !(x.estoque > 0)));
+  if (p.filtro?.startsWith('dup')) L.sort((a, b) => (a.gtin || '').localeCompare(b.gtin || '') || a.loja.localeCompare(b.loja) || a.sku.localeCompare(b.sku));
+  return { total:L.length, linhas:L.slice(0, p.limite), eans:new Set(L.map(x => x.gtin)).size };
+}
+const qsItensEAN = (s, limite) => `/ean/itens?loja=${s.tLoja || ''}&filtro=${s.tFiltro || ''}&q=${encodeURIComponent(s.tBusca || '')}&limite=${limite}`;
+async function tabelaEAN(){
+  const s = state.ean, $t = document.getElementById('ea-tab'); if (!$t) return;
+  $t.innerHTML = `<div class="mk-filtros"><label>Loja <select id="et-l"><option value="">todas</option>${ORDEM_LOJAS.map(l => `<option value="${l}" ${s.tLoja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select></label>
+      <label>Filtro <select id="et-f">${FILTROS_EAN.map(([k, t]) => `<option value="${k}" ${(s.tFiltro || '') === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <input class="campo" id="et-q" placeholder="SKU, EAN, modelo ou nome" value="${esc(s.tBusca || '')}" style="max-width:260px">
+      <span style="flex:1"></span><button class="btn" id="et-x">⇩ Excel</button></div><div id="et-res"><div class="carregando">Carregando…</div></div>`;
+  const re = () => carregarTabelaEAN();
+  document.getElementById('et-l').onchange = e => { s.tLoja = e.target.value; re(); };
+  document.getElementById('et-f').onchange = e => { s.tFiltro = e.target.value; re(); };
+  let tq = null; document.getElementById('et-q').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { s.tBusca = e.target.value.trim(); re(); }, 400); };
+  document.getElementById('et-x').onclick = async ev => { const b = ev.target; b.disabled = true; const t0 = b.textContent; b.textContent = 'Preparando…';
+    try { const r = DEMO ? demoItensEAN({ loja:s.tLoja, filtro:s.tFiltro, q:s.tBusca, limite:60000 }) : await apiEAN(qsItensEAN(s, 60000));
+      const dup = (s.tFiltro || '').startsWith('dup');
+      await exportarTabela('xlsx', { nome:`cadastro_produtos_${s.tFiltro || 'todos'}_${hojeBRT()}`, titulo:'Pesquisa EAN · cadastro de produtos', sub:[s.tLoja ? nomeLoja(s.tLoja) : 'todas as lojas', FILTROS_EAN.find(f => f[0] === (s.tFiltro || ''))[1], s.tBusca ? `busca "${s.tBusca}"` : ''].filter(Boolean).join(' · '),
+        cab:['Loja', 'EAN', 'SKU', 'Modelo', 'Produto', 'Marca', 'Tipo', 'Estoque Seenc', 'SKUs com este EAN (na loja)', 'SKUs com este EAN (3 lojas)'], num:[7, 8, 9],
+        linhas:r.linhas.map(x => [nomeLoja(x.loja), x.gtin || '', x.sku, x.modelo || '', x.nome || '', x.marca || '', x.tipo || '', x.estoque ?? '', x.skus_ean_loja || '', x.skus_ean || '']) }, b);
+      if (r.total > r.linhas.length) avisar(`Exportei ${fmtN(r.linhas.length)} de ${fmtN(r.total)} linhas (limite). Filtre por loja para pegar o resto.`, true); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { b.disabled = false; b.textContent = t0; } };
+  re();
+}
+async function carregarTabelaEAN(){
+  const s = state.ean, $r = document.getElementById('et-res'); if (!$r) return; $r.innerHTML = '<div class="carregando">Carregando…</div>';
+  let r; try { r = DEMO ? demoItensEAN({ loja:s.tLoja, filtro:s.tFiltro, q:s.tBusca, limite:500 }) : await apiEAN(qsItensEAN(s, 500)); }
+  catch (e) { if (e instanceof SemSessao) throw e; $r.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  const dup = (s.tFiltro || '').startsWith('dup'); let g = null, par = false;
+  $r.innerHTML = `<div class="info" style="margin:0 0 6px">${fmtN(r.total)} item(ns)${dup ? ` · <b>${fmtN(r.eans)} EAN(s) ligados a mais de um SKU</b> (cada grupo em uma cor; a coluna Estoque ajuda a ver qual SKU é o certo)` : ''}${r.total > r.linhas.length ? ` · mostrando os ${fmtN(r.linhas.length)} primeiros: o Excel traz tudo` : ''}</div>
+    ${r.linhas.length ? `<div style="overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:10px"><table class="mk-tab"><thead><tr><th>Loja</th><th>EAN</th><th>SKU</th><th>Modelo</th><th>Produto</th><th>Marca</th><th class="n">Estoque Seenc</th><th class="n" title="Quantos SKUs diferentes têm este EAN na mesma loja / nas 3 lojas">SKUs c/ este EAN</th></tr></thead><tbody>
+      ${r.linhas.map(x => { if (dup && x.gtin !== g) { g = x.gtin; par = !par; }
+        return `<tr style="${dup && par ? 'background:#fff6e5' : ''}"><td>${tagLoja(x.loja)}</td><td style="font-family:Consolas,monospace">${esc(x.gtin || '–')}</td><td style="font-family:Consolas,monospace;font-weight:700">${esc(x.sku)}</td><td>${esc(x.modelo || '')}</td>
+          <td style="white-space:normal;min-width:200px">${esc(x.nome || '')}</td><td>${esc(x.marca || '')}</td><td class="n">${x.estoque == null ? '<span class="info">–</span>' : fmtN(x.estoque)}</td>
+          <td class="n">${x.skus_ean_loja > 1 ? `<span class="tr-div">${x.skus_ean_loja} na loja</span>` : ''}${x.skus_ean > 1 && x.skus_ean !== x.skus_ean_loja ? ` <span class="info">${x.skus_ean} nas 3</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio" style="padding:16px">Nada com esses filtros.</div>'}`;
 }
 // ---- upload da planilha de cadastro (CSV ";" do Seenc ou Excel) — substitui o cadastro da loja
 async function lerCadastroEAN(arq){
   let rows;
-  if (/\.xlsx?$/i.test(arq.name)) { await libExp('xlsx'); const wb = XLSX.read(await arq.arrayBuffer(), { type:'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' }); }
+  if (/\.xlsx?$/i.test(arq.name)) { await libExp('xlsx'); const wb = XLSX.read(await arq.arrayBuffer(), { type:'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+    // 15/12: a planilha do Seenc vem com a "dimensão" errada (diz A1:I20 e tem 18 mil linhas): recalcula a área pelas células que existem
+    let mr = 0, mc = 0; for (const k of Object.keys(ws)) { if (k[0] === '!') continue; const c = XLSX.utils.decode_cell(k); if (c.r > mr) mr = c.r; if (c.c > mc) mc = c.c; }
+    ws['!ref'] = XLSX.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:mr, c:mc } });
+    rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' }); }
   else { const txt = (await textoArquivo(arq)).replace(/^﻿/, ''), l1 = txt.split(/\r?\n/)[0] || '';
     const sep = [';', '\t', ','].sort((a, b) => l1.split(b).length - l1.split(a).length)[0]; rows = lerCsvAspas(txt, sep); }
   if (!rows.length) throw new Error('Planilha vazia');
@@ -14932,7 +14998,9 @@ async function lerCadastroEAN(arq){
   const I = Object.fromEntries(Object.keys(COL_CAD_EAN).map(k => [k, col(k)]));
   if (I.sku < 0) throw new Error('Não achei a coluna "SKU" na planilha');
   const v = (r, k) => I[k] >= 0 ? String(r[I[k]] ?? '').trim() : '';
-  return rows.slice(1).map(r => ({ sku:v(r, 'sku'), gtin:v(r, 'gtin').replace(/\D/g, ''), nome:v(r, 'nome'), marca:v(r, 'marca'), modelo:v(r, 'modelo'), tipo:v(r, 'tipo'), estq:v(r, 'estq') })).filter(x => x.sku);
+  // 15/12: o Seenc mandou a planilha por VARIAÇÃO (SKU_VARIACAO, GTIN_VARIACAO); o SKU "pai" vira o modelo. Produto simples não tem variação: vale o SKU/GTIN.
+  return rows.slice(1).map(r => { const sv = v(r, 'skuv'), gv = v(r, 'gtinv').replace(/\D/g, '');
+    return { sku:sv || v(r, 'sku'), gtin:gv || v(r, 'gtin').replace(/\D/g, ''), nome:v(r, 'nome'), marca:v(r, 'marca'), modelo:v(r, 'modelo') || (sv ? v(r, 'sku') : ''), tipo:v(r, 'tipo') || (sv ? 'variação' : I.skuv >= 0 ? 'simples' : ''), estq:v(r, 'estq') }; }).filter(x => x.sku);
 }
 function cadastroEAN(){
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; let L = null, nome = '';
@@ -14955,9 +15023,13 @@ function cadastroEAN(){
     q('#ec-prev').innerHTML = '<div class="carregando">Lendo…</div>';
     try { L = await lerCadastroEAN(a); prev(); } catch (e) { q('#ec-prev').innerHTML = `<div class="erro">${esc(e.message)}</div>`; } };
   q('#ec-ok').onclick = async ev => { const lj = q('#ec-l').value; if (!lj || !L) return; ev.target.disabled = true;
-    try { const r = await apiEAN('/ean/cadastro', { loja:lj, arquivo:nome, linhas:L }); avisar(`Cadastro de ${nomeLoja(lj)}: ${fmtN(r.linhas)} produto(s)${r.repetidos ? ` (${r.repetidos} repetido(s) ignorado(s))` : ''}`);
-      dlg.remove(); statusEAN(); document.getElementById('ea-q')?.focus(); }
-    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); ev.target.disabled = false; } };
+    // em partes de 4.000 linhas (a planilha da Digos tem 18 mil: um envio só passaria de 2,8 MB)
+    try { const P = 4000, n = Math.ceil(L.length / P); let r;
+      for (let k = 0; k < n; k++) { ev.target.textContent = `Enviando ${k + 1} de ${n}…`;
+        r = await apiEAN('/ean/cadastro', { loja:lj, arquivo:nome, parte:k, fim:k === n - 1, total_linhas:L.length, linhas:L.slice(k * P, (k + 1) * P).map(x => ({ sku:x.sku, gtin:x.gtin, nome:x.nome, marca:x.marca, modelo:x.modelo, tipo:x.tipo })) }); }
+      avisar(`Cadastro de ${nomeLoja(lj)}: ${fmtN(r.linhas)} SKU(s)${r.repetidos ? ` (${fmtN(r.repetidos)} linha(s) repetida(s) na planilha, ignoradas)` : ''}`);
+      dlg.remove(); statusEAN(); if (state.ean?.aba === 'tab') carregarTabelaEAN(); document.getElementById('ea-q')?.focus(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(`${e.message} · o cadastro desta loja pode ter ficado incompleto: envie de novo`, true); ev.target.disabled = false; prev(); } };
 }
 
 /* =================== MENU LATERAL =================== */
