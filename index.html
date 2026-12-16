@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-k';
+const VERSAO_PORTAL = '20261216-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -8253,7 +8253,8 @@ function renderPonto(){
   const s = state.ponto, d = state.pontoDados, $c = document.getElementById('ponto');
   if (!$c || !d) return;
   const t = s.busca.trim().toUpperCase(), pend = d.inconsistencias.filter(i => i.situacao === 'pendente');
-  const abas = `<div class="abas pt-abas">${[['inc', `⚠ Inconsistências${pend.length ? ` <b class="pt-badge">${pend.length}</b>` : ''}`], ['apont', 'Apontamentos']].map(([k, r]) => `<button data-pta="${k}" class="${s.aba === k ? 'on' : ''}">${r}</button>`).join('')}</div>`;
+  const abas = `<div class="abas pt-abas">${[['inc', `⚠ Inconsistências${pend.length ? ` <b class="pt-badge">${pend.length}</b>` : ''}`], ['apont', 'Apontamentos'], ['esp', '🕒 Espelho de ponto']].map(([k, r]) => `<button data-pta="${k}" class="${s.aba === k ? 'on' : ''}">${r}</button>`).join('')}</div>`;
+  if (s.aba === 'esp') { renderEspelho($c, abas); return; }
   const aviso = pend.length && !pode('ponto', 'gerir') ? `<div class="aviso pt-aviso">⚠ ${pend.length} inconsistência${pend.length === 1 ? '' : 's'} do RH esperando justificativa de um líder.</div>` : '';
   if (s.aba === 'inc') {
     const lista = d.inconsistencias.filter(i => (s.sit === 'todas' || i.situacao === s.sit) && (!t || i.pessoa.includes(t) || (i.justificativa || '').toUpperCase().includes(t)));
@@ -8311,6 +8312,137 @@ function renderPonto(){
       .concat(lista.map(a => [dataBR(a.data), a.pessoa, tipoPontoTxt(a), a.hora_ini, a.hora_fim, a.motivo, autorPonto(a.criado_por), quando(a.criado_em)])));
   }
   $c.querySelectorAll('[data-pta]').forEach(b => b.onclick = () => { s.aba = b.dataset.pta; renderPonto(); });
+}
+// ---- espelho de ponto (16/12/2026): folha do sistema de ponto (.xls, 1 por funcionário) lida NO NAVEGADOR — CPF/CTPS não sobem
+const DIAS_SEM_ESP = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const minHMEsp = v => v == null ? '' : `${v < 0 ? '-' : ''}${String(Math.floor(Math.abs(v) / 60)).padStart(2, '0')}:${String(Math.abs(v) % 60).padStart(2, '0')}`;
+const hmMinEsp = t => { const m = String(t || '').trim().match(/^(-?)(\d{1,3}):(\d{2})$/); return m ? (m[1] ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null; };
+async function lerFolhaPonto(arq){
+  await libExp('xlsx');
+  const wb = XLSX.read(await arq.arrayBuffer(), { type:'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+  let mr = 0, mc = 0; for (const k of Object.keys(ws)) { if (k[0] === '!') continue; const c = XLSX.utils.decode_cell(k); if (c.r > mr) mr = c.r; if (c.c > mc) mc = c.c; }
+  ws['!ref'] = XLSX.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:mr, c:mc } });
+  const R = XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:'' }), n = v => semAcento(String(v ?? ''));
+  const data = v => typeof v === 'number' && v > 20000 ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : /^\d{2}\/\d{2}\/\d{4}$/.test(String(v).trim()) ? String(v).trim().split('/').reverse().join('-') : null;
+  const iCol = R.findIndex(r => r.some(c => n(c).startsWith('dados do colaborador')));
+  if (iCol < 0) throw new Error('Não parece a folha de ponto (falta "DADOS DO COLABORADOR")');
+  const valor = (rot, de = iCol) => { for (let i = de; i < Math.min(R.length, de + 8); i++) { const r = R[i], j = r.findIndex(c => n(c) === rot); if (j >= 0) { const v = r.slice(j + 1).find(c => String(c).trim() !== ''); return v != null && !/:$/.test(String(v).trim()) ? v : null; } } return null; };
+  const pessoa = String(valor('nome:') || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!pessoa) throw new Error('Não achei o nome do colaborador');
+  const per = R.slice(0, iCol).find(r => r.filter(c => data(c)).length >= 2), datasPer = per ? per.map(data).filter(Boolean) : [];
+  // quadro de horários: linhas entre "Dia | PERÍODO 1…" e "DIA / MÊS"
+  const iQ = R.findIndex(r => r.some(c => n(c) === 'periodo 1')), iH = R.findIndex(r => r.some(c => n(c) === 'pontos'));
+  if (iH < 0) throw new Error('Não achei a tabela de batidas (coluna "PONTOS")');
+  const SEM = { 'domingo':0, 'segunda-feira':1, 'terca-feira':2, 'quarta-feira':3, 'quinta-feira':4, 'sexta-feira':5, 'sabado':6 }, quadro = {};
+  if (iQ >= 0) for (let i = iQ + 1; i < iH; i++) { const r = R[i], d = SEM[n(r[0])]; if (d == null) continue; quadro[d] = r.slice(1).map(c => String(c).trim()).filter(c => /^\d{2}:\d{2} às \d{2}:\d{2}$/.test(c)).map(c => c.replace(' às ', '-')); }
+  const H = R[iH], col = rot => H.findIndex(c => n(c) === rot), cP = col('pontos'), cT = col('trabalhadas'), cA = col('abono'), cPv = col('previstas'), cS = col('saldo');
+  const dias = [];
+  for (let i = iH + 1; i < R.length; i++) {
+    const r = R[i]; if (n(r[0]).startsWith('total')) break; const dia = data(r[0]); if (!dia) continue;
+    const batidas = [], manuais = [], oc = [];
+    for (const seg of String(r[cP] ?? '').split('|').map(x => x.trim()).filter(Boolean)) {
+      const tk = seg.split(/\s+/);
+      if (tk.every(t => /^(\(m\))?\d{2}:\d{2}$/.test(t))) tk.forEach(t => { batidas.push(t.replace('(m)', '')); manuais.push(t.startsWith('(m)')); });
+      else if (seg !== '-') oc.push(seg.replace(/^\((.*)\)$/, '$1'));
+    }
+    const num = c => c >= 0 ? hmMinEsp(r[c]) : null;
+    const x = { dia, batidas, manuais, ocorrencia:oc.join(' · ') || null, trabalhadas:num(cT), abono:num(cA), previstas:num(cPv), saldo:num(cS) };
+    // linha só de lançamento de banco de horas (ex.: "Quitação como Hora Extra  -12:27"): o valor vai no texto, não no saldo do dia
+    if (!batidas.length && x.ocorrencia && x.saldo != null && x.previstas == null && x.trabalhadas == null) { x.ocorrencia += ` (${minHMEsp(x.saldo)})`; x.saldo = null; }
+    if (batidas.length || x.ocorrencia || x.previstas != null || x.trabalhadas != null) dias.push(x);
+  }
+  if (!dias.length) throw new Error('Nenhum dia com batida no arquivo');
+  const ini = datasPer[0] || dias[0].dia, fim = datasPer[1] || dias[dias.length - 1].dia;
+  // só o necessário: CPF, CTPS e série ficam no arquivo e não são enviados
+  return { pessoa, cargo:String(valor('cargo:') || '').trim() || null, admissao:data(valor('admissao:')), quadro, ini, fim, arquivo:arq.name, dias };
+}
+let DEMO_ESP = null;
+async function apiEsp(path, corpo){
+  if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  const D = DEMO_ESP ||= { folhas:{}, dias:{} }, q = new URLSearchParams(path.split('?')[1] || '');
+  const oo = [{ id:1, nome:'Vitor Hugo Maciel Correa', funcao:'Operador logística II' }, { id:2, nome:'Davi Souza', funcao:'Auxiliar' }];
+  if (path === '/ponto/folhas') return { folhas:Object.values(D.folhas).map(f => ({ ...f, pessoa_oo:oo.find(p => p.id === f.pessoa_id)?.nome || null })), pessoas_oo:oo };
+  if (path === '/ponto/folha') { const auto = oo.find(p => semAcento(p.nome).toUpperCase() === semAcento(corpo.pessoa).toUpperCase());
+    D.folhas[corpo.pessoa] = { pessoa:corpo.pessoa, pessoa_id:D.folhas[corpo.pessoa]?.pessoa_id ?? auto?.id ?? null, cargo:corpo.cargo, admissao:corpo.admissao, quadro:corpo.quadro, periodo_ini:corpo.ini, periodo_fim:corpo.fim, arquivo:corpo.arquivo, enviado_em:new Date().toISOString(), enviado_por:'demonstracao' };
+    const M = new Map((D.dias[corpo.pessoa] || []).filter(d => d.dia < corpo.ini || d.dia > corpo.fim).map(d => [d.dia, d]));
+    corpo.dias.forEach(d => { const x = M.get(d.dia); if (x) { x.ocorrencia = [x.ocorrencia, d.ocorrencia].filter(Boolean).join(' · '); return; }
+      M.set(d.dia, { dia:d.dia, batidas:d.batidas, manuais:d.manuais, ocorrencia:d.ocorrencia, trabalhadas_min:d.trabalhadas, abono_min:d.abono, previstas_min:d.previstas, saldo_min:d.saldo }); });
+    D.dias[corpo.pessoa] = [...M.values()].sort((a, b) => a.dia.localeCompare(b.dia)); return { ok:true, pessoa:corpo.pessoa, dias:corpo.dias.length, vinculo:D.folhas[corpo.pessoa].pessoa_id }; }
+  if (path === '/ponto/folha/vinculo') { D.folhas[corpo.pessoa].pessoa_id = corpo.pessoa_id; return { ok:true }; }
+  if (path.startsWith('/ponto/espelho')) { const p = q.get('pessoa'), f = D.folhas[p]; if (!f) throw new Error('Sem folha de ponto deste colaborador');
+    return { ini:q.get('ini'), fim:q.get('fim'), folha:f, dias:(D.dias[p] || []).filter(d => d.dia >= q.get('ini') && d.dia <= q.get('fim')) }; }
+}
+async function renderEspelho($c, abas){
+  const s = state.esp ||= { pessoa:'', ini:hojeBRT().slice(0, 8) + '01', fim:hojeBRT() };
+  $c.innerHTML = `${abas}<div class="carregando">Carregando…</div>`;
+  let F; try { F = await apiEsp('/ponto/folhas'); state.espFolhas = F; } catch (e) { if (e instanceof SemSessao) throw e; $c.innerHTML = `${abas}<div class="erro">${esc(e.message)}</div>`; return; }
+  if (!s.pessoa || !F.folhas.some(f => f.pessoa === s.pessoa)) s.pessoa = F.folhas[0]?.pessoa || '';
+  const h = hojeBRT(), m1 = h.slice(0, 8) + '01', ma = addDias(m1, -1).slice(0, 8) + '01';
+  $c.innerHTML = `${abas}
+    <div class="dp-per" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px">
+      Colaborador <select id="es-p">${F.folhas.length ? F.folhas.map(f => `<option value="${esc(f.pessoa)}" ${f.pessoa === s.pessoa ? 'selected' : ''}>${esc(f.pessoa)}${f.pessoa_id ? '' : ' ⚠'}</option>`).join('') : '<option value="">— nenhuma folha carregada —</option>'}</select>
+      De <input type="date" id="es-i" value="${s.ini}"> a <input type="date" id="es-f" value="${s.fim}">
+      <button class="btn" data-esm="${m1}|${h}">Este mês</button><button class="btn" data-esm="${ma}|${addDias(m1, -1)}">Mês anterior</button><button class="btn" data-esm="${addDias(h, -89)}|${h}">90 dias</button>
+      <span style="flex:1"></span>${pode('ponto', 'editar') ? '<button class="btn pri" id="es-up">⇧ Subir folhas de ponto (.xls)</button><input type="file" id="es-arq" accept=".xls,.xlsx" multiple hidden>' : ''}</div>
+    <div id="es-up-st"></div><div id="es-c">${F.folhas.length ? '<div class="carregando">Carregando…</div>' : '<div class="vazio" style="padding:18px">Nenhuma folha de ponto carregada. Exporte do sistema de ponto a folha de cada colaborador (.xls) e suba aqui: dá para escolher vários arquivos de uma vez.</div>'}</div>`;
+  const q = k => document.getElementById(k);
+  $c.querySelectorAll('[data-pta]').forEach(b => b.onclick = () => { state.ponto.aba = b.dataset.pta; renderPonto(); });
+  q('es-p').onchange = e => { s.pessoa = e.target.value; carregarEspelho(); };
+  const per = () => { const a = q('es-i').value, b = q('es-f').value; if (a && b && a <= b) { s.ini = a; s.fim = b; carregarEspelho(); } };
+  q('es-i').onchange = per; q('es-f').onchange = per;
+  document.querySelectorAll('[data-esm]').forEach(b => b.onclick = () => { [s.ini, s.fim] = b.dataset.esm.split('|'); q('es-i').value = s.ini; q('es-f').value = s.fim; carregarEspelho(); });
+  q('es-up')?.addEventListener('click', () => q('es-arq').click());
+  q('es-arq')?.addEventListener('change', async ev => { const L = [...ev.target.files]; if (!L.length) return; const $s = q('es-up-st'), res = [];
+    for (const [i, a] of L.entries()) { $s.innerHTML = `<div class="carregando">Lendo ${i + 1} de ${L.length}: ${esc(a.name)}…</div>`;
+      try { const f = await lerFolhaPonto(a), r = await apiEsp('/ponto/folha', { pessoa:f.pessoa, cargo:f.cargo, admissao:f.admissao, quadro:f.quadro, ini:f.ini, fim:f.fim, arquivo:f.arquivo, dias:f.dias });
+        res.push(`✓ ${esc(f.pessoa)}: ${fmtN(r.dias)} dia(s), ${dataBR(f.ini)} a ${dataBR(f.fim)}${r.vinculo ? '' : ' · <b>sem vínculo com o One-on-One</b> (escolha abaixo)'}`); if (!s.pessoa) s.pessoa = f.pessoa; }
+      catch (e) { if (e instanceof SemSessao) throw e; res.push(`<span style="color:#a11d1d">✗ ${esc(a.name)}: ${esc(e.message)}</span>`); } }
+    ev.target.value = ''; const r0 = res.join('<br>'); await renderEspelho($c, abas); const $s2 = document.getElementById('es-up-st'); if ($s2) $s2.innerHTML = `<div class="painel" style="margin:0 0 10px;font-size:13px">${r0}<div class="info">CPF e CTPS do arquivo não foram enviados.</div></div>`; });
+  if (F.folhas.length) carregarEspelho();
+}
+async function carregarEspelho(){
+  const s = state.esp, $c = document.getElementById('es-c'); if (!$c || !s.pessoa) return; $c.innerHTML = '<div class="carregando">Carregando…</div>';
+  let r; try { r = await apiEsp(`/ponto/espelho?pessoa=${encodeURIComponent(s.pessoa)}&ini=${s.ini}&fim=${s.fim}`); } catch (e) { if (e instanceof SemSessao) throw e; $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  s.dados = r; const f = r.folha, F = state.espFolhas;
+  const M = new Map(r.dias.map(d => [d.dia, d])), linhas = [];
+  for (let d = s.ini; d <= s.fim; d = addDias(d, 1)) linhas.push({ dia:d, sem:new Date(d + 'T12:00:00Z').getUTCDay(), x:M.get(d) || null });
+  const qd = f.quadro || {}, iniQ = w => { const p = qd[w]?.[0]; return p ? hmMinEsp(p.split('-')[0]) : null; };
+  const T = { trab:0, prev:0, abono:0, saldo:0, dias:0, oc:0, atrasos:0, manuais:0, alm:[] };
+  const lin = linhas.map(({ dia, sem, x }) => { const b = x?.batidas || [], mn = x?.manuais || [];
+    const cel = i => b[i] ? `${b[i]}${mn[i] ? ' <span title="Batida lançada à mão no sistema de ponto (m)" style="color:#b88600">✎</span>' : ''}` : '';
+    const alm = b.length >= 4 ? hmMinEsp(b[2]) - hmMinEsp(b[1]) : null, atr = b.length && iniQ(sem) != null && hmMinEsp(b[0]) > iniQ(sem) + 5;
+    if (x) { T.trab += x.trabalhadas_min || 0; T.prev += x.previstas_min || 0; T.abono += x.abono_min || 0; T.saldo += x.saldo_min || 0; if (b.length) T.dias++; if (x.ocorrencia) T.oc++; if (atr) T.atrasos++; T.manuais += mn.filter(Boolean).length; if (alm != null) T.alm.push(alm); }
+    return { dia, sem, x, b, cel, alm, atr };
+  });
+  const media = a => a.length ? a.reduce((t, v) => t + v, 0) / a.length : null;
+  $c.innerHTML = `<div class="painel" style="margin:0 0 10px"><div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">
+      <div><b style="font-size:16px">${esc(f.pessoa)}</b><div class="info">${[f.cargo, f.admissao ? `admissão ${dataBR(f.admissao)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="info">Quadro: ${[1, 2, 3, 4, 5].map(w => qd[w] ? `${DIAS_SEM_ESP[w]} ${qd[w].join(' / ')}` : '').filter(Boolean).join(' · ') || '–'}</div>
+      <span style="flex:1"></span>
+      <label class="info">One-on-One ${pode('ponto', 'editar') ? `<select id="es-v"><option value="">— sem vínculo —</option>${F.pessoas_oo.map(p => `<option value="${p.id}" ${f.pessoa_id === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`
+        : `<b>${esc(F.folhas.find(x => x.pessoa === f.pessoa)?.pessoa_oo || 'sem vínculo')}</b>`}</label>
+      ${botoesExp('es')}</div>
+    <div class="info" style="margin-top:4px">Folha carregada: ${dataBR(f.periodo_ini)} a ${dataBR(f.periodo_fim)}${f.arquivo ? ` · ${esc(f.arquivo)}` : ''}. O vínculo com o One-on-One liga o ponto à ficha de Desempenho do time.</div></div>
+    <div class="dp-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 10px">
+      ${[['Dias com batida', fmtN(T.dias), ''], ['Trabalhadas', minHMEsp(T.trab), `previstas ${minHMEsp(T.prev)}`], ['Saldo do período', minHMEsp(T.saldo), T.abono ? `abono ${minHMEsp(T.abono)}` : ''],
+        ['Entradas depois do quadro', fmtN(T.atrasos), 'mais de 5 min'], ['Almoço médio', minHMEsp(media(T.alm) == null ? null : Math.round(media(T.alm))), ''], ['Batidas à mão (m)', fmtN(T.manuais), '']]
+        .map(([l, v, d]) => `<div class="rr-tile" style="--c:#02285a"><span>${l}</span><b>${v || '–'}</b><small>${d}</small></div>`).join('')}</div>
+    <div style="overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="tab-full" style="font-size:12.5px"><thead><tr><th>Dia</th><th></th><th>Entrada</th><th>Saída almoço</th><th>Volta</th><th>Saída</th><th>Outras</th><th>Almoço</th><th>Trabalhadas</th><th>Previstas</th><th>Abono</th><th>Saldo</th><th style="text-align:left">Ocorrência</th></tr></thead><tbody>
+      ${lin.map(l => { const fds = l.sem === 0 || l.sem === 6, x = l.x, sd = x?.saldo_min;
+        return `<tr style="${fds ? 'background:#f6f7f9;color:#8a93a3' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${DIAS_SEM_ESP[l.sem]}</td>
+          <td style="${l.atr ? 'color:#a11d1d;font-weight:700' : ''}" title="${l.atr ? 'Depois do horário do quadro' : ''}">${l.cel(0)}</td><td>${l.b.length >= 3 ? l.cel(1) : ''}</td><td>${l.b.length >= 3 ? l.cel(2) : ''}</td>
+          <td>${l.b.length >= 4 ? l.cel(3) : l.b.length === 2 ? l.cel(1) : ''}</td><td>${l.b.length > 4 ? l.b.slice(4).join(' ') : l.b.length === 3 ? `<span title="Número ímpar de batidas" style="color:#a11d1d">⚠ ${l.b.length} batidas</span>` : ''}</td>
+          <td>${l.alm != null ? minHMEsp(l.alm) : ''}</td><td>${minHMEsp(x?.trabalhadas_min)}</td><td>${minHMEsp(x?.previstas_min)}</td><td>${minHMEsp(x?.abono_min)}</td>
+          <td style="font-weight:700;color:${sd == null ? '' : sd < 0 ? '#a11d1d' : sd >= 30 ? '#8a4b00' : '#1b6e3e'}">${minHMEsp(sd)}</td><td style="text-align:left;white-space:normal">${esc(x?.ocorrencia || '')}</td></tr>`; }).join('')}
+      <tr style="font-weight:800;background:#eef2f8"><td colspan="8">Total do período</td><td>${minHMEsp(T.trab)}</td><td>${minHMEsp(T.prev)}</td><td>${minHMEsp(T.abono)}</td><td>${minHMEsp(T.saldo)}</td><td></td></tr></tbody></table></div>
+    <div class="info" style="margin-top:6px">✎ = batida lançada à mão no sistema de ponto (marcada "(m)" no relatório). Entrada em vermelho = mais de 5 min depois do horário do quadro de horários do relatório (confira se o quadro está atualizado). Saldo: verde em dia, marrom ≥ 30 min a mais, vermelho negativo.</div>`;
+  document.getElementById('es-v')?.addEventListener('change', async e => { try { await apiEsp('/ponto/folha/vinculo', { pessoa:f.pessoa, pessoa_id:Number(e.target.value) || null }); avisar('Vínculo salvo'); const ff = F.folhas.find(x => x.pessoa === f.pessoa); if (ff) ff.pessoa_id = Number(e.target.value) || null; }
+    catch (er) { if (er instanceof SemSessao) throw er; avisar(er.message, true); } });
+  ligaExp($c, 'es', fmt => ({ nome:`espelho_ponto_${f.pessoa.replace(/\s+/g, '_')}_${s.ini}_${s.fim}`, titulo:`Espelho de ponto · ${f.pessoa}`, sub:`${dataBR(s.ini)} a ${dataBR(s.fim)}${f.cargo ? ` · ${f.cargo}` : ''}`,
+    cab:['Dia', 'Sem.', 'Entrada', 'Saída almoço', 'Volta', 'Saída', 'Outras', 'Almoço', 'Trabalhadas', 'Previstas', 'Abono', 'Saldo', 'Ocorrência'],
+    linhas:[...lin.map(l => { const b = l.b; return [dataBR(l.dia), DIAS_SEM_ESP[l.sem], b[0] || '', b.length >= 3 ? b[1] : '', b.length >= 3 ? b[2] : '', b.length >= 4 ? b[3] : b.length === 2 ? b[1] : '', b.slice(4).join(' '),
+      l.alm != null ? minHMEsp(l.alm) : '', minHMEsp(l.x?.trabalhadas_min), minHMEsp(l.x?.previstas_min), minHMEsp(l.x?.abono_min), minHMEsp(l.x?.saldo_min), l.x?.ocorrencia || '']; }),
+      ['Total', '', '', '', '', '', '', '', minHMEsp(T.trab), minHMEsp(T.prev), minHMEsp(T.abono), minHMEsp(T.saldo), '']] }));
 }
 function baixarCsv(nome, L){
   const csv = '﻿' + L.map(l => l.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -15054,7 +15186,10 @@ const CSS_DP = `
   .dp-2c{display:grid;grid-template-columns:1fr 1fr;gap:10px} @media (max-width:900px){ .dp-2c{grid-template-columns:1fr} .dp-reg{grid-template-columns:1fr} .dp-reg .v{text-align:left} }
   .dp-cab{display:flex;gap:14px;align-items:center} .dp-cab img{width:58px;height:58px;border-radius:50%;object-fit:cover} .dp-cab .nome{font-size:20px;font-weight:800;color:#02285a}
   .dp-big{font-size:40px;font-weight:900;color:#02285a;line-height:1}
-  .dp-dep td{padding:4px 6px;border-bottom:1px solid #eef0f4;font-size:12.5px} .dp-dep select{max-width:230px}`;
+  .dp-dep td{padding:4px 6px;border-bottom:1px solid #eef0f4;font-size:12.5px} .dp-dep select{max-width:230px}
+  .dp-mini td.q4{color:#145c32;font-weight:700} .dp-mini td.q1{color:#8a1212;font-weight:700}`;
+// minutos entre ponto e Seenc: até 15 bom, até 30 atenção, acima disso vermelho
+const corPontoDP = v => v == null ? '' : v <= 15 ? 'q4' : v > 30 ? 'q1' : '';
 const ROT_TIPO_DP = { separacao:'Separação', conferencia:'Conferência', alocacao:'Alocação', movimentacao:'Movimentação', inventario:'Inventário' };
 const hmDP = m => m == null || !isFinite(m) ? '–' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 const minTxtDP = m => m == null || !isFinite(m) ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}` : `${Math.round(m)} min`;
@@ -15081,7 +15216,11 @@ function demoDP(ini, fim, ri, rf){
     return { chave:`oo:${i}`, nome, pessoa_id:i < 8 ? i : null, funcao:['Separador', 'Conferente', 'Auxiliar de logística'][i % 3], admissao:addDias(hojeBRT(), -Math.round(30 + r(i, 1) * 900)), foto:null,
       operadores:i === 1 ? ['Davi Souza', 'Davi S', 'Davi Cacal'] : [nome], acoes, ondas:{ DIGOS:{ ondas:Math.round(20 + r(i, 5) * 60), min:Math.round(900 + r(i, 6) * 1500), pedidos:Math.round(200 + r(i, 7) * 300), pares:600 } },
       rotina:{ dias:nd - (i === 4 ? 2 : 0), primeira:440 + r(i, 2) * 40, ultima:1015 + r(i, 3) * 35, tipo_primeira:{ separacao:nd - 2, conferencia:2 }, almoco_ini:690 + r(i, 4) * 30, almoco_fim:765 + r(i, 4) * 40, almoco_min:70 + r(i, 8) * 25, almoco_dias:nd - 1,
-        pausas_dia:r(i, 9) * 2, pausas_min_dia:r(i, 10) * 70, dias_lista:Array.from({ length:Math.min(nd, 8) }, (_, d) => ({ dia:addDias(fim, -d), p:440 + r(i, d) * 50, tp:'separacao', u:1010 + r(i, d + 1) * 40, tu:'conferencia', almoco:[700 + r(i, d) * 20, 770 + r(i, d) * 30], pausas:Math.round(r(i, d + 2) * 2) })) } }; });
+        pausas_dia:r(i, 9) * 2, pausas_min_dia:r(i, 10) * 70, almoco_fonte:i < 8 ? 'ponto' : 'estimado',
+        ponto:i < 8 ? { dias:nd, dias_sem_seenc:i === 3 ? 2 : 0, dias_sem_ponto:0, ent:8 + r(i, 11) * 30, pre_alm:3 + r(i, 12) * 15, pos_alm:4 + r(i, 13) * 25, sai:6 + r(i, 14) * 30, n_ent:nd, n_pos:nd, n_sai:nd } : null,
+        dias_lista:Array.from({ length:Math.min(nd, 8) }, (_, d) => { const pe = 420 + Math.round(r(i, d) * 15), p0 = pe + Math.round(5 + r(i, d + 7) * 30), pv = 780 + Math.round(r(i, d + 3) * 10);
+          return { dia:addDias(fim, -d), p:p0, tp:'separacao', u:1010 + Math.round(r(i, d + 1) * 30), tu:'conferencia', almoco:[720, pv], pausas:Math.round(r(i, d + 2) * 2),
+            ponto:i < 8 ? { pe, psa:720, pv, ps:1030 + Math.round(r(i, d + 4) * 20) } : null, d_ent:i < 8 ? p0 - pe : null, d_pre:i < 8 ? 4 : null, d_pos:i < 8 ? Math.round(3 + r(i, d + 5) * 20) : null, d_sai:i < 8 ? 20 : null }; }) } }; });
   const acoes = [['sep_cross', 'Separação Cross', 'pares', 60, false], ...A.map(a => [...a, true])].map(([id, nome, un, base, idx]) => {
     const L = pessoas.filter(p => p.acoes[id] && !p.acoes[id].pequena).sort((a, b) => a.acoes[id].ritmo - b.acoes[id].ritmo); L.forEach((p, j) => { p.acoes[id].pos = L.length > 1 ? Math.round(j / (L.length - 1) * 100) : 50; p.acoes[id].rank = L.length - j; });
     const T = pessoas.filter(p => p.acoes[id]), v = T.reduce((t, p) => t + p.acoes[id].vol, 0), h = T.reduce((t, p) => t + p.acoes[id].horas, 0);
@@ -15092,7 +15231,8 @@ function demoDP(ini, fim, ri, rf){
   pessoas.forEach(p => { let t = 0, h = 0; for (const [id, x] of Object.entries(p.acoes)) if (x.pos != null) { t += x.pos * x.horas; h += x.horas; } p.indice = h ? Math.round(t / h) : null; p.indice_ref = p.indice == null ? null : Math.max(0, Math.min(100, p.indice + Math.round((r(p.nome.length, 3) - .5) * 20)));
     p.horas = Object.values(p.acoes).reduce((t, x) => t + x.horas, 0); });
   pessoas.sort((a, b) => (b.indice ?? -1) - (a.indice ?? -1));
-  return { ini, fim, ref_ini:ri || addDias(ini, -(difDiasDP(ini, fim) + 1)), ref_fim:rf || addDias(ini, -1), min_horas:8, dias_time:nd, acoes, pessoas, ondas_time:{ DIGOS:{ ondas:400, min:9800, pedidos:3100, pares:6000 } }, ponto:null, por_pessoa:true,
+  return { ini, fim, ref_ini:ri || addDias(ini, -(difDiasDP(ini, fim) + 1)), ref_fim:rf || addDias(ini, -1), min_horas:8, dias_time:nd, acoes, pessoas, ondas_time:{ DIGOS:{ ondas:400, min:9800, pedidos:3100, pares:6000 } },
+    ponto:{ pessoas:8, ent:21.4, pre_alm:9.2, pos_alm:13.8, sai:18.6, dias:8 * nd }, por_pessoa:true,
     depara:{ operadores:[{ operador:'Admin', horas:3.2, ignorar:true }, { operador:'Davi Cacal', horas:12, pessoa_id:1 }, { operador:'Davi S', horas:40, pessoa_id:1 }, { operador:'Davi Souza', horas:55, pessoa_id:1 }, ...nomes.filter(n => !n.startsWith('Davi')).map(n => ({ operador:n, horas:40 }))],
       pessoas_oo:nomes.slice(0, 8).map((n, i) => ({ id:i, nome:n, funcao:'Auxiliar' })) } };
 }
@@ -15133,7 +15273,7 @@ async function carregarDP(){
   ({ ranking:renderRankingDP, ficha:renderFichaDP, equipe:renderEquipeDP })[s.aba]();
 }
 const rodapeDP = D => `<div class="info" style="margin-top:8px">Período ${dataBR(D.ini)} a ${dataBR(D.fim)} · comparado com ${dataBR(D.ref_ini)} a ${dataBR(D.ref_fim)}. Ritmo = volume ÷ horas efetivas no Seenc (intervalos entre registros de até 30 min; não é hora de ponto).
-  Melhor, pior e posição: só quem tem ≥ ${D.min_horas} h na ação (abaixo disso aparece em cinza, "amostra pequena").${D.ponto ? '' : ' <b>Ponto ainda não carregado</b>: entrada, retorno do almoço e saída entram quando o arquivo de ponto e o de-para estiverem no portal.'}</div>`;
+  Melhor, pior e posição: só quem tem ≥ ${D.min_horas} h na ação (abaixo disso aparece em cinza, "amostra pequena").${D.ponto ? ` Ponto × Seenc: ${D.ponto.pessoas} pessoa(s) com folha de ponto ligada ao One-on-One; diferenças acima de 4 h ficam fora da média.` : ' <b>Ponto ainda não carregado</b>: suba as folhas em Apontamentos de ponto › Espelho de ponto e ligue cada uma ao One-on-One.'}</div>`;
 
 // ---- 1) Ranking (todos, com nomes: só gestão e líderes)
 function renderRankingDP(){
@@ -15149,13 +15289,15 @@ function renderRankingDP(){
       <div class="dp-kpi"><div class="l">Abaixo de 25 no índice</div><div class="v">${P.filter(p => p.indice != null && p.indice <= 25).length}</div><div class="d dp-dn">pedem atenção</div></div></div>
     <div style="overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table class="dp-tab"><thead><tr><th style="text-align:left">Pessoa</th><th title="Média das posições (0–100) nas ações, pesada pelas horas em cada uma">Índice geral</th><th>vs anterior</th><th>Horas</th>
       ${C.map(a => `<th class="g" title="${esc(a.nome)} · média do time ${n1CX(a.media)} ${a.un}/h">${esc(curtoDP(a))}<br><span style="font-weight:400;text-transform:none">${a.un}/h · média ${n1CX(a.media)}</span></th>`).join('')}
-      <th class="g">1ª bipagem</th><th>Almoço (est.)</th><th>Última</th><th>Pausas/dia</th></tr></thead><tbody>
+      <th class="g">1ª bipagem</th><th>Almoço${D.ponto ? '' : ' (est.)'}</th><th>Última</th><th>Pausas/dia</th>
+      ${D.ponto ? '<th class="g" title="Minutos, em média, entre a batida de entrada e a 1ª bipagem no Seenc">Entrada → 1ª bip.</th><th title="Volta do almoço no ponto → 1ª bipagem depois do almoço">Volta almoço → bip.</th><th title="Última bipagem do dia → batida de saída">Última bip. → saída</th>' : ''}</tr></thead><tbody>
       ${P.map((p, i) => { const R = p.rotina, casa = tempoCasaDP(p.admissao);
         return `<tr><td class="nm" data-pes="${esc(p.chave)}">${i + 1}. ${esc(p.nome)}${casa != null && casa < 60 ? `<span class="dp-tag nv" title="Admissão ${dataBR(p.admissao)}">${casa} dias</span>` : ''}${p.pessoa_id == null ? '<span class="dp-tag sv" title="Este nome do Seenc não está ligado a ninguém do One-on-One: use Unificar nomes">sem vínculo</span>' : ''}</td>
         <td><span class="dp-ind" style="--c:${corIndDP(p.indice)}"><b>${p.indice ?? '–'}</b><span class="bar"><i style="width:${p.indice ?? 0}%"></i></span></span></td>
         <td>${p.indice != null && p.indice_ref != null ? `<span class="${p.indice - p.indice_ref >= 3 ? 'dp-up' : p.indice - p.indice_ref <= -3 ? 'dp-dn' : 'dp-eq'}">${p.indice - p.indice_ref > 0 ? '+' : ''}${p.indice - p.indice_ref}</span>` : '<span class="dp-eq">–</span>'}</td>
         <td>${n1CX(p.horas)}</td>${C.map(a => cel(p, a)).join('')}
-        <td class="g">${hmDP(R?.primeira)}</td><td>${R?.almoco_ini != null ? `${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}` : '–'}</td><td>${hmDP(R?.ultima)}</td><td>${R ? n1CX(R.pausas_dia) : '–'}</td></tr>`; }).join('')}
+        <td class="g">${hmDP(R?.primeira)}</td><td>${R?.almoco_ini != null ? `${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}` : '–'}</td><td>${hmDP(R?.ultima)}</td><td>${R ? n1CX(R.pausas_dia) : '–'}</td>
+        ${D.ponto ? (R?.ponto ? ['ent', 'pos_alm', 'sai'].map((k, j) => `<td class="${j ? '' : 'g'} ${corPontoDP(R.ponto[k])}">${minTxtDP(R.ponto[k])}</td>`).join('') : '<td class="g pq" colspan="3">sem folha de ponto ligada</td>') : ''}</tr>`; }).join('')}
     </tbody></table></div>
     <div class="info" style="margin-top:6px"><span class="dp-tag" style="background:#dff3e6;color:#145c32">verde</span> 25% melhores da ação · <span class="dp-tag" style="background:#fde4e4;color:#8a1212">vermelho</span> 25% mais lentos · <i>cinza</i> = menos de ${D.min_horas} h (não entra na régua) ·
       Índice geral: média das posições (0 = mais lento, 100 = mais rápido) pesada pelas horas em cada ação. A separação entra por loja e, na Digos, por bloco. Almoço estimado = maior pausa sem registro no Seenc começando entre 10h e 15h. Clique no nome para abrir a ficha.</div>
@@ -15165,11 +15307,12 @@ function renderRankingDP(){
 async function excelRankingDP(btn){
   const D = state.dp.D; if (!D?.pessoas) return; const C = colsDP(D);
   await exportarTabela('xlsx', { nome:`ranking_desempenho_${D.ini}_${D.fim}`, titulo:'Desempenho do time · ranking', sub:`${dataBR(D.ini)} a ${dataBR(D.fim)} · comparado com ${dataBR(D.ref_ini)} a ${dataBR(D.ref_fim)}`,
-    cab:['Posição', 'Pessoa', 'Nomes no Seenc', 'Admissão', 'Índice geral', 'Índice anterior', 'Horas', ...C.flatMap(a => [`${a.nome} (${a.un}/h)`, `${a.nome} · horas`, `${a.nome} · posição`]), '1ª bipagem (média)', 'Almoço est. início', 'Almoço est. fim', 'Última bipagem (média)', 'Pausas > 30 min por dia'],
+    cab:['Posição', 'Pessoa', 'Nomes no Seenc', 'Admissão', 'Índice geral', 'Índice anterior', 'Horas', ...C.flatMap(a => [`${a.nome} (${a.un}/h)`, `${a.nome} · horas`, `${a.nome} · posição`]), '1ª bipagem (média)', 'Almoço início', 'Almoço fim', 'Última bipagem (média)', 'Pausas > 30 min por dia', 'Entrada ponto → 1ª bipagem (min)', 'Saída almoço: última bipagem → ponto (min)', 'Volta almoço → 1ª bipagem (min)', 'Última bipagem → saída ponto (min)'],
     num:[0, 4, 5, 6, ...C.flatMap((a, i) => [7 + i * 3, 8 + i * 3, 9 + i * 3])],
     linhas:D.pessoas.map((p, i) => [i + 1, p.nome, p.operadores.join(', '), p.admissao ? dataBR(p.admissao) : '', p.indice ?? '', p.indice_ref ?? '', Math.round(p.horas * 10) / 10,
       ...C.flatMap(a => { const x = p.acoes[a.id]; return x ? [Math.round(x.ritmo * 10) / 10, Math.round(x.horas * 10) / 10, x.pequena ? 'amostra pequena' : x.pos] : ['', '', '']; }),
-      hmDP(p.rotina?.primeira), hmDP(p.rotina?.almoco_ini), hmDP(p.rotina?.almoco_fim), hmDP(p.rotina?.ultima), p.rotina ? Math.round(p.rotina.pausas_dia * 10) / 10 : '']) }, btn);
+      hmDP(p.rotina?.primeira), hmDP(p.rotina?.almoco_ini), hmDP(p.rotina?.almoco_fim), hmDP(p.rotina?.ultima), p.rotina ? Math.round(p.rotina.pausas_dia * 10) / 10 : '',
+      ...['ent', 'pre_alm', 'pos_alm', 'sai'].map(k => p.rotina?.ponto?.[k] != null ? Math.round(p.rotina.ponto[k]) : '')]) }, btn);
 }
 
 // régua: pior —— média —— melhor, com o ponto da pessoa (SVG)
@@ -15191,7 +15334,10 @@ function leituraDP(p, D){
   if (fracos.length) L.push(`<b>Atenção:</b> ${fracos.slice(0, 3).map(a => `${esc(a.nome)} (${Math.abs(Math.round(varDP(p.acoes[a.id].ritmo, a.media) ?? 0))}% ${p.acoes[a.id].ritmo < a.media ? 'abaixo' : 'acima'} da média)`).join('; ')}.`);
   L.push(`<b>Versatilidade:</b> acima da média em ${acimaMedia.length} de ${C.length} ação(ões) com amostra suficiente.`);
   if (fortes.length) L.push(`<b>Sugestão de alocação:</b> priorizar ${fortes.slice(0, 2).map(a => esc(a.nome)).join(' e ')}${fracos.length ? `; em ${esc(fracos[0].nome)}, acompanhar de perto ou treinar` : ''}.`);
-  const R = p.rotina; if (R?.primeira != null) L.push(`<b>Rotina (Seenc):</b> 1ª bipagem em média às ${hmDP(R.primeira)}, última às ${hmDP(R.ultima)}${R.almoco_min != null ? `, almoço estimado de ${minTxtDP(R.almoco_min)}` : ''}${R.pausas_min_dia ? `, e ${minTxtDP(R.pausas_min_dia)} por dia em outras pausas acima de 30 min` : ''}.`);
+  const R = p.rotina;
+  if (R?.ponto?.ent != null) { const tot = (R.ponto.ent || 0) + (R.ponto.pos_alm || 0) + (R.ponto.sai || 0);
+    L.push(`<b>Ponto × Seenc:</b> ${minTxtDP(R.ponto.ent)} entre bater o ponto e a 1ª bipagem, ${minTxtDP(R.ponto.pos_alm)} na volta do almoço e ${minTxtDP(R.ponto.sai)} entre a última bipagem e a saída: <b>${minTxtDP(tot)} por dia</b> sem registro no sistema nas viradas.`); }
+  if (R?.primeira != null) L.push(`<b>Rotina (Seenc):</b> 1ª bipagem em média às ${hmDP(R.primeira)}, última às ${hmDP(R.ultima)}${R.almoco_min != null ? `, ${R.almoco_fonte === 'ponto' ? 'almoço' : 'almoço estimado'} de ${minTxtDP(R.almoco_min)}` : ''}${R.pausas_min_dia ? `, e ${minTxtDP(R.pausas_min_dia)} por dia em outras pausas acima de 30 min` : ''}.`);
   if (p.indice != null && p.indice_ref != null) L.push(`<b>Tendência:</b> índice ${p.indice} (antes ${p.indice_ref}): ${p.indice - p.indice_ref >= 3 ? 'melhorou' : p.indice - p.indice_ref <= -3 ? 'caiu' : 'estável'}.`);
   return L;
 }
@@ -15221,12 +15367,23 @@ function renderFichaDP(){
       </table>${!sepCross && !Object.keys(p.ondas || {}).length ? '<div class="info">Não separou no período.</div>' : ''}</div>
       <div class="dp-card"><h3>Rotina do dia</h3>${R ? `<table class="dp-mini">
         <tr><td>1ª bipagem (média)</td><td><b>${hmDP(R.primeira)}</b> · mais comum: ${esc(ROT_TIPO_DP[Object.entries(R.tipo_primeira || {}).sort((a, b) => b[1] - a[1])[0]?.[0]] || '–')}</td></tr>
-        <tr><td>Almoço estimado (maior pausa entre 10h e 15h)</td><td><b>${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}</b> · ${minTxtDP(R.almoco_min)} em média</td></tr>
+        <tr><td>${R.almoco_fonte === 'ponto' ? 'Almoço (batidas do ponto)' : 'Almoço estimado (maior pausa entre 10h e 15h)'}</td><td><b>${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}</b> · ${minTxtDP(R.almoco_min)} em média</td></tr>
         <tr><td>Última bipagem (média)</td><td><b>${hmDP(R.ultima)}</b></td></tr>
         <tr><td>Outras pausas &gt; 30 min</td><td><b>${n1CX(R.pausas_dia)}</b> por dia · ${minTxtDP(R.pausas_min_dia)} por dia</td></tr>
-        <tr><td>Ponto × Seenc</td><td class="info">${D.ponto ? '' : 'entra quando o ponto for carregado: entrada → 1ª bipagem, volta do almoço → 1ª bipagem depois do almoço, última bipagem → saída'}</td></tr></table>` : '<div class="info">Sem registro.</div>'}</div></div>
-    ${R?.dias_lista?.length ? `<div class="dp-card"><h3>Dia a dia (Seenc)</h3><table class="dp-mini"><tr><th>Dia</th><th>1ª bipagem</th><th>Ação</th><th>Almoço (est.)</th><th>Última</th><th>Ação</th><th>Pausas &gt; 30 min</th></tr>
-      ${R.dias_lista.slice(-23).map(d => `<tr><td>${dataBR(d.dia)}</td><td>${hmDP(d.p)}</td><td>${esc(ROT_TIPO_DP[d.tp] || d.tp || '')}</td><td>${d.almoco ? `${hmDP(d.almoco[0])}–${hmDP(d.almoco[1])}` : '–'}</td><td>${hmDP(d.u)}</td><td>${esc(ROT_TIPO_DP[d.tu] || d.tu || '')}</td><td>${d.pausas}</td></tr>`).join('')}</table></div>` : ''}
+        ${R.ponto ? `<tr><th colspan="2" style="padding-top:8px">Ponto × Seenc (média por dia)</th></tr>
+          <tr><td>Entrada no ponto → 1ª bipagem</td><td class="${corPontoDP(R.ponto.ent)}"><b>${minTxtDP(R.ponto.ent)}</b> <small>(${R.ponto.n_ent} dias)</small></td></tr>
+          <tr><td>Última bipagem → saída para o almoço</td><td class="${corPontoDP(R.ponto.pre_alm)}"><b>${minTxtDP(R.ponto.pre_alm)}</b></td></tr>
+          <tr><td>Volta do almoço → 1ª bipagem</td><td class="${corPontoDP(R.ponto.pos_alm)}"><b>${minTxtDP(R.ponto.pos_alm)}</b> <small>(${R.ponto.n_pos} dias)</small></td></tr>
+          <tr><td>Última bipagem → saída no ponto</td><td class="${corPontoDP(R.ponto.sai)}"><b>${minTxtDP(R.ponto.sai)}</b> <small>(${R.ponto.n_sai} dias)</small></td></tr>
+          <tr><td>Dias com ponto e sem nada no Seenc</td><td>${R.ponto.dias_sem_seenc ? `<b class="dp-dn">${R.ponto.dias_sem_seenc}</b> <small>(outra função ou sem registro?)</small>` : '0'}</td></tr>`
+          : `<tr><td>Ponto × Seenc</td><td class="info">${D.ponto ? 'sem folha de ponto ligada a esta pessoa (Apontamentos de ponto › Espelho de ponto)' : 'suba as folhas em Apontamentos de ponto › Espelho de ponto'}</td></tr>`}</table>` : '<div class="info">Sem registro.</div>'}</div></div>
+    ${R?.dias_lista?.length ? (R.ponto ? `<div class="dp-card"><h3>Dia a dia · ponto × Seenc</h3><table class="dp-mini"><tr><th>Dia</th><th>Entrada ponto</th><th>1ª bipagem</th><th>Δ</th><th>Almoço (ponto)</th><th>1ª bip. pós-almoço Δ</th><th>Última bipagem</th><th>Saída ponto</th><th>Δ</th><th>Ocorrência</th></tr>
+      ${R.dias_lista.slice(-23).map(d => `<tr><td>${dataBR(d.dia)}</td><td>${hmDP(d.ponto?.pe)}</td><td>${hmDP(d.p)} <small>${esc(ROT_TIPO_DP[d.tp] || '')}</small></td><td class="${corPontoDP(d.d_ent)}">${d.d_ent != null ? minTxtDP(d.d_ent) : ''}</td>
+        <td>${d.ponto?.psa != null ? `${hmDP(d.ponto.psa)}–${hmDP(d.ponto.pv)}` : ''}</td><td class="${corPontoDP(d.d_pos)}">${d.d_pos != null ? minTxtDP(d.d_pos) : ''}</td><td>${hmDP(d.u)}</td><td>${hmDP(d.ponto?.ps)}</td><td class="${corPontoDP(d.d_sai)}">${d.d_sai != null ? minTxtDP(d.d_sai) : ''}</td>
+        <td>${esc(d.ponto?.oc || (d.ponto && d.p == null ? 'sem registro no Seenc' : d.p != null && !d.ponto ? 'sem batida no ponto' : ''))}</td></tr>`).join('')}</table>
+      <div class="info">Δ = minutos entre a batida do ponto e a bipagem no Seenc. Negativo = bipou antes de bater o ponto.</div></div>`
+      : `<div class="dp-card"><h3>Dia a dia (Seenc)</h3><table class="dp-mini"><tr><th>Dia</th><th>1ª bipagem</th><th>Ação</th><th>Almoço (est.)</th><th>Última</th><th>Ação</th><th>Pausas &gt; 30 min</th></tr>
+      ${R.dias_lista.slice(-23).map(d => `<tr><td>${dataBR(d.dia)}</td><td>${hmDP(d.p)}</td><td>${esc(ROT_TIPO_DP[d.tp] || d.tp || '')}</td><td>${d.almoco ? `${hmDP(d.almoco[0])}–${hmDP(d.almoco[1])}` : '–'}</td><td>${hmDP(d.u)}</td><td>${esc(ROT_TIPO_DP[d.tu] || d.tu || '')}</td><td>${d.pausas}</td></tr>`).join('')}</table></div>`) : ''}
     <div class="dp-card dp-lei"><h3>Leitura</h3><ul>${leituraDP(p, D).map(l => `<li>${l}</li>`).join('')}</ul></div>
     ${rodapeDP(D)}</div>`;
   document.getElementById('dp-pes').onchange = e => { s.pessoa = e.target.value; renderFichaDP(); };
@@ -15259,6 +15416,7 @@ function renderEquipeDP(){
       ${kpi('Produtividade da separação', `${n1CX(sepH ? sepV / sepH : null)} <small style="font-size:13px">pares/h</small>`, dVarDP(varDP(sepH ? sepV / sepH : null, sepHR ? sepR / sepHR : null)))}
       ${kpi('Horas efetivas (todas as ações)', fmtN(Math.round(horasT)), dVarDP(varDP(horasT, horasR)))}
       ${kpi('Pessoas atuando', fmtN(pes), '<span class="dp-eq">no Seenc</span>')}
+      ${D.ponto?.ent != null ? kpi('Ponto → Seenc (por pessoa/dia)', minTxtDP((D.ponto.ent || 0) + (D.ponto.pos_alm || 0) + (D.ponto.sai || 0)), `<span class="dp-eq">entrada ${minTxtDP(D.ponto.ent)} · almoço ${minTxtDP(D.ponto.pos_alm)} · saída ${minTxtDP(D.ponto.sai)}</span>`) : ''}
       ${inv.tot?.acuracidade != null ? kpi('Acuracidade do inventário', `${n1CX(inv.tot.acuracidade * 100)}%`, inv.ref?.acuracidade != null ? `<span class="${inv.tot.acuracidade >= inv.ref.acuracidade ? 'dp-up' : 'dp-dn'}">antes ${n1CX(inv.ref.acuracidade * 100)}%</span>` : '') : ''}</div>
     <div class="dp-card"><h3>Cada ação no período</h3><table class="dp-mini"><tr><th>Ação</th><th>Volume</th><th>vs anterior</th><th>Ritmo (por hora)</th><th>vs anterior</th><th>Horas</th><th>Pessoas</th></tr>
       ${princ.filter(a => a.tot?.vol).map(a => `<tr><td><b>${esc(a.nome)}</b></td><td>${fmtN(Math.round(a.tot.vol))} ${a.un}</td><td>${dVarDP(varDP(a.tot.vol, a.ref?.vol))}</td>
@@ -15335,7 +15493,6 @@ const MENU = [
     ]},
     { id:'indicadores', titulo:'Indicadores', filhos:[
       { view:'consolidado', titulo:'Produção do time', tela:'produtividade' },
-      { view:'desempenho', titulo:'Desempenho do time', tela:'produtividade' },
       { view:'seenc', titulo:'Dados do Seenc', tela:'seenc' },
       { view:'volume',    titulo:'Volume de Pedidos', soDemo:true },
     ]},
@@ -15348,6 +15505,7 @@ const MENU = [
     { view:'dimensionamento', titulo:'Time necessário x Meta', tela:'alocacao' },
     { view:'oo', titulo:'One-on-One', tela:'oo' },
     { view:'ponto', titulo:'Apontamentos de ponto', tela:'ponto' },
+    { view:'desempenho', titulo:'Desempenho do time', tela:'produtividade' },
     { view:'testes', titulo:'Testes de perfil' },
   ]},
   { id:'impressao', titulo:'Impressão', filhos:[
