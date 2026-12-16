@@ -656,7 +656,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261215-j';
+const VERSAO_PORTAL = '20261215-k';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15032,6 +15032,286 @@ function cadastroEAN(){
     catch (e) { if (e instanceof SemSessao) throw e; avisar(`${e.message} · o cadastro desta loja pode ter ficado incompleto: envie de novo`, true); ev.target.disabled = false; prev(); } };
 }
 
+/* =================== DESEMPENHO DO TIME — fichas Ranking, One-on-one e Equipe (15/12/2026) =================== */
+// Mesmos números da Produção do time, juntados por PESSOA (de-para dos nomes do Seenc). Régua de cada ação: média do time
+// (volume ÷ horas do time), melhor e pior entre quem tem ≥ 8 h na ação. Índice geral = média das posições (0–100) pesada pelas horas.
+const CSS_DP = `
+  .dp-per{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px} .dp-per input[type=date]{padding:5px 8px;border:1px solid var(--line);border-radius:8px}
+  .dp-per .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer} .dp-per .chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .dp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 12px}
+  .dp-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px} .dp-kpi .v{font-size:24px;font-weight:800;line-height:1.1;color:#02285a} .dp-kpi .l{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+  .dp-kpi .d{font-size:12px;font-weight:700} .dp-up{color:#1b6e3e} .dp-dn{color:#a11d1d} .dp-eq{color:var(--mute)}
+  .dp-tab{border-collapse:collapse;font-size:12.5px;width:100%;background:#fff} .dp-tab th{position:sticky;top:0;background:#f4f6fa;font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;color:#566074;padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:bottom}
+  .dp-tab td{padding:5px 6px;border-bottom:1px solid #eef0f4;text-align:center;white-space:nowrap} .dp-tab td.nm{text-align:left;font-weight:700;cursor:pointer;color:#02285a} .dp-tab td.nm:hover{text-decoration:underline}
+  .dp-tab td.q4{background:#dff3e6;color:#145c32;font-weight:700} .dp-tab td.q1{background:#fde4e4;color:#8a1212;font-weight:700} .dp-tab td.pq{color:#9aa3b2;font-style:italic} .dp-tab th.g{border-left:2px solid #d5dbe5} .dp-tab td.g{border-left:2px solid #eef0f4}
+  .dp-ind{display:inline-flex;align-items:center;gap:6px} .dp-ind .bar{width:60px;height:8px;border-radius:4px;background:#eef0f4;overflow:hidden} .dp-ind .bar i{display:block;height:100%;background:var(--c)}
+  .dp-tag{display:inline-block;border-radius:99px;padding:0 6px;font-size:10.5px;font-weight:700;margin-left:4px;vertical-align:1px} .dp-tag.nv{background:#e8f0fb;color:#0b4fa8} .dp-tag.sv{background:#fff4e0;color:#8a4b00}
+  .dp-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px} .dp-card h3{margin:0 0 8px;font-size:15px;color:#02285a}
+  .dp-reg{display:grid;grid-template-columns:170px 1fr 230px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eef0f4} .dp-reg:last-child{border-bottom:0}
+  .dp-reg .n{font-weight:700;font-size:13px} .dp-reg .n small{display:block;font-weight:400;color:var(--mute);font-size:11px} .dp-reg .v{font-size:12px;text-align:right} .dp-reg .v b{font-size:15px}
+  .dp-lei{border-left:5px solid #f1c300;background:#fffbea} .dp-lei li{margin:3px 0}
+  .dp-mini{width:100%;border-collapse:collapse;font-size:12px} .dp-mini td,.dp-mini th{padding:3px 6px;border-bottom:1px solid #eef0f4;text-align:left} .dp-mini th{color:#566074;font-size:11px}
+  .dp-2c{display:grid;grid-template-columns:1fr 1fr;gap:10px} @media (max-width:900px){ .dp-2c{grid-template-columns:1fr} .dp-reg{grid-template-columns:1fr} .dp-reg .v{text-align:left} }
+  .dp-cab{display:flex;gap:14px;align-items:center} .dp-cab img{width:58px;height:58px;border-radius:50%;object-fit:cover} .dp-cab .nome{font-size:20px;font-weight:800;color:#02285a}
+  .dp-big{font-size:40px;font-weight:900;color:#02285a;line-height:1}
+  .dp-dep td{padding:4px 6px;border-bottom:1px solid #eef0f4;font-size:12.5px} .dp-dep select{max-width:230px}`;
+const ROT_TIPO_DP = { separacao:'Separação', conferencia:'Conferência', alocacao:'Alocação', movimentacao:'Movimentação', inventario:'Inventário' };
+const hmDP = m => m == null || !isFinite(m) ? '–' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const minTxtDP = m => m == null || !isFinite(m) ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}` : `${Math.round(m)} min`;
+const varDP = (a, b) => a == null || b == null || !b ? null : (a / b - 1) * 100;
+const dVarDP = (v, inv = false) => v == null || !isFinite(v) ? '<span class="dp-eq">sem comparação</span>' : `<span class="${Math.abs(v) < 2 ? 'dp-eq' : (v > 0) !== inv ? 'dp-up' : 'dp-dn'}">${v > 0 ? '▲' : v < 0 ? '▼' : '='} ${Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits:0 })}%</span>`;
+const corIndDP = v => v == null ? '#c9ced6' : v >= 75 ? '#1f8a4c' : v >= 50 ? '#7fb24a' : v >= 25 ? '#e0a400' : '#c62828';
+const tempoCasaDP = adm => { if (!adm) return null; const d = difDiasDP(adm, hojeBRT()); return d; };
+const difDiasDP = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+const txtCasaDP = adm => { const d = tempoCasaDP(adm); if (d == null) return ''; return d < 60 ? `${d} dias de casa` : d < 365 ? `${Math.round(d / 30)} meses de casa` : `${(d / 365).toLocaleString('pt-BR', { maximumFractionDigits:1 })} anos de casa`; };
+// ações que entram nas colunas do ranking (o total "Separação Cross" fica de fora: no lugar dele, as partes por loja/bloco)
+const colsDP = D => D.acoes.filter(a => a.id !== 'sep_cross' && (a.n > 0 || D.pessoas?.some(p => p.acoes[a.id])));
+const curtoDP = a => a.nome.replace('Separação Digos · Bloco ', 'Sep. Digos BL').replace('Separação Digos · sem endereço', 'Sep. Digos s/end').replace('Separação ', 'Sep. ').replace('Conferência ', 'Conf. ').replace('Movimentação', 'Movim.').replace('Inventário', 'Invent.');
+
+// ---- demonstração
+function demoDP(ini, fim, ri, rf){
+  const r = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const nomes = ['Vinicius Correa', 'Davi Souza', 'Ana Paula Lima', 'Bruno Santos', 'Carla Mendes', 'Diego Rocha', 'Elaine Costa', 'Fabio Nunes', 'Gabriel Alves', 'Helena Dias'];
+  const A = [['sep_DIGOS_1', 'Separação Digos · Bloco 1', 'pares', 70], ['sep_DIGOS_2', 'Separação Digos · Bloco 2', 'pares', 64], ['sep_DIGOS_4', 'Separação Digos · Bloco 4', 'pares', 38], ['sep_CACAL', 'Separação Cacal', 'pares', 58], ['sep_DROSA', "Separação D'Rosa", 'pares', 55],
+    ['sep_full', 'Separação FULL', 'pares', 95], ['conf_cross', 'Conferência Cross', 'pares', 120], ['conf_full', 'Conferência FULL', 'pares', 160], ['alocacao', 'Alocação', 'unidades', 110], ['movimentacao', 'Movimentação', 'pares', 80], ['inventario', 'Inventário', 'itens', 45]];
+  const nd = Math.max(1, Math.round(difDiasDP(ini, fim) * 5 / 7) + 1);
+  const pessoas = nomes.map((nome, i) => { const acoes = {};
+    A.forEach(([id, , , base], k) => { if (r(i, k) < .45) return; const h = Math.round((2 + r(i, k + 9) * 38) * nd / 20 * 10) / 10, rit = base * (.7 + r(i + 3, k) * .6);
+      acoes[id] = { vol:Math.round(h * rit), horas:h, dias:Math.min(nd, Math.ceil(h / 5)), pedidos:Math.round(h * rit / 1.4), ritmo:rit, ritmo_ref:rit * (.9 + r(i, k + 4) * .2), horas_ref:h * .9, pequena:h < 8 }; });
+    return { chave:`oo:${i}`, nome, pessoa_id:i < 8 ? i : null, funcao:['Separador', 'Conferente', 'Auxiliar de logística'][i % 3], admissao:addDias(hojeBRT(), -Math.round(30 + r(i, 1) * 900)), foto:null,
+      operadores:i === 1 ? ['Davi Souza', 'Davi S', 'Davi Cacal'] : [nome], acoes, ondas:{ DIGOS:{ ondas:Math.round(20 + r(i, 5) * 60), min:Math.round(900 + r(i, 6) * 1500), pedidos:Math.round(200 + r(i, 7) * 300), pares:600 } },
+      rotina:{ dias:nd - (i === 4 ? 2 : 0), primeira:440 + r(i, 2) * 40, ultima:1015 + r(i, 3) * 35, tipo_primeira:{ separacao:nd - 2, conferencia:2 }, almoco_ini:690 + r(i, 4) * 30, almoco_fim:765 + r(i, 4) * 40, almoco_min:70 + r(i, 8) * 25, almoco_dias:nd - 1,
+        pausas_dia:r(i, 9) * 2, pausas_min_dia:r(i, 10) * 70, dias_lista:Array.from({ length:Math.min(nd, 8) }, (_, d) => ({ dia:addDias(fim, -d), p:440 + r(i, d) * 50, tp:'separacao', u:1010 + r(i, d + 1) * 40, tu:'conferencia', almoco:[700 + r(i, d) * 20, 770 + r(i, d) * 30], pausas:Math.round(r(i, d + 2) * 2) })) } }; });
+  const acoes = [['sep_cross', 'Separação Cross', 'pares', 60, false], ...A.map(a => [...a, true])].map(([id, nome, un, base, idx]) => {
+    const L = pessoas.filter(p => p.acoes[id] && !p.acoes[id].pequena).sort((a, b) => a.acoes[id].ritmo - b.acoes[id].ritmo); L.forEach((p, j) => { p.acoes[id].pos = L.length > 1 ? Math.round(j / (L.length - 1) * 100) : 50; p.acoes[id].rank = L.length - j; });
+    const T = pessoas.filter(p => p.acoes[id]), v = T.reduce((t, p) => t + p.acoes[id].vol, 0), h = T.reduce((t, p) => t + p.acoes[id].horas, 0);
+    return { id, nome, un, indice:idx, seg:/^sep_(DIGOS|CACAL|DROSA)/.test(id), tot:{ vol:id === 'sep_cross' ? Math.round(base * 600 * nd / 20) : v, horas:id === 'sep_cross' ? 10 * nd : h, operadores:T.length, dias:nd, acuracidade:id === 'inventario' ? .962 : null, onda_min:id === 'sep_cross' ? 24.5 : null, pedidos:Math.round(v / 1.4) },
+      ref:{ vol:Math.round((id === 'sep_cross' ? base * 600 * nd / 20 : v) * .93), horas:(id === 'sep_cross' ? 10 * nd : h) * .97, operadores:T.length, acuracidade:id === 'inventario' ? .951 : null }, media:h ? v / h : base, melhor:L.length ? L[L.length - 1].acoes[id].ritmo : null,
+      pior:L.length ? L[0].acoes[id].ritmo : null, n:L.length, media_ref:(h ? v / h : base) * .96,
+      serie:Array.from({ length:nd }, (_, d) => ({ dia:addDias(ini, Math.round(d * 7 / 5)), vol:Math.round(base * 30 * (.8 + r(d, base) * .4)), horas:8 + r(d, 2) * 4 })) }; });
+  pessoas.forEach(p => { let t = 0, h = 0; for (const [id, x] of Object.entries(p.acoes)) if (x.pos != null) { t += x.pos * x.horas; h += x.horas; } p.indice = h ? Math.round(t / h) : null; p.indice_ref = p.indice == null ? null : Math.max(0, Math.min(100, p.indice + Math.round((r(p.nome.length, 3) - .5) * 20)));
+    p.horas = Object.values(p.acoes).reduce((t, x) => t + x.horas, 0); });
+  pessoas.sort((a, b) => (b.indice ?? -1) - (a.indice ?? -1));
+  return { ini, fim, ref_ini:ri || addDias(ini, -(difDiasDP(ini, fim) + 1)), ref_fim:rf || addDias(ini, -1), min_horas:8, dias_time:nd, acoes, pessoas, ondas_time:{ DIGOS:{ ondas:400, min:9800, pedidos:3100, pares:6000 } }, ponto:null, por_pessoa:true,
+    depara:{ operadores:[{ operador:'Admin', horas:3.2, ignorar:true }, { operador:'Davi Cacal', horas:12, pessoa_id:1 }, { operador:'Davi S', horas:40, pessoa_id:1 }, { operador:'Davi Souza', horas:55, pessoa_id:1 }, ...nomes.filter(n => !n.startsWith('Davi')).map(n => ({ operador:n, horas:40 }))],
+      pessoas_oo:nomes.slice(0, 8).map((n, i) => ({ id:i, nome:n, funcao:'Auxiliar' })) } };
+}
+
+// ---- tela
+function telaDP(){
+  if (!document.getElementById('css-dp')) { const st = document.createElement('style'); st.id = 'css-dp'; st.textContent = CSS_DP; document.head.appendChild(st); }
+  const s = state.dp ||= { aba:'ranking', ini:addDias(hojeBRT(), -29), fim:hojeBRT(), ri:'', rf:'', pessoa:null, D:null };
+  const podeP = pode('produtividade', 'editar') || pode('pessoas', 'editar');
+  if (!podeP) s.aba = 'equipe';
+  const ABAS = [...(podeP ? [['ranking', '🏆 Ranking'], ['ficha', '👤 Ficha individual (one-on-one)']] : []), ['equipe', '📊 Equipe (resultado do time)']];
+  const atalho = (rot, a, b) => `<span class="chip ${s.ini === a && s.fim === b ? 'on' : ''}" data-per="${a}|${b}">${rot}</span>`;
+  const h = hojeBRT(), m1 = h.slice(0, 8) + '01', mp1 = addDias(m1, -1).slice(0, 8) + '01';
+  $app.innerHTML = `<div class="barra"><h2>Desempenho do time</h2><span class="info">Ranking, ficha individual e resultado do time · mesmos números da Produção do time</span><span style="flex:1"></span>
+      <button class="btn" id="dp-imp">🖨 Imprimir A4</button>${s.aba === 'ranking' ? '<button class="btn" id="dp-xls">⇩ Excel</button><button class="btn" id="dp-dep">🔗 Unificar nomes (de-para)</button>' : ''}</div>
+    <div class="abas" style="margin:0 0 8px">${ABAS.map(([k, t]) => `<button data-dpa="${k}" class="${s.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="dp-per">Período <input type="date" id="dp-ini" value="${s.ini}" max="${h}"> a <input type="date" id="dp-fim" value="${s.fim}" max="${h}">
+      ${atalho('7 dias', addDias(h, -6), h)}${atalho('30 dias', addDias(h, -29), h)}${atalho('Este mês', m1, h)}${atalho('Mês passado', mp1, addDias(m1, -1))}
+      <span class="info" style="margin-left:10px">comparar com</span> <input type="date" id="dp-ri" value="${s.ri}"> a <input type="date" id="dp-rf" value="${s.rf}"><span class="info">(vazio = o mesmo nº de dias logo antes)</span></div>
+    <div id="dp-c"><div class="carregando">Carregando…</div></div>`;
+  document.querySelectorAll('[data-dpa]').forEach(b => b.onclick = () => { s.aba = b.dataset.dpa; telaDP(); });
+  document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { [s.ini, s.fim] = b.dataset.per.split('|'); s.D = null; telaDP(); });
+  const muda = () => { const a = document.getElementById('dp-ini').value, b = document.getElementById('dp-fim').value; if (!a || !b || a > b) return;
+    s.ini = a; s.fim = b; s.ri = document.getElementById('dp-ri').value; s.rf = document.getElementById('dp-rf').value; if ((s.ri && !s.rf) || (!s.ri && s.rf)) return; s.D = null; telaDP(); };
+  ['dp-ini', 'dp-fim', 'dp-ri', 'dp-rf'].forEach(id => document.getElementById(id).onchange = muda);
+  document.getElementById('dp-imp').onclick = () => imprimirDP();
+  document.getElementById('dp-xls')?.addEventListener('click', ev => excelRankingDP(ev.target));
+  document.getElementById('dp-dep')?.addEventListener('click', () => deparaDP());
+  carregarDP();
+}
+async function carregarDP(){
+  const s = state.dp, $c = document.getElementById('dp-c'), chave = `${s.ini}|${s.fim}|${s.ri}|${s.rf}`;
+  if (!s.D || s.chave !== chave) {
+    try { s.D = DEMO ? demoDP(s.ini, s.fim, s.ri, s.rf) : await api(`/desempenho?ini=${s.ini}&fim=${s.fim}${s.ri && s.rf ? `&ref_ini=${s.ri}&ref_fim=${s.rf}` : ''}`); s.chave = chave; }
+    catch (e) { if (e instanceof SemSessao) throw e; if ($c) $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  }
+  if (!document.getElementById('dp-c')) return;
+  ({ ranking:renderRankingDP, ficha:renderFichaDP, equipe:renderEquipeDP })[s.aba]();
+}
+const rodapeDP = D => `<div class="info" style="margin-top:8px">Período ${dataBR(D.ini)} a ${dataBR(D.fim)} · comparado com ${dataBR(D.ref_ini)} a ${dataBR(D.ref_fim)}. Ritmo = volume ÷ horas efetivas no Seenc (intervalos entre registros de até 30 min; não é hora de ponto).
+  Melhor, pior e posição: só quem tem ≥ ${D.min_horas} h na ação (abaixo disso aparece em cinza, "amostra pequena").${D.ponto ? '' : ' <b>Ponto ainda não carregado</b>: entrada, retorno do almoço e saída entram quando o arquivo de ponto e o de-para estiverem no portal.'}</div>`;
+
+// ---- 1) Ranking (todos, com nomes: só gestão e líderes)
+function renderRankingDP(){
+  const D = state.dp.D, $c = document.getElementById('dp-c'), C = colsDP(D), P = D.pessoas || [];
+  const semV = P.filter(p => p.pessoa_id == null).length;
+  const cel = (p, a) => { const x = p.acoes[a.id]; if (!x) return '<td class="g"></td>';
+    const cls = x.pequena ? 'pq' : x.pos >= 75 ? 'q4' : x.pos <= 25 ? 'q1' : '';
+    return `<td class="g ${cls}" title="${esc(a.nome)}: ${n1CX(x.ritmo)} ${a.un}/h · ${n1CX(x.horas)} h${x.pequena ? ' · amostra pequena' : ` · ${x.rank}º de ${a.n} · posição ${x.pos}`}">${n1CX(x.ritmo)}${x.pequena ? '' : `<br><small>${x.rank}º/${a.n}</small>`}</td>`; };
+  $c.innerHTML = `<div id="dp-print">
+    <div class="dp-kpis"><div class="dp-kpi"><div class="l">Pessoas no período</div><div class="v">${fmtN(P.length)}</div><div class="d dp-eq">${semV ? `${semV} sem vínculo no one-on-one` : 'todas com vínculo'}</div></div>
+      <div class="dp-kpi"><div class="l">Dias com dados do Seenc</div><div class="v">${fmtN(D.dias_time)}</div><div class="d dp-eq">no período</div></div>
+      <div class="dp-kpi"><div class="l">Acima de 75 no índice</div><div class="v">${P.filter(p => p.indice >= 75).length}</div><div class="d dp-up">referências</div></div>
+      <div class="dp-kpi"><div class="l">Abaixo de 25 no índice</div><div class="v">${P.filter(p => p.indice != null && p.indice <= 25).length}</div><div class="d dp-dn">pedem atenção</div></div></div>
+    <div style="overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table class="dp-tab"><thead><tr><th style="text-align:left">Pessoa</th><th title="Média das posições (0–100) nas ações, pesada pelas horas em cada uma">Índice geral</th><th>vs anterior</th><th>Horas</th>
+      ${C.map(a => `<th class="g" title="${esc(a.nome)} · média do time ${n1CX(a.media)} ${a.un}/h">${esc(curtoDP(a))}<br><span style="font-weight:400;text-transform:none">${a.un}/h · média ${n1CX(a.media)}</span></th>`).join('')}
+      <th class="g">1ª bipagem</th><th>Almoço (est.)</th><th>Última</th><th>Pausas/dia</th></tr></thead><tbody>
+      ${P.map((p, i) => { const R = p.rotina, casa = tempoCasaDP(p.admissao);
+        return `<tr><td class="nm" data-pes="${esc(p.chave)}">${i + 1}. ${esc(p.nome)}${casa != null && casa < 60 ? `<span class="dp-tag nv" title="Admissão ${dataBR(p.admissao)}">${casa} dias</span>` : ''}${p.pessoa_id == null ? '<span class="dp-tag sv" title="Este nome do Seenc não está ligado a ninguém do One-on-One: use Unificar nomes">sem vínculo</span>' : ''}</td>
+        <td><span class="dp-ind" style="--c:${corIndDP(p.indice)}"><b>${p.indice ?? '–'}</b><span class="bar"><i style="width:${p.indice ?? 0}%"></i></span></span></td>
+        <td>${p.indice != null && p.indice_ref != null ? `<span class="${p.indice - p.indice_ref >= 3 ? 'dp-up' : p.indice - p.indice_ref <= -3 ? 'dp-dn' : 'dp-eq'}">${p.indice - p.indice_ref > 0 ? '+' : ''}${p.indice - p.indice_ref}</span>` : '<span class="dp-eq">–</span>'}</td>
+        <td>${n1CX(p.horas)}</td>${C.map(a => cel(p, a)).join('')}
+        <td class="g">${hmDP(R?.primeira)}</td><td>${R?.almoco_ini != null ? `${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}` : '–'}</td><td>${hmDP(R?.ultima)}</td><td>${R ? n1CX(R.pausas_dia) : '–'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="info" style="margin-top:6px"><span class="dp-tag" style="background:#dff3e6;color:#145c32">verde</span> 25% melhores da ação · <span class="dp-tag" style="background:#fde4e4;color:#8a1212">vermelho</span> 25% mais lentos · <i>cinza</i> = menos de ${D.min_horas} h (não entra na régua) ·
+      Índice geral: média das posições (0 = mais lento, 100 = mais rápido) pesada pelas horas em cada ação. A separação entra por loja e, na Digos, por bloco. Almoço estimado = maior pausa sem registro no Seenc começando entre 10h e 15h. Clique no nome para abrir a ficha.</div>
+    ${rodapeDP(D)}</div>`;
+  $c.querySelectorAll('[data-pes]').forEach(td => td.onclick = () => { state.dp.pessoa = td.dataset.pes; state.dp.aba = 'ficha'; telaDP(); });
+}
+async function excelRankingDP(btn){
+  const D = state.dp.D; if (!D?.pessoas) return; const C = colsDP(D);
+  await exportarTabela('xlsx', { nome:`ranking_desempenho_${D.ini}_${D.fim}`, titulo:'Desempenho do time · ranking', sub:`${dataBR(D.ini)} a ${dataBR(D.fim)} · comparado com ${dataBR(D.ref_ini)} a ${dataBR(D.ref_fim)}`,
+    cab:['Posição', 'Pessoa', 'Nomes no Seenc', 'Admissão', 'Índice geral', 'Índice anterior', 'Horas', ...C.flatMap(a => [`${a.nome} (${a.un}/h)`, `${a.nome} · horas`, `${a.nome} · posição`]), '1ª bipagem (média)', 'Almoço est. início', 'Almoço est. fim', 'Última bipagem (média)', 'Pausas > 30 min por dia'],
+    num:[0, 4, 5, 6, ...C.flatMap((a, i) => [7 + i * 3, 8 + i * 3, 9 + i * 3])],
+    linhas:D.pessoas.map((p, i) => [i + 1, p.nome, p.operadores.join(', '), p.admissao ? dataBR(p.admissao) : '', p.indice ?? '', p.indice_ref ?? '', Math.round(p.horas * 10) / 10,
+      ...C.flatMap(a => { const x = p.acoes[a.id]; return x ? [Math.round(x.ritmo * 10) / 10, Math.round(x.horas * 10) / 10, x.pequena ? 'amostra pequena' : x.pos] : ['', '', '']; }),
+      hmDP(p.rotina?.primeira), hmDP(p.rotina?.almoco_ini), hmDP(p.rotina?.almoco_fim), hmDP(p.rotina?.ultima), p.rotina ? Math.round(p.rotina.pausas_dia * 10) / 10 : '']) }, btn);
+}
+
+// régua: pior —— média —— melhor, com o ponto da pessoa (SVG)
+function reguaDP(x, a){
+  const lo = Math.min(a.pior ?? x.ritmo, x.ritmo, a.media ?? x.ritmo), hi = Math.max(a.melhor ?? x.ritmo, x.ritmo, a.media ?? x.ritmo), W = 300, P = v => 12 + (hi > lo ? (v - lo) / (hi - lo) : .5) * (W - 24);
+  return `<svg viewBox="0 0 ${W} 38" style="width:100%;max-width:420px;height:38px">
+    <line x1="12" x2="${W - 12}" y1="16" y2="16" stroke="#d5dbe5" stroke-width="6" stroke-linecap="round"/>
+    ${a.pior != null ? `<circle cx="${P(a.pior)}" cy="16" r="4" fill="#c62828"/><text x="${P(a.pior)}" y="34" font-size="9" text-anchor="middle" fill="#8a1212">pior ${n1CX(a.pior)}</text>` : ''}
+    ${a.melhor != null ? `<circle cx="${P(a.melhor)}" cy="16" r="4" fill="#1f8a4c"/><text x="${P(a.melhor)}" y="34" font-size="9" text-anchor="middle" fill="#145c32">melhor ${n1CX(a.melhor)}</text>` : ''}
+    ${a.media != null ? `<line x1="${P(a.media)}" x2="${P(a.media)}" y1="8" y2="24" stroke="#02285a" stroke-width="2"/><text x="${P(a.media)}" y="6" font-size="9" text-anchor="middle" fill="#02285a">média ${n1CX(a.media)}</text>` : ''}
+    <path d="M${P(x.ritmo)} 9 l6 -8 h-12z" fill="${x.pequena ? '#9aa3b2' : '#f1c300'}" stroke="#02285a" stroke-width="1"/><circle cx="${P(x.ritmo)}" cy="16" r="6" fill="${x.pequena ? '#9aa3b2' : '#f1c300'}" stroke="#02285a" stroke-width="2"/></svg>`;
+}
+// leitura automática da ficha
+function leituraDP(p, D){
+  const C = colsDP(D).filter(a => p.acoes[a.id] && !p.acoes[a.id].pequena), L = [];
+  const fortes = C.filter(a => p.acoes[a.id].pos >= 60).sort((a, b) => p.acoes[b.id].pos - p.acoes[a.id].pos), fracos = C.filter(a => p.acoes[a.id].pos <= 35).sort((a, b) => p.acoes[a.id].pos - p.acoes[b.id].pos);
+  const acimaMedia = C.filter(a => a.media && p.acoes[a.id].ritmo >= a.media);
+  if (fortes.length) L.push(`<b>Pontos fortes:</b> ${fortes.slice(0, 3).map(a => `${esc(a.nome)} (${p.acoes[a.id].rank}º de ${a.n}, ${dVarDP(varDP(p.acoes[a.id].ritmo, a.media)).replace(/<[^>]+>/g, '')} vs média)`).join('; ')}.`);
+  if (fracos.length) L.push(`<b>Atenção:</b> ${fracos.slice(0, 3).map(a => `${esc(a.nome)} (${Math.abs(Math.round(varDP(p.acoes[a.id].ritmo, a.media) ?? 0))}% ${p.acoes[a.id].ritmo < a.media ? 'abaixo' : 'acima'} da média)`).join('; ')}.`);
+  L.push(`<b>Versatilidade:</b> acima da média em ${acimaMedia.length} de ${C.length} ação(ões) com amostra suficiente.`);
+  if (fortes.length) L.push(`<b>Sugestão de alocação:</b> priorizar ${fortes.slice(0, 2).map(a => esc(a.nome)).join(' e ')}${fracos.length ? `; em ${esc(fracos[0].nome)}, acompanhar de perto ou treinar` : ''}.`);
+  const R = p.rotina; if (R?.primeira != null) L.push(`<b>Rotina (Seenc):</b> 1ª bipagem em média às ${hmDP(R.primeira)}, última às ${hmDP(R.ultima)}${R.almoco_min != null ? `, almoço estimado de ${minTxtDP(R.almoco_min)}` : ''}${R.pausas_min_dia ? `, e ${minTxtDP(R.pausas_min_dia)} por dia em outras pausas acima de 30 min` : ''}.`);
+  if (p.indice != null && p.indice_ref != null) L.push(`<b>Tendência:</b> índice ${p.indice} (antes ${p.indice_ref}): ${p.indice - p.indice_ref >= 3 ? 'melhorou' : p.indice - p.indice_ref <= -3 ? 'caiu' : 'estável'}.`);
+  return L;
+}
+// ---- 2) Ficha individual (one-on-one): sem o nome de mais ninguém
+function renderFichaDP(){
+  const s = state.dp, D = s.D, $c = document.getElementById('dp-c'), P = D.pessoas || [];
+  if (!P.length) { $c.innerHTML = '<div class="vazio">Ninguém com registro no Seenc neste período.</div>'; return; }
+  const p = P.find(x => x.chave === s.pessoa) || P[0]; s.pessoa = p.chave;
+  const C = colsDP(D).filter(a => p.acoes[a.id]), R = p.rotina, casa = txtCasaDP(p.admissao);
+  const sepCross = p.acoes.sep_cross, ondT = D.ondas_time || {};
+  $c.innerHTML = `<div class="dp-per">Pessoa <select id="dp-pes">${P.map(x => `<option value="${esc(x.chave)}" ${x.chave === p.chave ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      <span class="info">Ficha para conversa: mostra a régua do time (média, melhor e pior) <b>sem o nome de ninguém</b>.</span></div>
+    <div id="dp-print">
+    <div class="dp-card"><div class="dp-cab">${p.foto ? `<img src="${p.foto}" alt="">` : ''}<div style="flex:1"><div class="nome">${esc(p.nome)}</div>
+        <div class="info">${[p.funcao, p.admissao ? `admissão ${dataBR(p.admissao)} (${casa})` : 'sem data de admissão (ligue ao One-on-One)', `nomes no Seenc: ${p.operadores.join(', ')}`].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="info">${dataBR(D.ini)} a ${dataBR(D.fim)} · ${fmtN(R?.dias || 0)} dia(s) com registro no Seenc de ${fmtN(D.dias_time)} dia(s) com dados do time · ${n1CX(p.horas)} h efetivas</div></div>
+      <div style="text-align:center"><div class="info">Índice geral</div><div class="dp-big" style="color:${corIndDP(p.indice)}">${p.indice ?? '–'}</div><div class="info">${p.indice_ref != null && p.indice != null ? `antes: ${p.indice_ref}` : 'de 0 a 100'}</div></div></div></div>
+    <div class="dp-card"><h3>Ritmo em cada ação × time</h3>
+      ${C.map(a => { const x = p.acoes[a.id];
+        return `<div class="dp-reg"><div class="n">${esc(a.nome)}<small>${n1CX(x.horas)} h · ${fmtN(Math.round(x.vol))} ${a.un}</small></div><div>${reguaDP(x, a)}</div>
+          <div class="v"><b>${n1CX(x.ritmo)}</b> ${a.un}/h · ${x.pequena ? '<i class="dp-eq">amostra pequena (&lt; ' + D.min_horas + ' h)</i>' : `<b>${x.rank}º de ${a.n}</b>`}<br>${dVarDP(varDP(x.ritmo, a.media))} vs média · antes ${n1CX(x.ritmo_ref)} ${x.ritmo_ref ? dVarDP(varDP(x.ritmo, x.ritmo_ref)) : ''}</div></div>`; }).join('') || '<div class="info">Sem ações no período.</div>'}</div>
+    <div class="dp-2c">
+      <div class="dp-card"><h3>Separação (detalhe)</h3><table class="dp-mini">
+        <tr><th></th><th>Pessoa</th><th>Time</th></tr>
+        ${sepCross ? `<tr><td>Pares por pedido (Cross)</td><td><b>${n1CX(sepCross.pedidos ? sepCross.vol / sepCross.pedidos : null)}</b></td><td>${n1CX((() => { const a = D.acoes.find(z => z.id === 'sep_cross'); return a?.tot?.pedidos ? a.tot.vol / a.tot.pedidos : null; })())}</td></tr>` : ''}
+        ${Object.entries(p.ondas || {}).map(([lj, o]) => { const t = ondT[lj]; return `<tr><td>Tempo médio por onda · ${esc(nomeLoja(lj))}</td><td><b>${minTxtDP(o.ondas ? o.min / o.ondas : null)}</b> <small>(${fmtN(o.ondas)} ondas, ${n1CX(o.ondas ? o.pedidos / o.ondas : null)} ped./onda)</small></td><td>${minTxtDP(t?.ondas ? t.min / t.ondas : null)} <small>(${n1CX(t?.ondas ? t.pedidos / t.ondas : null)} ped./onda)</small></td></tr>`; }).join('')}
+      </table>${!sepCross && !Object.keys(p.ondas || {}).length ? '<div class="info">Não separou no período.</div>' : ''}</div>
+      <div class="dp-card"><h3>Rotina do dia</h3>${R ? `<table class="dp-mini">
+        <tr><td>1ª bipagem (média)</td><td><b>${hmDP(R.primeira)}</b> · mais comum: ${esc(ROT_TIPO_DP[Object.entries(R.tipo_primeira || {}).sort((a, b) => b[1] - a[1])[0]?.[0]] || '–')}</td></tr>
+        <tr><td>Almoço estimado (maior pausa entre 10h e 15h)</td><td><b>${hmDP(R.almoco_ini)}–${hmDP(R.almoco_fim)}</b> · ${minTxtDP(R.almoco_min)} em média</td></tr>
+        <tr><td>Última bipagem (média)</td><td><b>${hmDP(R.ultima)}</b></td></tr>
+        <tr><td>Outras pausas &gt; 30 min</td><td><b>${n1CX(R.pausas_dia)}</b> por dia · ${minTxtDP(R.pausas_min_dia)} por dia</td></tr>
+        <tr><td>Ponto × Seenc</td><td class="info">${D.ponto ? '' : 'entra quando o ponto for carregado: entrada → 1ª bipagem, volta do almoço → 1ª bipagem depois do almoço, última bipagem → saída'}</td></tr></table>` : '<div class="info">Sem registro.</div>'}</div></div>
+    ${R?.dias_lista?.length ? `<div class="dp-card"><h3>Dia a dia (Seenc)</h3><table class="dp-mini"><tr><th>Dia</th><th>1ª bipagem</th><th>Ação</th><th>Almoço (est.)</th><th>Última</th><th>Ação</th><th>Pausas &gt; 30 min</th></tr>
+      ${R.dias_lista.slice(-23).map(d => `<tr><td>${dataBR(d.dia)}</td><td>${hmDP(d.p)}</td><td>${esc(ROT_TIPO_DP[d.tp] || d.tp || '')}</td><td>${d.almoco ? `${hmDP(d.almoco[0])}–${hmDP(d.almoco[1])}` : '–'}</td><td>${hmDP(d.u)}</td><td>${esc(ROT_TIPO_DP[d.tu] || d.tu || '')}</td><td>${d.pausas}</td></tr>`).join('')}</table></div>` : ''}
+    <div class="dp-card dp-lei"><h3>Leitura</h3><ul>${leituraDP(p, D).map(l => `<li>${l}</li>`).join('')}</ul></div>
+    ${rodapeDP(D)}</div>`;
+  document.getElementById('dp-pes').onchange = e => { s.pessoa = e.target.value; renderFichaDP(); };
+}
+
+// ---- 3) Equipe (para o dono): só o resultado do time, sem ranking nominal
+function renderEquipeDP(){
+  const D = state.dp.D, $c = document.getElementById('dp-c'), A = id => D.acoes.find(a => a.id === id) || { tot:{}, ref:{} };
+  const sc = A('sep_cross'), sf = A('sep_full'), sepV = (sc.tot?.vol || 0) + (sf.tot?.vol || 0), sepR = (sc.ref?.vol || 0) + (sf.ref?.vol || 0);
+  const sepH = (sc.tot?.horas || 0) + (sf.tot?.horas || 0), sepHR = (sc.ref?.horas || 0) + (sf.ref?.horas || 0);
+  const princ = D.acoes.filter(a => !a.seg);
+  const horasT = princ.reduce((t, a) => t + (a.tot?.horas || 0), 0), horasR = princ.reduce((t, a) => t + (a.ref?.horas || 0), 0);
+  const pes = Math.max(...princ.map(a => a.tot?.operadores || 0)), inv = A('inventario');
+  const kpi = (l, v, d, sub = '') => `<div class="dp-kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}${sub ? ` <span class="dp-eq">${sub}</span>` : ''}</div></div>`;
+  // semanas (segunda-feira) — volume separado e ritmo da separação
+  const sem = {}; for (const a of [sc, sf]) for (const d of a.serie || []) { const dt = new Date(d.dia + 'T12:00:00Z'), w = addDias(d.dia, -((dt.getUTCDay() + 6) % 7)); const x = sem[w] ||= { vol:0, horas:0, dias:new Set() }; x.vol += d.vol || 0; x.horas += d.horas || 0; x.dias.add(d.dia); }
+  const S = Object.entries(sem).sort(([a], [b]) => a.localeCompare(b));
+  // semana com menos de 5 dias úteis dentro do período (começo/fim) fica marcada com * e mais clara: o volume dela não é comparável
+  const parcial = x => x.dias.size < 5;
+  const barras = (L, f, cor, fmt) => { const mx = Math.max(1, ...L.map(f)), W = 520, H = 140, T = 18, bw = Math.min(60, (W - 30) / Math.max(1, L.length) - 8);
+    return `<svg viewBox="0 0 ${W} ${H + T + 22}" style="width:100%;height:auto;max-height:210px">${L.map(([w, x], i) => { const v = f([w, x]), h = v / mx * H, X = 20 + i * ((W - 30) / L.length);
+      return `<rect x="${X}" y="${T + H - h}" width="${bw}" height="${Math.max(1, h)}" rx="4" fill="${cor}" opacity="${parcial(x) ? .4 : 1}"/><text x="${X + bw / 2}" y="${T + H - h - 4}" font-size="10" text-anchor="middle" fill="#1b2333">${fmt(v)}</text><text x="${X + bw / 2}" y="${T + H + 15}" font-size="10" text-anchor="middle" fill="#566074">${dataBR(w).slice(0, 5)}${parcial(x) ? '*' : ''}</text>`; }).join('')}</svg>
+      ${L.some(([, x]) => parcial(x)) ? '<div class="info">* semana incompleta no período (menos de 5 dias com dados)</div>' : ''}`; };
+  // leitura automática: maior alta e maior queda de ritmo entre as ações
+  const vr = princ.filter(a => a.tot?.horas >= 4 && a.ref?.horas >= 4).map(a => ({ a, v:varDP(a.tot.vol / a.tot.horas, a.ref.vol / a.ref.horas) })).sort((x, y) => y.v - x.v);
+  let txt = ''; try { txt = localStorage.getItem('valenro.dp.acoes') || ''; } catch (e) {}
+  $c.innerHTML = `<div id="dp-print">
+    <div class="dp-kpis">${kpi('Pares separados', fmtN(Math.round(sepV)), dVarDP(varDP(sepV, sepR)), 'vs período anterior')}
+      ${kpi('Pedidos separados (Cross)', fmtN(sc.tot?.pedidos || 0), dVarDP(varDP(sc.tot?.pedidos, sc.ref?.pedidos)))}
+      ${kpi('Produtividade da separação', `${n1CX(sepH ? sepV / sepH : null)} <small style="font-size:13px">pares/h</small>`, dVarDP(varDP(sepH ? sepV / sepH : null, sepHR ? sepR / sepHR : null)))}
+      ${kpi('Horas efetivas (todas as ações)', fmtN(Math.round(horasT)), dVarDP(varDP(horasT, horasR)))}
+      ${kpi('Pessoas atuando', fmtN(pes), '<span class="dp-eq">no Seenc</span>')}
+      ${inv.tot?.acuracidade != null ? kpi('Acuracidade do inventário', `${n1CX(inv.tot.acuracidade * 100)}%`, inv.ref?.acuracidade != null ? `<span class="${inv.tot.acuracidade >= inv.ref.acuracidade ? 'dp-up' : 'dp-dn'}">antes ${n1CX(inv.ref.acuracidade * 100)}%</span>` : '') : ''}</div>
+    <div class="dp-card"><h3>Cada ação no período</h3><table class="dp-mini"><tr><th>Ação</th><th>Volume</th><th>vs anterior</th><th>Ritmo (por hora)</th><th>vs anterior</th><th>Horas</th><th>Pessoas</th></tr>
+      ${princ.filter(a => a.tot?.vol).map(a => `<tr><td><b>${esc(a.nome)}</b></td><td>${fmtN(Math.round(a.tot.vol))} ${a.un}</td><td>${dVarDP(varDP(a.tot.vol, a.ref?.vol))}</td>
+        <td>${n1CX(a.tot.horas ? a.tot.vol / a.tot.horas : null)}</td><td>${dVarDP(varDP(a.tot.horas ? a.tot.vol / a.tot.horas : null, a.ref?.horas ? a.ref.vol / a.ref.horas : null))}</td><td>${fmtN(Math.round(a.tot.horas || 0))}</td><td>${a.tot.operadores || 0}</td></tr>`).join('')}
+      ${D.acoes.filter(a => a.seg && a.tot?.vol).length ? `<tr><td colspan="7" class="info" style="padding-top:8px">Separação Cross por loja / bloco: ${D.acoes.filter(a => a.seg && a.tot?.vol).map(a => `${esc(curtoDP(a))} <b>${n1CX(a.tot.horas ? a.tot.vol / a.tot.horas : null)}</b> pares/h`).join(' · ')}</td></tr>` : ''}</table></div>
+    <div class="dp-2c"><div class="dp-card"><h3>Pares separados por semana</h3>${S.length ? barras(S, ([, x]) => x.vol, '#02285a', v => fmtN(Math.round(v))) : '<div class="info">Sem dados.</div>'}</div>
+      <div class="dp-card"><h3>Produtividade da separação por semana (pares/h)</h3>${S.length ? barras(S, ([, x]) => x.horas ? x.vol / x.horas : 0, '#1aa0b5', v => n1CX(v)) : '<div class="info">Sem dados.</div>'}</div></div>
+    <div class="dp-card dp-lei"><h3>Leitura</h3><ul>
+      ${vr.length ? `<li><b>Maior avanço:</b> ${esc(vr[0].a.nome)}, ritmo ${dVarDP(vr[0].v).replace(/<[^>]+>/g, '')} contra o período anterior.</li>` : ''}
+      ${vr.length > 1 && vr[vr.length - 1].v < 0 ? `<li><b>Maior queda:</b> ${esc(vr[vr.length - 1].a.nome)}, ritmo ${dVarDP(vr[vr.length - 1].v).replace(/<[^>]+>/g, '')}.</li>` : ''}
+      <li><b>Volume:</b> ${fmtN(Math.round(sepV))} pares separados (${dVarDP(varDP(sepV, sepR)).replace(/<[^>]+>/g, '')}) com ${fmtN(Math.round(sepH))} h efetivas de separação.</li>
+      <li><b>O que estamos fazendo:</b> <span id="dp-acao-txt" contenteditable="true" style="display:inline-block;min-width:60%;border-bottom:1px dashed #b9c0cc;outline:none">${esc(txt) || 'clique e escreva as ações em andamento'}</span></li></ul></div>
+    ${rodapeDP(D)}</div>`;
+  document.getElementById('dp-acao-txt').oninput = e => { try { localStorage.setItem('valenro.dp.acoes', e.target.textContent); } catch (er) {} };
+}
+
+// ---- impressão A4 (Ranking em paisagem; ficha e equipe em retrato)
+function imprimirDP(){
+  const s = state.dp, el = document.getElementById('dp-print'); if (!el) return;
+  const tit = { ranking:'Desempenho do time · Ranking', ficha:`Ficha de desempenho · ${s.D?.pessoas?.find(p => p.chave === s.pessoa)?.nome || ''}`, equipe:'Desempenho do time · Resultado da equipe' }[s.aba];
+  const css = [...document.querySelectorAll('style')].map(x => x.textContent).join('\n');
+  imprimirHtml(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(tit)}</title><style>${css}
+    @page{size:A4 ${s.aba === 'ranking' ? 'landscape' : 'portrait'};margin:8mm} body{background:#fff;font-size:11px;padding:0;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .dp-tab{font-size:9px} .dp-tab th{position:static;font-size:8px;padding:3px} .dp-tab td{padding:2px 3px} div[style*="max-height"]{max-height:none!important;overflow:visible!important}
+    .dp-card{break-inside:avoid;padding:8px 10px;margin:0 0 6px} .dp-kpi .v{font-size:18px} .dp-big{font-size:30px} h1{font-size:16px;color:#02285a;margin:0 0 4px}
+    .dp-reg{grid-template-columns:150px 1fr 200px;padding:4px 0}</style></head><body>
+    <h1>${esc(tit)}</h1><div style="font-size:10px;color:#566074;margin-bottom:6px">${dataBR(s.D.ini)} a ${dataBR(s.D.fim)} · Grupo Valenro · Central de Operações · gerado em ${new Date().toLocaleString('pt-BR')}</div>${el.innerHTML}</body></html>`);
+}
+
+// ---- de-para: cada nome do Seenc → uma pessoa do One-on-One (ou junta com outro nome, ou ignora)
+function deparaDP(){
+  const D = state.dp.D?.depara; if (!D) return;
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal';
+  const opP = (sel) => `<option value="">— não ligado —</option>${D.pessoas_oo.map(p => `<option value="${p.id}" ${Number(sel) === p.id ? 'selected' : ''}>${esc(p.nome)}${p.funcao ? ` · ${esc(p.funcao)}` : ''}</option>`).join('')}`;
+  const opJ = (o) => `<option value="">—</option>${D.operadores.filter(x => x.operador !== o.operador).map(x => `<option ${o.juntar_com === x.operador ? 'selected' : ''}>${esc(x.operador)}</option>`).join('')}`;
+  dlg.innerHTML = `<div class="painel" style="width:min(860px,100%)"><h3 style="margin:0 0 6px">Unificar nomes (de-para Seenc → pessoa)</h3>
+    <div class="info">Cada login do Seenc (um por loja) aponta para <b>uma pessoa do One-on-One</b>: ligue os 3 "Davi" à mesma pessoa e ele vira um só nas fichas (e a ficha ganha a admissão e a foto).
+      Quem não está no One-on-One pode ser juntado a outro nome do Seenc. Contas que não são gente (Admin, Relatórios…): marque <b>ignorar</b>. Salva na hora.</div>
+    <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="dp-dep" style="width:100%"><tr><th style="text-align:left">Nome no Seenc</th><th>Horas no período</th><th>Pessoa (One-on-One)</th><th>ou juntar com</th><th>Ignorar</th></tr>
+      ${D.operadores.map((o, i) => `<tr data-i="${i}"><td><b>${esc(o.operador)}</b></td><td>${n1CX(o.horas)}</td><td><select data-k="p">${opP(o.pessoa_id)}</select></td><td><select data-k="j">${opJ(o)}</select></td>
+        <td style="text-align:center"><input type="checkbox" data-k="g" ${o.ignorar ? 'checked' : ''}></td></tr>`).join('')}</table></div>
+    <div class="gv-acoes"><span class="info" id="dp-dep-st"></span><span style="flex:1"></span><button class="btn pri" data-x>Fechar e recalcular</button></div></div>`;
+  document.body.appendChild(dlg);
+  let mudou = false;
+  dlg.querySelectorAll('tr[data-i]').forEach(tr => { const o = D.operadores[tr.dataset.i], q = k => tr.querySelector(`[data-k="${k}"]`);
+    const salva = async () => { const corpo = { operador:o.operador, pessoa_id:Number(q('p').value) || null, juntar_com:q('p').value ? null : q('j').value || null, ignorar:q('g').checked };
+      if (corpo.pessoa_id) q('j').value = '';
+      try { if (!DEMO) await api('/desempenho/depara', { metodo:'POST', corpo }); Object.assign(o, corpo); mudou = true; dlg.querySelector('#dp-dep-st').textContent = `✓ ${o.operador} salvo`; }
+      catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } };
+    ['p', 'j', 'g'].forEach(k => q(k).onchange = salva); });
+  dlg.querySelector('[data-x]').onclick = () => { dlg.remove(); if (mudou && !DEMO) { state.dp.D = null; telaDP(); } };
+}
+
 /* =================== MENU LATERAL =================== */
 const MENU = [
   { id:'logistica', titulo:'Logística', filhos:[
@@ -15055,6 +15335,7 @@ const MENU = [
     ]},
     { id:'indicadores', titulo:'Indicadores', filhos:[
       { view:'consolidado', titulo:'Produção do time', tela:'produtividade' },
+      { view:'desempenho', titulo:'Desempenho do time', tela:'produtividade' },
       { view:'seenc', titulo:'Dados do Seenc', tela:'seenc' },
       { view:'volume',    titulo:'Volume de Pedidos', soDemo:true },
     ]},
@@ -15077,7 +15358,7 @@ const MENU = [
   ]},
 ];
 // view -> tela de permissão (views sem tela são livres)
-const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', ean:'pesq_ean', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
+const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', ean:'pesq_ean', desempenho:'produtividade', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
 const NIVEL_MIN_TELA = { oo:'resumo' };   // telas que abrem com nível menor que "ver"
 const podeAbrir = tela => Array.isArray(tela) ? tela.some(podeAbrir) : pode(tela, NIVEL_MIN_TELA[tela] || 'ver');   // lista = basta uma
 const viewLiberada = v => !TELA_DA_VIEW[v] || podeAbrir(TELA_DA_VIEW[v]);
@@ -15153,7 +15434,7 @@ if (telaPequena() || lerPref().oculto) document.body.classList.add('menu-fechado
 // tela de entrada: a primeira desta lista que a pessoa pode abrir
 const TELA_INICIAL = ['separacao', 'full', 'cross', 'mkt', 'alocacao', 'oo', 'pessoas'];
 function irPara(view){
-  if (!['separacao', 'ressuprimento', 'estoque', 'transf', 'ean', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
+  if (!['separacao', 'ressuprimento', 'estoque', 'transf', 'ean', 'desempenho', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
   if (!viewLiberada(view)) view = TELA_INICIAL.find(viewLiberada) || 'nada';
   document.body.classList.remove('gaveta-aberta');
   state.view = view;
@@ -15178,6 +15459,7 @@ function irPara(view){
   if (view === 'mkt') return telaMkt();
   if (view === 'transf') return telaTR();
   if (view === 'ean') return telaEAN();
+  if (view === 'desempenho') return telaDP();
   if (view === 'picking') return telaPicking();
   if (view === 'separacao') return telaSeparacao();
   if (view === 'ressuprimento') return telaRessuprimento();
