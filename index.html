@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-c';
+const VERSAO_PORTAL = '20261218-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13576,8 +13576,8 @@ function renderEST(){
       return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.robo ? 'baixado pelo robô do Seenc' : x.origem === 'arquivo' ? 'arquivo do Seenc enviado por alguém' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.robo ? '(robô)' : x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
         ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
-      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
-      <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min) ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
+      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm && s.roboTipo === 'estoque' ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn" id="es-robo-inv" title="Pede ao robô os inventários feitos hoje no Seenc (viram fichas aqui sozinhos) e, logo depois, o estoque das 3 lojas. Leva uns 10 a 20 min.">${s.roboEm && s.roboTipo === 'inventario' ? `🤖 Robô buscando inventários… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Inventários + estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
+      <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min), em "Inventários + estoque (robô)" para trazer também as contagens de hoje (10 a 20 min), ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
       <div class="es-k"><span>Prédios com saldo</span><b>${fmtN(PR.length)}</b><small>${fmtN(E.length)} endereço(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
@@ -13590,28 +13590,35 @@ function renderEST(){
     <div id="es-corpo"></div><div id="es-selbar"></div>`;
   $c.querySelector('#es-api')?.addEventListener('click', ev => atualizarApiEST(ev.target));
   $c.querySelector('#es-arq')?.addEventListener('click', () => arquivoEstoqueEST());
-  $c.querySelector('#es-robo')?.addEventListener('click', ev => roboEstoqueEST(ev.target));
+  $c.querySelector('#es-robo')?.addEventListener('click', ev => roboEstoqueEST(ev.target, 'estoque'));
+  $c.querySelector('#es-robo-inv')?.addEventListener('click', ev => roboEstoqueEST(ev.target, 'inventario'));
   $c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.bloco = s.bloco === b.dataset.bl ? '' : b.dataset.bl; s.rua = ''; renderEST(); });
   $c.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { s.aba = b.dataset.ab; renderEST(); });
   if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
   barraSelEST();
 }
 // 18/12: botão "Atualizar estoque (robô)": dispara o workflow do estoque (3 lojas) e fica olhando a cada 45 s até o estoque novo chegar (máx. 12 min)
-async function roboEstoqueEST(b){
-  const s = state.est; if (s.roboEm && Date.now() - s.roboEm < 12 * 60e3) return avisar('O robô já está buscando o estoque. A tela se atualiza sozinha quando chegar.');
+// 18/12: "Inventários + estoque (robô)": inventários de hoje no Seenc (viram fichas sozinhos) e depois o estoque — os dois workflows
+// entram na fila do robô (um de cada vez, sem dois logins); a tela espera o estoque novo, que é o último a chegar (máx. 30 min)
+async function roboEstoqueEST(b, tipo = 'estoque'){
+  const s = state.est, lim = tipo === 'inventario' ? 30 : 12;
+  if (s.roboEm && Date.now() - s.roboEm < (s.roboTipo === 'inventario' ? 30 : 12) * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
   b.disabled = true;
-  try { const r = await apiEST('/robo/disparar', { tipo:'estoque' });
+  try { const r = await apiEST('/robo/disparar', { tipo });
     // "pulou" = alguém pediu há menos de 10 min: acompanha esse mesmo pedido
-    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0);
-    avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: em uns 2 a 5 min o estoque das 3 lojas chega. A tela se atualiza sozinha.');
+    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0); s.roboTipo = tipo;
+    const falhou2 = r.depois && r.depois.ok === false;
+    avisar(r.pulou ? `Robô ${r.pulou}` : tipo === 'inventario' ? `Robô disparado: primeiro os inventários de hoje, depois o estoque (uns 10 a 20 min). A tela se atualiza sozinha.${falhou2 ? ` O estoque não foi pedido: ${r.depois.erro}` : ''}`
+      : 'Robô disparado: em uns 2 a 5 min o estoque das 3 lojas chega. A tela se atualiza sozinha.', falhou2);
     renderEST(); clearInterval(s.roboT);
     const antes = Object.fromEntries((state.estDados?.estoques || []).map(e => [e.loja, +new Date(e.em)]));
     s.roboT = setInterval(async () => {
       if (state.view !== 'estoque') { clearInterval(s.roboT); s.roboEm = null; return; }
-      if (Date.now() - s.roboEm > 12 * 60e3) { clearInterval(s.roboT); s.roboEm = null; renderEST();
-        return avisar('O estoque ainda não chegou depois de 12 min. Veja se o robô rodou (GitHub › robo-seenc › Actions) ou suba o arquivo do Seenc.', true); }
+      if (Date.now() - s.roboEm > lim * 60e3) { clearInterval(s.roboT); s.roboEm = null; renderEST();
+        return avisar(`O estoque ainda não chegou depois de ${lim} min. Veja se o robô rodou (GitHub › robo-seenc › Actions) ou suba o arquivo do Seenc.`, true); }
       try { const D = await apiEST(`/estoque?loja=${encodeURIComponent(s.loja)}`), novas = (D.estoques || []).filter(e => +new Date(e.em) > (antes[e.loja] || 0));
-        if (novas.length && novas.length >= (D.estoques || []).length) { clearInterval(s.roboT); s.roboEm = null; state.estDados = D; renderEST(); avisar(`Estoque atualizado pelo robô: ${novas.map(e => nomeLoja(e.loja)).join(', ')}`); }
+        if (novas.length && novas.length >= (D.estoques || []).length) { clearInterval(s.roboT); s.roboEm = null; state.estDados = D; renderEST();
+          avisar(`${tipo === 'inventario' ? 'Inventários de hoje e estoque' : 'Estoque'} atualizados pelo robô: ${novas.map(e => nomeLoja(e.loja)).join(', ')}`); }
       } catch (e) { if (e instanceof SemSessao) { clearInterval(s.roboT); throw e; } }
     }, 45e3);
   } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
@@ -15879,6 +15886,8 @@ function lerMeliVA(wb, nomeArq){
 }
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  if (path === '/robo/disparar') return { ok:true, nome:'estoque + separações de hoje (ressuprimento)' };
+  if (path === '/vendas-abertas/justificativa') return { ok:true, texto:corpo.texto || null, por:'demonstracao', em:new Date().toISOString() };
   if (corpo) return { itens:corpo.itens.length, unidades:corpo.itens.reduce((t, i) => t + i.qtd, 0), descartados:0 };
   const h = hojeBRT(), skus = ['5435-560-29564-CHO-37', '8395-200-9921-BG-38', '8395-200-9921-PT-40', '6570-202-31136-CA-37', '8571-100-30277-BCOFF-33', '203-417-URBANBAND-BK-GF-39', '341-002-02-PT-36', '5452-253-7800-PT-38'];
   const itens = Array.from({ length:26 }, (_, k) => ({ loja:'DIGOS', canal:'meli', pedido:`20000203${String(11753224 - k * 3171).padStart(8, '0')}`, pacote:null, venda_em:new Date(Date.now() - k * 3.1e6).toISOString(),
@@ -15886,7 +15895,12 @@ async function apiVA(path, corpo){
     coleta_dia: k % 5 ? addDias(h, 3 + k % 3) : h, separado_em: k % 9 === 4 ? new Date().toISOString() : null }));
   const estoque = { '5435-560-29564-CHO-37':{}, '8395-200-9921-BG-38':{ DROSA:{ fisico:12, area:0 } }, '8395-200-9921-PT-40':{ CACAL:{ fisico:11, area:0 } }, '6570-202-31136-CA-37':{ DIGOS:{ fisico:40, area:12 } },
     '8571-100-30277-BCOFF-33':{ DIGOS:{ fisico:1, area:1 }, DROSA:{ fisico:6, area:0 } }, '203-417-URBANBAND-BK-GF-39':{ DIGOS:{ fisico:3, area:3 } }, '341-002-02-PT-36':{ DIGOS:{ fisico:9, area:2 } }, '5452-253-7800-PT-38':{ DIGOS:{ fisico:1, area:0 } } };
-  return { lojas:['DIGOS', 'CACAL', 'DROSA'], hoje:h, janela_carteira:3, itens, estoque, estoque_em:{ DIGOS:new Date(Date.now() - 2.4e6).toISOString() },
+  const em = m => new Date(Date.now() - m * 6e4).toISOString();
+  return { lojas:['DIGOS', 'CACAL', 'DROSA'], hoje:h, janela_carteira:3, itens, estoque, estoque_em:{ DIGOS:em(40), CACAL:em(42), DROSA:em(41) }, separacoes_em:{ DIGOS:em(95), CACAL:em(97), DROSA:em(400) },
+    justificativas:[{ loja:'DIGOS', sku:'5452-253-7800-PT-38', texto:'Fornecedor sem previsão de reposição', por:'douglas.ribeiro', em:em(20) }],
+    sugestoes:{ '5435-560-29564-CHO-37':{ pai:'5435-560', cor:'Chocolate', tamanho:'37 BR', opcoes:[
+      { sku:'5435-560-29564-ND-37', cor:'Nude', tamanho:'37 BR', acima:false, prox:'vizinha', estoque:{ DROSA:40 }, total:40 }, { sku:'5435-560-29564-ND-38', cor:'Nude', tamanho:'38 BR', acima:true, prox:'vizinha', estoque:{ DROSA:24 }, total:24 },
+      { sku:'5435-560-29564-PT-37', cor:'Preto', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:62, DIGOS:4 }, total:66 }, { sku:'5435-560-29564-BCOFF-37', cor:'Branco off', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:41 }, total:41 }] } },
     cargas:[{ id:1, canal:'meli', loja:'DIGOS', gerado_em:new Date(Date.now() - 4.1e6).toISOString(), enviado_em:new Date(Date.now() - 3.9e6).toISOString(), enviado_por:'douglas.ribeiro', arquivo:'Vendas_BR.xlsx', itens:26, unidades:30,
       resumo:{ fora:{ 'Full (fora da conta)':549, 'Devoluções, trocas e reclamações':190 } } }] };
 }
@@ -15902,17 +15916,32 @@ function linhasVA(R){
     return { ...g, fisico:f, area, outras, sit }; })
     .sort((a, b) => SIT_VA[a.sit].o - SIT_VA[b.sit].o || String(a.coleta || '9').localeCompare(String(b.coleta || '9')) || b.qtd - a.qtd);
 }
+// linha de baixo dos casos sem estoque / insuficiente: justificativa (vai no resumo) e sugestões de troca do mesmo modelo
+function extraVA(R, x, ncol){
+  if (!['zerado', 'falta'].includes(x.sit)) return '';
+  const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar');
+  const ops = sg?.opcoes || [];
+  const sug = x.sit !== 'zerado' ? '' : !sg ? '<span class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</span>'
+    : ops.length ? `<b>Sugestão de troca (${esc(sg.pai)}, pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}):</b> ${ops.map(o => `<span class="va-op ${o.prox}" title="${esc(o.sku)}">${esc(sugTxtVA(o, x.loja))} <i>${PROX_VA[o.prox]}</i></span>`).join('')}`
+    : `<span class="info">Nenhuma cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))} ou 1 acima com saldo em alguma loja.</span>`;
+  return `<tr class="va-ex"><td colspan="${ncol}"><div class="va-exd">
+    <label class="va-j">Justificativa ${ed ? `<input data-just="${x.loja}|${esc(x.sku)}" value="${esc(j?.texto || '')}" maxlength="500" placeholder="Ex.: fornecedor sem previsão; oferecer troca de cor ao cliente">` : `<b>${esc(j?.texto || '—')}</b>`}
+      <span class="va-jst info">${j ? `${esc(String(j.por || '').split('@')[0])} · ${dhVA(j.em)}` : ''}</span></label>
+    ${sug ? `<div class="va-sug">${sug}</div>` : ''}</div></td></tr>`;
+}
 function telaVendasAbertas(){
   if (!document.getElementById('css-va')) { const st = document.createElement('style'); st.id = 'css-va'; st.textContent = CSS_VA; document.head.appendChild(st); }
   const s = state.va ||= { loja:'todas', filtro:'prob', busca:'' };
   $app.innerHTML = `<div class="barra"><h2>Vendas a enviar</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
-      ${pode('vendas_abertas', 'editar') ? '<button class="btn pri" id="va-up">⇧ Subir relatório do Mercado Livre</button>' : ''}<button class="btn" id="va-atu">Atualizar</button></div>
+      ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
+      ${pode('vendas_abertas', 'editar') ? '<button class="btn pri" id="va-up">⇧ Subir relatório do Mercado Livre</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
     <div class="info" style="margin:-4px 0 10px">Vendas <b>Coleta e Flex</b> do Mercado Livre que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
     <div id="va"><div class="carregando">Carregando…</div></div>`;
   $app.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { s.loja = b.dataset.lj; telaVendasAbertas(); });
   document.getElementById('va-atu').onclick = carregarVendasAbertas;
   const up = document.getElementById('va-up'); if (up) up.onclick = subirRelatorioVA;
+  const rb = document.getElementById('va-robo'); if (rb) rb.onclick = () => roboVA(rb);
   carregarVendasAbertas();
 }
 async function carregarVendasAbertas(){
@@ -15921,6 +15950,46 @@ async function carregarVendasAbertas(){
   catch (e) { if (e instanceof SemSessao) throw e; $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 const idadeHVA = iso => iso ? (Date.now() - new Date(iso)) / 3.6e6 : Infinity;
+const dhVA = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–';
+// botão do robô: estoque + separações de hoje (rodada do ressuprimento). Confere a cada minuto e redesenha quando chega algo novo (máx. 30 min)
+async function roboVA(b){
+  const s = state.va; if (s.roboEm && Date.now() - s.roboEm < 30 * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
+  b.disabled = true;
+  try { const r = await apiVA('/robo/disparar', { tipo:'ressuprimento' });
+    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0);
+    avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: estoque e separações de hoje das 3 lojas chegam em uns 10 a 20 min. A tela se atualiza sozinha.');
+    telaVendasAbertas();
+    const R0 = s.R || {}, t0 = l => Math.max(+new Date(R0.estoque_em?.[l] || 0), 0), s0 = l => +new Date(R0.separacoes_em?.[l] || 0);
+    clearInterval(s.roboT);
+    s.roboT = setInterval(async () => {
+      if (state.view !== 'vendasabertas') { clearInterval(s.roboT); s.roboEm = null; return; }
+      if (Date.now() - s.roboEm > 30 * 60e3) { clearInterval(s.roboT); s.roboEm = null; telaVendasAbertas(); return avisar('Depois de 30 min o robô ainda não trouxe tudo. Veja o GitHub › robo-seenc › Actions.', true); }
+      try { const R = await apiVA(`/vendas-abertas?loja=${s.loja}`), L = R.lojas;
+        const novo = L.some(l => +new Date(R.estoque_em?.[l] || 0) > t0(l) || +new Date(R.separacoes_em?.[l] || 0) > s0(l));
+        const tudo = L.every(l => +new Date(R.estoque_em?.[l] || 0) > t0(l) && +new Date(R.separacoes_em?.[l] || 0) > s0(l));
+        if (novo) { s.R = R; if (tudo) { clearInterval(s.roboT); s.roboEm = null; avisar('Estoque e separações atualizados pelo robô'); telaVendasAbertas(); } else desenhaVendasAbertas(); }
+      } catch (e) { if (e instanceof SemSessao) { clearInterval(s.roboT); throw e; } }
+    }, 60e3);
+  } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
+}
+const PROX_VA = { mesma:'mesma cor', familia:'cor parecida', vizinha:'cor próxima', diferente:'outra cor' };
+const sugTxtVA = (o, loja) => `${o.cor} nº ${numTam(o.tamanho)}${o.acima ? ' (1 nº acima)' : ''} · ${Object.entries(o.estoque).sort((a, b) => (b[0] === loja) - (a[0] === loja) || b[1] - a[1]).map(([l, q]) => `${nomeLoja(l)} ${fmtN(q)}`).join(', ')}`;
+const numTam = t => String(t || '').replace(/\s*BR$/i, '');
+const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
+// resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
+async function resumoComercialVA(b){
+  const s = state.va, R = s.R, L = linhasVA(R).filter(x => ['zerado', 'falta'].includes(x.sit));
+  if (!L.length) return avisar('Nenhum caso sem estoque ou com saldo insuficiente neste filtro');
+  const semJ = L.filter(x => !justVA(R, x.loja, x.sku)?.texto).length;
+  if (semJ) avisar(`${semJ} SKU(s) ainda sem justificativa: saem em branco no PDF`, true);
+  const linhas = L.flatMap(x => { const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku]?.opcoes || [];
+    return x.itens.filter(i => !i.separado_em).map(i => ['Mercado Livre', i.forma === 'flex' ? 'Flex' : 'Coleta', i.pedido + (i.pacote ? ` (pacote ${i.pacote})` : ''), nomeLoja(x.loja), x.sku, i.qtd,
+      i.coleta_dia ? dataBR(i.coleta_dia) : 'hoje', SIT_VA[x.sit].t, j?.texto || '', sg.slice(0, 4).map(o => `${PROX_VA[o.prox]}: ${sugTxtVA(o, x.loja)}`).join(' | ') || (x.sit === 'zerado' ? 'sem opção no mesmo modelo' : '')]); });
+  await exportarTabela('pdf', { nome:`resumo_comercial_vendas_sem_estoque_${hojeBRT()}`, titulo:'Vendas sem estoque para enviar — resumo para o Comercial',
+    sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · relatórios do ML: ${R.cargas.map(c => `${nomeLoja(c.loja)} ${dhVA(c.gerado_em || c.enviado_em)}`).join(', ')} · estoque do Seenc: ${R.lojas.map(l => `${nomeLoja(l)} ${dhVA(R.estoque_em?.[l])}`).join(', ')}`,
+    cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
+    larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.6, 0.9, 1.8, 3], linhas }, b);
+}
 function desenhaVendasAbertas(){
   const s = state.va, R = s.R, $c = document.getElementById('va'); if (!$c || !R) return;
   const L = linhasVA(R), cnt = {}; L.forEach(x => { cnt[x.sit] = (cnt[x.sit] || 0) + 1; });
@@ -15933,28 +16002,41 @@ function desenhaVendasAbertas(){
   const prob = (cnt.zerado || 0) + (cnt.falta || 0) + (cnt.transferir || 0);
   const busca = semAcento(s.busca || '').toUpperCase();
   const V = L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca)));
+  const ncol = R.lojas.includes('DIGOS') ? 11 : 10;
   const lojasEst = R.lojas.map(l => `${nomeLoja(l)} ${R.estoque_em[l] ? `${dataBR(isoLocal(R.estoque_em[l]).slice(0, 10)).slice(0, 5)} ${horaBR(R.estoque_em[l])}` : '–'}`).join(' · ');
-  $c.innerHTML = `<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
+  const atu = `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
+      <span><b>Separações</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.separacoes_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.separacoes_em?.[l])}</i>`).join(' · ')}</span></div>`;
+  $c.innerHTML = `${atu}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, 'SKUs: sem estoque, insuficiente ou transferir')}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, 'comprar, trocar ou cancelar')}
       ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, 'a outra loja tem o par')}${tile('justo', 'Saldo no limite', cnt.justo || 0, 'físico = vendido')}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
-    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">${botoesExp('va')}<span style="flex:1"></span>
-      <span class="info">Saldo físico do Seenc: ${esc(lojasEst)}</span></div>
-    ${V.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Situação</th><th>Loja</th><th>SKU</th><th class="n">A enviar</th><th class="n">Pedidos</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead><tbody>
-      ${V.slice(0, 1500).map(x => `<tr><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td>
+    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
+    ${V.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead><tbody>
+      ${V.slice(0, 1500).map(x => `<tr><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>Mercado Livre</td>
         <td class="end" title="${esc(x.itens.map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.situacao}${i.separado_em ? ' · já separado' : ''}`).join('\n'))}">${esc(x.sku)}</td>
-        <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="n">${fmtN(x.peds.size)}</td>
+        <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="va-peds">${(() => { const P = [...x.peds]; return P.slice(0, 2).map(esc).join('<br>') + (P.length > 2 ? `<br><span class="info">+${P.length - 2}</span>` : ''); })()}</td>
         <td>${x.coleta ? `${x.coleta <= R.hoje ? '<b>' : ''}${dataBR(x.coleta).slice(0, 5)}${x.coleta <= R.hoje ? '</b>' : ''}` : '–'}</td><td>${[...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', ')}</td>
-        <td class="n">${fmtN(x.fisico)}</td>${R.lojas.includes('DIGOS') ? `<td class="n">${x.loja === 'DIGOS' ? fmtN(x.area) : ''}</td>` : ''}<td>${x.outras.map(o => `${esc(nomeLoja(o.loja))} <b>${fmtN(o.q)}</b>`).join(' · ') || '–'}</td></tr>`).join('')}
+        <td class="n">${fmtN(x.fisico)}</td>${R.lojas.includes('DIGOS') ? `<td class="n">${x.loja === 'DIGOS' ? fmtN(x.area) : ''}</td>` : ''}<td>${x.outras.map(o => `${esc(nomeLoja(o.loja))} <b>${fmtN(o.q)}</b>`).join(' · ') || '–'}</td></tr>${extraVA(R, x, ncol)}`).join('')}
     </tbody></table></div>${V.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todos.</div>' : ''}` : `<div class="vazio" style="padding:16px">${R.itens.length ? 'Nada neste filtro.' : 'Nenhuma venda a enviar carregada. Suba o relatório de vendas do Mercado Livre de cada loja.'}</div>`}
     <div class="info" style="margin-top:10px">Como ler: "Físico" é o saldo do Seenc na última atualização, <b>sem descontar</b> pedidos que já estão aguardando separação no Seenc. "Já separado" = o Seenc separou o pedido (pedido do ML + SKU), pelo que o robô trouxe. Passe o mouse no SKU para ver os pedidos.
       No Ressuprimento da Digos entra o que ainda não foi separado e tem coleta até ${fmtN(R.janela_carteira)} dias à frente.</div>`;
   $c.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { s.filtro = b.dataset.f; desenhaVendasAbertas(); });
+  $c.querySelector('#va-res').onclick = ev => resumoComercialVA(ev.target);
+  // justificativa: grava ao sair do campo (Enter também)
+  $c.querySelectorAll('[data-just]').forEach(inp => { const salvar = async () => { const [loja, sku] = inp.dataset.just.split('|'), v = inp.value.trim(), ant = justVA(R, loja, sku)?.texto || '';
+      if (v === ant) return; inp.disabled = true;
+      try { const r = await apiVA('/vendas-abertas/justificativa', { loja, sku, texto:v }); R.justificativas = (R.justificativas || []).filter(j => !(j.loja === loja && j.sku === sku));
+        if (r.texto) R.justificativas.push({ loja, sku, texto:r.texto, por:r.por || state.usuario?.login, em:r.em || new Date().toISOString() });
+        const st = inp.parentElement.querySelector('.va-jst'); if (st) st.textContent = v ? `✓ salvo` : 'apagada'; }
+      catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { inp.disabled = false; } };
+    inp.onchange = salvar; inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); }; });
   const ib = $c.querySelector('#va-b'); ib.oninput = () => { s.busca = ib.value; clearTimeout(s.tb); s.tb = setTimeout(() => { desenhaVendasAbertas(); const n = document.getElementById('va-b'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
   ligaExp($c, 'va', () => ({ nome:`vendas_a_enviar_${s.loja}_${hojeBRT()}`, titulo:'Vendas a enviar (Mercado Livre · Coleta e Flex)', sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · ${SIT_VA[s.filtro]?.t || (s.filtro === 'prob' ? 'Precisam de ação' : 'Todos')}`,
-    cab:['Situação', 'Loja', 'SKU', 'A enviar', 'Já separado', 'Pedidos', '1ª coleta', 'Envio', 'Físico na loja', 'Na área', 'Outras lojas', 'N.º das vendas'], num:[3, 4, 5, 8, 9], larg:[1.3, 0.7, 1.8, 0.6, 0.6, 0.6, 0.7, 0.7, 0.7, 0.6, 1.4, 2.4],
-    linhas:V.map(x => [SIT_VA[x.sit].t, nomeLoja(x.loja), x.sku, x.qtd, x.sep, x.peds.size, x.coleta ? dataBR(x.coleta) : '', [...x.formas].join(', '), x.fisico, x.loja === 'DIGOS' ? x.area : '',
-      x.outras.map(o => `${nomeLoja(o.loja)} ${o.q}`).join(' · '), x.itens.filter(i => !i.separado_em).map(i => i.pedido).join(', ')]) }));
+    cab:['Situação', 'Loja', 'Plataforma', 'SKU', 'A enviar', 'Já separado', 'Nº do pedido', '1ª coleta', 'Envio', 'Físico na loja', 'Na área', 'Outras lojas', 'Justificativa', 'Sugestão de troca'], num:[4, 5, 9, 10],
+    larg:[1.1, 0.6, 0.8, 1.6, 0.5, 0.5, 1.8, 0.6, 0.6, 0.6, 0.5, 1.1, 1.6, 2.2],
+    linhas:V.map(x => [SIT_VA[x.sit].t, nomeLoja(x.loja), 'Mercado Livre', x.sku, x.qtd, x.sep, x.itens.filter(i => !i.separado_em).map(i => i.pedido).join(', '), x.coleta ? dataBR(x.coleta) : '',
+      [...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', '), x.fisico, x.loja === 'DIGOS' ? x.area : '', x.outras.map(o => `${nomeLoja(o.loja)} ${o.q}`).join(' · '),
+      justVA(R, x.loja, x.sku)?.texto || '', (R.sugestoes?.[x.sku]?.opcoes || []).slice(0, 4).map(o => sugTxtVA(o, x.loja)).join(' | ')]) }));
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
 function subirRelatorioVA(){
@@ -15990,6 +16072,12 @@ const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minm
 .va-k{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit}
 .va-k span{font-size:11px;font-weight:700;text-transform:uppercase;color:#566074;letter-spacing:.3px}.va-k b{font-size:24px;color:#02285a}.va-k small{font-size:12px;color:#566074}
 .va-k.on{outline:2px solid #02285a}
+.va-atu{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:-2px 0 10px;color:#3c4a5e}.va-atu i{font-style:normal;font-weight:700;color:#02285a}.va-atu i.velho{color:#c62828}
+.va-peds{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:nowrap}
+tr.va-ex td{background:#fbfcfe;border-top:0;padding:4px 10px 10px}.va-exd{display:flex;flex-direction:column;gap:6px}
+.va-j{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#3c4a5e}.va-j input{flex:1;max-width:620px;padding:5px 8px;font-size:13px;font-weight:400}
+.va-sug{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.va-op{background:#eef0f4;border-radius:10px;padding:2px 8px}.va-op i{font-style:normal;color:#566074;font-size:11px}
+.va-op.mesma,.va-op.familia{background:#e2f5e8}.va-op.vizinha{background:#fff1d6}
 .va-prev{display:flex;flex-direction:column;gap:6px;font-size:14px}.va-prev small{display:block;font-size:12px;color:#566074}
 .va-s{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}.va-s.vel{background:#fdecec;color:#a11d1d}.va-s.med{background:#fff1d6;color:#8a5200}.va-s.ok{background:#e2f5e8;color:#1a7a3e}.va-s.nunca{background:#eef0f4;color:#566074}.va-k.zerado b,.va-k.prob b{color:#c62828}.va-k.transferir b,.va-k.justo b{color:#a35f00}`;
 
