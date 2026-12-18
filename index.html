@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-j';
+const VERSAO_PORTAL = '20261218-k';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15850,7 +15850,8 @@ const SIT_VA = { zerado:{ o:0, cls:'vel', t:'Sem estoque em nenhuma loja', d:'Ne
   justo:{ o:3, cls:'med', t:'Saldo no limite', d:'O saldo físico da loja é exatamente o vendido: qualquer outra venda ou divergência falta' },
   ok:{ o:4, cls:'ok', t:'Tem saldo', d:'A loja tem saldo físico para o que foi vendido' },
   separado:{ o:5, cls:'nunca', t:'Já separado', d:'O Seenc já separou este pedido (o par saiu do estoque)' } };
-const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL/.test(x) ? 'CACAL' : /ROSA/.test(x) ? 'DROSA' : null; };
+// nomes das contas/depósitos nos relatórios dos marketplaces: VIPEDI = D'Rosa e SAVELLO = Cacal (18/12, Douglas)
+const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL|SAVELLO/.test(x) ? 'CACAL' : /ROSA|VIPEDI/.test(x) ? 'DROSA' : null; };
 // "18 de dezembro de 2026 12:38 hs." → ISO (horário de Brasília)
 function dataMeliVA(t){
   const m = semAcento(String(t || '')).toLowerCase().match(/(\d{1,2}) de ([a-z]+) de (\d{4})(?:\D+(\d{1,2}):(\d{2}))?/); if (!m) return null;
@@ -15930,7 +15931,7 @@ function linhasVA(R){
   const G = new Map();
   for (const i of R.itens) { const k = `${i.loja}|${i.sku}`, g = G.get(k) || G.set(k, { loja:i.loja, sku:i.sku, qtd:0, sep:0, peds:new Set(), formas:new Set(), coleta:null, itens:[] }).get(k);
     g.itens.push(i); if (i.separado_em) { g.sep += i.qtd; continue; }
-    g.qtd += i.qtd; g.peds.add(i.pacote || i.pedido); g.formas.add(i.forma); if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; if (!i.coleta_dia) g.coleta = g.coleta && g.coleta < R.hoje ? g.coleta : R.hoje; }
+    g.qtd += i.qtd; g.peds.add(i.pacote || i.pedido); g.formas.add(formaVA(i.canal, i.forma)); if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; if (!i.coleta_dia) g.coleta = g.coleta && g.coleta < R.hoje ? g.coleta : R.hoje; }
   return [...G.values()].map(g => { const E = R.estoque[g.sku] || {}, f = E[g.loja]?.fisico || 0, area = E[g.loja]?.area || 0;
     const outras = Object.entries(E).filter(([l, v]) => l !== g.loja && v.fisico > 0).map(([l, v]) => ({ loja:l, q:v.fisico })).sort((a, b) => b.q - a.q), o = outras.reduce((t, x) => t + x.q, 0);
     const sit = !g.qtd ? 'separado' : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
@@ -15954,7 +15955,7 @@ function endVA(e, o, ed){
 // aberto: justificativa (vai no resumo) e, nos sem estoque, as sugestões de troca com onde buscar (Bloco 4 primeiro)
 function extraVA(R, x, ncol){
   const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = opsVA(R, x.sku);
-  const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.forma === 'flex' ? 'Flex' : 'Coleta'} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
+  const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
   const sug = x.sit !== 'zerado' ? '' : !sg ? '<div class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</div>'
     : !ops.length ? `<div class="info">Nenhuma outra cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))}${acimaVA() ? ' ou 1 acima' : ''} com saldo em alguma loja.${!acimaVA() && (sg.opcoes || []).some(o => o.acima) ? ' Há opções 1 nº acima: ligue "Sugerir 1 nº acima".' : ''}</div>`
     : `<div class="va-st"><b>Sugestões de troca</b> <span class="info">modelo ${esc(sg.pai)} · pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}</span></div>
@@ -15964,7 +15965,7 @@ function extraVA(R, x, ncol){
         <td class="n">${fmtN(o.total)}</td></tr>`).join('')}</tbody></table>`;
   return `<tr class="va-ex"><td></td><td colspan="${ncol - 1}"><div class="va-exd">
     <div class="va-pl"><b>Pedidos</b>${x.itens.filter(i => !i.separado_em).map(i => { const tt = (R.tratativas || []).find(z => z.loja === i.loja && z.pedido === i.pedido && z.sku === i.sku && (z.canal || 'meli') === (i.canal || 'meli')), et = ETAPAS_TV.find(e => e.id === (tt?.status || 'aguardando'));
-      return `<span>${esc(`${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.forma === 'flex' ? 'Flex' : 'Coleta'} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`)} <em style="color:${et.cor}">${et.id === 'concluido' ? (tt.resultado === 'cancelado' ? 'cancelado' : 'trocado') : et.rot}</em></span>`; }).join('')}</div>
+      return `<span>${esc(`${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`)} <em style="color:${et.cor}">${et.id === 'concluido' ? (tt.resultado === 'cancelado' ? 'cancelado' : 'trocado') : et.rot}</em></span>`; }).join('')}</div>
     <label class="va-j">Justificativa ${ed ? `<input data-just="${x.loja}|${esc(x.sku)}" value="${esc(j?.texto || '')}" maxlength="500" placeholder="Ex.: fornecedor sem previsão; oferecer troca de cor ao cliente">` : `<b>${esc(j?.texto || '—')}</b>`}
       <span class="va-jst info">${j ? `${esc(String(j.por || '').split('@')[0])} · ${dhVA(j.em)}` : ''}</span></label>
     ${sug}</div></td></tr>`;
@@ -16026,7 +16027,7 @@ function cartaoTV(R, c){
     corpo = `<div class="tv-dec">${t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`;
   }
   return `<div class="tv-card ${urg && c.etapa !== 'concluido' ? 'urg' : ''}" data-k="${esc(c.k)}">
-    <div class="tv-top"><span class="end">${esc(c.pedido)}</span>${tagLoja(c.loja)}<span class="tv-pl">${esc(nomeCanalVA(c.canal))} · ${c.forma === 'flex' ? 'Flex' : 'Coleta'}</span></div>
+    <div class="tv-top"><span class="end">${esc(c.pedido)}</span>${tagLoja(c.loja)}<span class="tv-pl">${esc(nomeCanalVA(c.canal))} · ${formaVA(c.canal, c.forma)}</span></div>
     <div class="tv-sku"><b class="end">${esc(c.sku)}</b> · ${fmtN(c.qtd || 0)} un. · coleta <b class="${urg ? 'vel' : ''}">${c.coleta ? dataBR(c.coleta).slice(0, 5) : 'hoje'}</b>${c.fora ? ' <span class="info" title="Não está mais no último relatório do marketplace">(fora do relatório)</span>' : ''}</div>
     ${j?.texto ? `<div class="tv-just">💬 ${esc(j.texto)}</div>` : ''}${corpo}</div>`;
 }
@@ -16080,8 +16081,8 @@ function telaVendasAbertas(){
   $app.innerHTML = `<div class="barra"><h2>Vendas a enviar</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
       ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
-      ${pode('vendas_abertas', 'editar') ? '<button class="btn pri" id="va-up">⇧ Subir relatório do Mercado Livre</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
-    <div class="info" style="margin:-4px 0 10px">Vendas <b>Coleta e Flex</b> do Mercado Livre que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
+      ${pode('vendas_abertas', 'editar') ? '<button class="btn pri" id="va-up">⇧ Subir relatório (Mercado Livre / Shopee)</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
+    <div class="info" style="margin:-4px 0 10px">Vendas <b>a enviar</b> do Mercado Livre (Coleta e Flex) e da Shopee (Shopee Express e Entrega Rápida) que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
     <div id="va"><div class="carregando">Carregando…</div></div>`;
   $app.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { s.loja = b.dataset.lj; telaVendasAbertas(); });
   document.getElementById('va-atu').onclick = carregarVendasAbertas;
@@ -16132,14 +16133,16 @@ async function resumoComercialVA(b){
   const semJ = L.filter(x => !justVA(R, x.loja, x.sku)?.texto).length;
   if (semJ) avisar(`${semJ} SKU(s) ainda sem justificativa: saem em branco no PDF`, true);
   const linhas = L.flatMap(x => { const j = justVA(R, x.loja, x.sku), sg = opsVA(R, x.sku);
-    return x.itens.filter(i => !i.separado_em).map(i => ['Mercado Livre', i.forma === 'flex' ? 'Flex' : 'Coleta', i.pedido + (i.pacote ? ` (pacote ${i.pacote})` : ''), nomeLoja(x.loja), x.sku, i.qtd,
+    return x.itens.filter(i => !i.separado_em).map(i => [nomeCanalVA(i.canal), formaVA(i.canal, i.forma), i.pedido + (i.pacote ? ` (pacote ${i.pacote})` : ''), nomeLoja(x.loja), x.sku, i.qtd,
       i.coleta_dia ? dataBR(i.coleta_dia) : 'hoje', SIT_VA[x.sit].t, j?.texto || '', sg.slice(0, 4).map(o => `${PROX_VA[o.prox]}: ${sugTxtVA(o, x.loja)}`).join(' | ') || (x.sit === 'zerado' ? 'sem opção no mesmo modelo' : '')]); });
   await exportarTabela('pdf', { nome:`resumo_comercial_vendas_sem_estoque_${hojeBRT()}`, titulo:'Vendas sem estoque para enviar — resumo para o Comercial',
     sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · relatórios do ML: ${R.cargas.map(c => `${nomeLoja(c.loja)} ${dhVA(c.gerado_em || c.enviado_em)}`).join(', ')} · estoque do Seenc: ${R.lojas.map(l => `${nomeLoja(l)} ${dhVA(R.estoque_em?.[l])}`).join(', ')}`,
     cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
     larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.75, 0.9, 1.8, 3], linhas }, b);
 }
-const NOME_CANAL_VA = { meli:'Mercado Livre' };
+const NOME_CANAL_VA = { meli:'Mercado Livre', shopee:'Shopee' };
+// forma de envio: guardada como coleta/flex; o nome mostrado é o da plataforma (Shopee: Shopee Express / Entrega Rápida)
+const formaVA = (canal, forma) => (canal === 'shopee' ? { coleta:'Shopee Express', flex:'Entrega Rápida' } : { coleta:'Coleta', flex:'Flex' })[forma] || forma;
 const nomeCanalVA = c => NOME_CANAL_VA[c || 'meli'] || c;
 // filtros de plataforma e forma de envio valem para tudo (cartões, tabela, Excel e resumo)
 const filtradoVA = s => ({ ...s.R, itens:s.R.itens.filter(i => (!s.canal || s.canal === 'todos' || (i.canal || 'meli') === s.canal) && (!s.forma || s.forma === 'todas' || i.forma === s.forma)) });
@@ -16150,9 +16153,11 @@ function desenhaVendasAbertas(){
   const L = linhasVA(R), cnt = {}; L.forEach(x => { cnt[x.sit] = (cnt[x.sit] || 0) + 1; });
   const ab = L.filter(x => x.qtd > 0), uni = ab.reduce((t, x) => t + x.qtd, 0), peds = new Set(ab.flatMap(x => [...x.peds])).size;
   // situação de cada relatório: quando o ML gerou e há quanto tempo (mais de 6 h = vermelho: a foto não vale mais para decidir)
-  const cartao = l => { const c = R.cargas.find(x => x.loja === l && x.canal === 'meli'), h = idadeHVA(c?.gerado_em || c?.enviado_em), cls = !c ? 'vel' : h > 6 ? 'vel' : h > 3 ? 'med' : 'ok';
-    const fora = c?.resumo?.fora ? Object.entries(c.resumo.fora).map(([k, n]) => `${k}: ${fmtN(n)}`).join('\n') : '';
-    return `<div class="va-rel ${cls}" title="${esc(fora ? 'Ficou de fora deste relatório:\n' + fora : '')}"><b>Mercado Livre · ${esc(nomeLoja(l))}</b>${c ? `<span>relatório de ${dataBR(isoLocal(c.gerado_em || c.enviado_em).slice(0, 10)).slice(0, 5)} ${horaBR(c.gerado_em || c.enviado_em)} <i>(${h < 1 ? 'há menos de 1 h' : `há ${Math.floor(h)} h`})</i></span><small>${fmtN(c.unidades)} un. a enviar · subido por ${esc(String(c.enviado_por || '').split('@')[0])}</small>` : '<span>nenhum relatório ainda</span><small>suba o de vendas do ML desta loja</small>'}</div>`; };
+  const cartao = l => { const CS = ['meli', 'shopee'].map(cn => ({ cn, c:s.R.cargas.find(x => x.loja === l && x.canal === cn) })).filter(x => x.c || x.cn === 'meli');
+    const pior = CS.reduce((m, { c }) => Math.max(m, !c ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 6 ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 3 ? 1 : 0), 0);
+    return `<div class="va-rel ${['ok', 'med', 'vel'][pior]}"><b>${esc(nomeLoja(l))}</b>${CS.map(({ cn, c }) => { const h = idadeHVA(c?.gerado_em || c?.enviado_em);
+      const fora = c?.resumo?.fora ? Object.entries(c.resumo.fora).map(([k, n]) => `${k}: ${fmtN(n)}`).join('\n') : '';
+      return `<span title="${esc(fora ? 'Ficou de fora deste relatório:\n' + fora : '')}">${esc(nomeCanalVA(cn))}: ${c ? `${dhVA(c.gerado_em || c.enviado_em)} <i class="${h > 6 ? 'velho' : ''}">(${h < 1 ? 'há menos de 1 h' : `há ${Math.floor(h)} h`})</i> · ${fmtN(c.unidades)} un.` : '<i class="velho">sem relatório</i>'}</span>`; }).join('')}</div>`; };
   const tile = (k, rot, n, sub) => `<button class="va-k ${k === s.filtro ? 'on' : ''} ${k}" data-f="${k}"><span>${rot}</span><b>${fmtN(n)}</b><small>${sub}</small></button>`;
   const prob = (cnt.zerado || 0) + (cnt.falta || 0) + (cnt.transferir || 0);
   const busca = semAcento(s.busca || '').toUpperCase();
@@ -16172,12 +16177,12 @@ function desenhaVendasAbertas(){
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
       <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
-      <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta'], ['flex', 'Flex']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
+      <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta / Shopee Express'], ['flex', 'Flex / Entrega Rápida']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
     ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th style="width:34px"></th><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead>
       ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
         <td class="end" title="${esc(x.itens.map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.situacao}${i.separado_em ? ' · já separado' : ''}`).join('\n'))}">${esc(x.sku)}</td>
         <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="va-peds">${(() => { const P = [...x.peds]; return P.slice(0, 3).map(p => `<div>${esc(p)}</div>`).join('') + (P.length > 3 ? `<div class="info" title="${esc(P.slice(3).join('\n'))}">+${P.length - 3} pedido(s)</div>` : ''); })()}</td>
-        <td>${x.coleta ? `${x.coleta <= R.hoje ? '<b>' : ''}${dataBR(x.coleta).slice(0, 5)}${x.coleta <= R.hoje ? '</b>' : ''}` : '–'}</td><td>${[...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', ')}</td>
+        <td>${x.coleta ? `${x.coleta <= R.hoje ? '<b>' : ''}${dataBR(x.coleta).slice(0, 5)}${x.coleta <= R.hoje ? '</b>' : ''}` : '–'}</td><td>${[...x.formas].join(', ')}</td>
         <td class="n">${fmtN(x.fisico)}</td>${R.lojas.includes('DIGOS') ? `<td class="n">${x.loja === 'DIGOS' ? fmtN(x.area) : ''}</td>` : ''}<td>${x.outras.map(o => `${esc(nomeLoja(o.loja))} <b>${fmtN(o.q)}</b>`).join(' · ') || '–'}</td></tr>${s.abertos.has(x.loja + '|' + x.sku) ? extraVA(R, x, ncol) : ''}</tbody>`).join('')}
     </table></div>${V.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todos.</div>' : ''}` : `<div class="vazio" style="padding:16px">${R.itens.length ? 'Nada neste filtro.' : 'Nenhuma venda a enviar carregada. Suba o relatório de vendas do Mercado Livre de cada loja.'}</div>`}
     <div class="info" style="margin-top:10px">Como ler: "Físico" é o saldo do Seenc na última atualização, <b>sem descontar</b> pedidos que já estão aguardando separação no Seenc. "Já separado" = o Seenc separou o pedido (pedido do ML + SKU), pelo que o robô trouxe. Passe o mouse no SKU para ver os pedidos.
@@ -16211,39 +16216,73 @@ function desenhaVendasAbertas(){
     cab:['Situação', 'Loja', 'Plataforma', 'SKU', 'A enviar', 'Já separado', 'Nº do pedido', '1ª coleta', 'Envio', 'Físico na loja', 'Na área', 'Outras lojas', 'Justificativa', 'Sugestão de troca'], num:[4, 5, 9, 10],
     larg:[1.1, 0.6, 0.8, 1.6, 0.5, 0.5, 1.8, 0.6, 0.6, 0.6, 0.5, 1.1, 1.6, 2.2],
     linhas:V.map(x => [SIT_VA[x.sit].t, nomeLoja(x.loja), 'Mercado Livre', x.sku, x.qtd, x.sep, x.itens.filter(i => !i.separado_em).map(i => i.pedido).join(', '), x.coleta ? dataBR(x.coleta) : '',
-      [...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', '), x.fisico, x.loja === 'DIGOS' ? x.area : '', x.outras.map(o => `${nomeLoja(o.loja)} ${o.q}`).join(' · '),
+      [...x.formas].join(', '), x.fisico, x.loja === 'DIGOS' ? x.area : '', x.outras.map(o => `${nomeLoja(o.loja)} ${o.q}`).join(' · '),
       justVA(R, x.loja, x.sku)?.texto || '', opsVA(R, x.sku).slice(0, 4).map(o => sugTxtVA(o, x.loja)).join(' | ')]) }));
+}
+// upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
+// Shopee: relatório "A enviar" (Order.toship…xlsx), uma linha por item. Full (Pedido FBS = Yes / Opção de envio Full) fica de fora.
+// Não traz a loja: quem sobe escolhe. Só sobem pedido, SKU, qtd, status, forma e data prevista de envio (nada do comprador).
+function lerShopeeVA(wb, nomeArq){
+  const ws = wb.Sheets[wb.SheetNames.find(n => /order/i.test(n)) || wb.SheetNames[0]], R = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
+  const nz = v => semAcento(String(v ?? '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  const hh = R.findIndex(r => r.some(c => nz(c) === 'id do pedido') && r.some(c => nz(c) === 'numero de referencia sku')); if (hh < 0) throw new Error('Não achei as colunas "ID do pedido" e "Número de referência SKU". É o relatório de pedidos da Shopee?');
+  const cab = R[hh].map(nz), col = n => cab.indexOf(n);
+  const C = { ped:col('id do pedido'), st:col('status do pedido'), op:col('opcao de envio'), cri:col('data de criacao do pedido'), prev:col('data prevista de envio'), fbs:col('pedido fbs'),
+    sku:col('numero de referencia sku'), q:col('quantidade'), dev:col('status da devolucao / reembolso') };
+  const itens = [], fora = {}, conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
+  const iso = v => { const m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?/); return m ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4] || '12'}:${m[5] || '00'}:00-03:00`).toISOString() : null; };
+  for (const r of R.slice(hh + 1)) {
+    const ped = String(r[C.ped] || '').trim(), sku = String(r[C.sku] || '').trim(); if (!ped) continue;
+    const q = Number(String(r[C.q]).replace(',', '.')) || 0, st = nz(r[C.st]), op = nz(r[C.op]);
+    if (nz(r[C.fbs]) === 'yes' || /^full$|fulfil/.test(op)) { conta('Full (fora da conta)', q || 1); continue; }
+    if (!/^a enviar$|^para enviar$|^nao enviado$/.test(st)) { conta(`Status: ${r[C.st] || '(vazio)'}`, q || 1); continue; }
+    if (nz(r[C.dev])) { conta('Com devolução / reembolso', q || 1); continue; }
+    if (!sku) { conta('Sem SKU', q || 1); continue; }
+    itens.push({ pedido:ped, pacote:null, venda_em:iso(r[C.cri]), sku:sku.toUpperCase(), qtd:q, forma: /rapida|instant|same ?day|expressa? local/.test(op) ? 'flex' : 'coleta',
+      situacao:`${r[C.st]} · ${r[C.op]}`, coleta_dia:(String(r[C.prev] || '').match(/\d{4}-\d{2}-\d{2}/) || [null])[0] });
+  }
+  // hora do relatório: a Shopee não grava no arquivo; vale a hora do upload (o nome traz só o período)
+  return { canal:'shopee', itens, fora, loja:lojaDoTextoVA(nomeArq), gerado_em:new Date().toISOString(), sem_hora:true };
+}
+// lê o arquivo e descobre a plataforma pelo cabeçalho (ML: "N.º de venda"; Shopee: "ID do pedido")
+function lerRelatorioVA(wb, nome){
+  const R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames.find(n => /order/i.test(n)) || wb.SheetNames[0]], { header:1, raw:false, defval:'' }).slice(0, 15);
+  const tem = rx => R.some(r => r.some(c => rx.test(semAcento(String(c)).toLowerCase())));
+  if (tem(/^id do pedido$/) && tem(/numero de referencia sku/)) return lerShopeeVA(wb, nome);
+  return { canal:'meli', ...lerMeliVA(wb, nome) };
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
 function subirRelatorioVA(){
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
-  dlg.innerHTML = `<div class="painel" style="width:min(560px,100%)"><h3 style="margin:0 0 6px">⇧ Relatório de vendas do Mercado Livre</h3>
-    <div class="info">No Mercado Livre: <b>Vendas › Baixar arquivo Excel de vendas</b>, uma loja por vez. O arquivo é lido aqui no seu navegador: <b>nome, CPF e endereço do comprador não são enviados</b>, só pedido, SKU, quantidade, situação e data da coleta. Cada relatório substitui o anterior da mesma loja.</div>
+  dlg.innerHTML = `<div class="painel" style="width:min(580px,100%)"><h3 style="margin:0 0 6px">⇧ Relatório de pedidos a enviar</h3>
+    <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee:</b> Meus pedidos › A enviar › Exportar, uma loja por vez.<br>
+      O arquivo é lido aqui no seu navegador: <b>nome, CPF, telefone e endereço do comprador não são enviados</b>, só pedido, SKU, quantidade, situação e data da coleta. Cada relatório substitui o anterior da mesma plataforma e loja. O Full fica de fora.</div>
     <input type="file" id="va-arq" accept=".xlsx,.xls" style="margin:12px 0"><div id="va-prev"></div>
     <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="va-x">Fechar</button><button class="btn pri" id="va-ok" disabled>Enviar</button></div></div>`;
   const q = x => dlg.querySelector(x); let lido = null, arqNome = '';
   q('#va-x').onclick = fechar;
   q('#va-arq').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; arqNome = arq.name; q('#va-ok').disabled = true; q('#va-prev').innerHTML = '<div class="carregando">Lendo…</div>';
-    try { await libExp('xlsx'); lido = lerMeliVA(XLSX.read(await arq.arrayBuffer(), { type:'array' }), arq.name);
+    try { await libExp('xlsx'); lido = lerRelatorioVA(XLSX.read(await arq.arrayBuffer(), { type:'array' }), arq.name);
       const uni = lido.itens.reduce((t, i) => t + i.qtd, 0), fl = lido.itens.filter(i => i.forma === 'flex').reduce((t, i) => t + i.qtd, 0);
-      const h = idadeHVA(lido.gerado_em);
+      const h = idadeHVA(lido.gerado_em), pl = nomeCanalVA(lido.canal);
       q('#va-prev').innerHTML = `<div class="va-prev">
-          <span>Loja <select id="va-lj">${['DIGOS', 'DROSA', 'CACAL'].map(l => `<option value="${l}" ${lido.loja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select>
-            <small>${lido.loja ? 'identificada pelo depósito do arquivo' : '<b style="color:#a11d1d">não consegui identificar a loja: escolha</b>'}</small></span>
-          <span>Gerado pelo ML em <b>${lido.gerado_em ? `${dataBR(isoLocal(lido.gerado_em).slice(0, 10))} ${horaBR(lido.gerado_em)}` : '(não achei a hora)'}</b>${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h atrás: baixe um novo para valer</b>' : ''}</span>
-          <span><b>${fmtN(uni)}</b> unidade(s) a enviar · ${fmtN(new Set(lido.itens.map(i => i.pacote || i.pedido)).size)} pedido(s) · Coleta ${fmtN(uni - fl)} · Flex ${fmtN(fl)}</span>
+          <span>Plataforma <b>${esc(pl)}</b> <small>identificada pelas colunas do arquivo</small></span>
+          <span>Loja <select id="va-lj">${lido.loja ? '' : '<option value="">— escolha a loja —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(l => `<option value="${l}" ${lido.loja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select>
+            <small>${lido.loja ? 'identificada pelo arquivo' : `<b style="color:#a11d1d">o arquivo ${lido.canal === 'shopee' ? 'da Shopee não diz a loja' : 'não diz a loja'}: escolha antes de enviar</b>`}</small></span>
+          <span>${lido.sem_hora ? 'O arquivo não traz a hora: vale a hora do envio (suba logo depois de exportar)' : `Gerado pelo ML em <b>${lido.gerado_em ? `${dataBR(isoLocal(lido.gerado_em).slice(0, 10))} ${horaBR(lido.gerado_em)}` : '(não achei a hora)'}</b>${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h atrás: baixe um novo para valer</b>' : ''}`}</span>
+          <span><b>${fmtN(uni)}</b> unidade(s) a enviar · ${fmtN(new Set(lido.itens.map(i => i.pacote || i.pedido)).size)} pedido(s) · ${formaVA(lido.canal, 'coleta')} ${fmtN(uni - fl)} · ${formaVA(lido.canal, 'flex')} ${fmtN(fl)}</span>
           <span class="info">Fora da conta: ${Object.entries(lido.fora).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} <b>${fmtN(n)}</b>`).join(' · ') || 'nada'}</span></div>`;
-      const sel = q('#va-lj'); q('#va-ok').disabled = false;
-      sel.onchange = () => { if (lido.loja && sel.value !== lido.loja) avisar(`O arquivo parece ser da ${nomeLoja(lido.loja)}. Confira antes de enviar.`, true); };
+      const sel = q('#va-lj'), ok = () => { q('#va-ok').disabled = !sel.value; }; ok();
+      sel.onchange = () => { ok(); if (lido.loja && sel.value !== lido.loja) avisar(`O arquivo parece ser da ${nomeLoja(lido.loja)}. Confira antes de enviar.`, true); };
     } catch (er) { lido = null; q('#va-prev').innerHTML = `<div class="erro">${esc(er.message)}</div>`; } };
-  q('#va-ok').onclick = async () => { if (!lido) return; const b = q('#va-ok'), loja = q('#va-lj').value; b.disabled = true; b.textContent = 'Enviando…';
-    try { const r = await apiVA('/vendas-abertas/upload', { canal:'meli', loja, gerado_em:lido.gerado_em, arquivo:arqNome, itens:lido.itens, resumo:{ fora:lido.fora } });
-      avisar(`${nomeLoja(loja)}: ${fmtN(r.unidades)} unidade(s) a enviar carregadas`); fechar(); carregarVendasAbertas(); }
+  q('#va-ok').onclick = async () => { if (!lido) return; const b = q('#va-ok'), loja = q('#va-lj').value; if (!loja) return avisar('Escolha a loja', true); b.disabled = true; b.textContent = 'Enviando…';
+    try { const r = await apiVA('/vendas-abertas/upload', { canal:lido.canal, loja, gerado_em:lido.gerado_em, arquivo:arqNome, itens:lido.itens, resumo:{ fora:lido.fora } });
+      avisar(`${nomeCanalVA(lido.canal)} · ${nomeLoja(loja)}: ${fmtN(r.unidades)} unidade(s) a enviar carregadas`); fechar(); carregarVendasAbertas(); }
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; b.textContent = 'Enviar'; } };
 }
 const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-bottom:10px}
 .va-rel{background:#fff;border:1px solid #dde2ea;border-left:4px solid #1a7a3e;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13px}
-.va-rel.med{border-left-color:#c77700}.va-rel.vel{border-left-color:#c62828}.va-rel i{color:#566074}.va-rel.vel span i{color:#c62828;font-weight:700}.va-rel small{color:#566074}
+.va-rel .velho{color:#c62828;font-weight:700}.va-rel.med{border-left-color:#c77700}.va-rel.vel{border-left-color:#c62828}.va-rel i{color:#566074}.va-rel.vel span i{color:#c62828;font-weight:700}.va-rel small{color:#566074}
 .va-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
 .va-k{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit}
 .va-k span{font-size:11px;font-weight:700;text-transform:uppercase;color:#566074;letter-spacing:.3px}.va-k b{font-size:24px;color:#02285a}.va-k small{font-size:12px;color:#566074}
