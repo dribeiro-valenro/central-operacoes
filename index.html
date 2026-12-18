@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-k';
+const VERSAO_PORTAL = '20261218-l';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16153,7 +16153,7 @@ function desenhaVendasAbertas(){
   const L = linhasVA(R), cnt = {}; L.forEach(x => { cnt[x.sit] = (cnt[x.sit] || 0) + 1; });
   const ab = L.filter(x => x.qtd > 0), uni = ab.reduce((t, x) => t + x.qtd, 0), peds = new Set(ab.flatMap(x => [...x.peds])).size;
   // situação de cada relatório: quando o ML gerou e há quanto tempo (mais de 6 h = vermelho: a foto não vale mais para decidir)
-  const cartao = l => { const CS = ['meli', 'shopee'].map(cn => ({ cn, c:s.R.cargas.find(x => x.loja === l && x.canal === cn) })).filter(x => x.c || x.cn === 'meli');
+  const cartao = l => { const CS = (l === 'DIGOS' ? ['meli', 'shopee'] : ['meli']).map(cn => ({ cn, c:s.R.cargas.find(x => x.loja === l && x.canal === cn) }));
     const pior = CS.reduce((m, { c }) => Math.max(m, !c ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 6 ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 3 ? 1 : 0), 0);
     return `<div class="va-rel ${['ok', 'med', 'vel'][pior]}"><b>${esc(nomeLoja(l))}</b>${CS.map(({ cn, c }) => { const h = idadeHVA(c?.gerado_em || c?.enviado_em);
       const fora = c?.resumo?.fora ? Object.entries(c.resumo.fora).map(([k, n]) => `${k}: ${fmtN(n)}`).join('\n') : '';
@@ -16221,7 +16221,7 @@ function desenhaVendasAbertas(){
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
 // Shopee: relatório "A enviar" (Order.toship…xlsx), uma linha por item. Full (Pedido FBS = Yes / Opção de envio Full) fica de fora.
-// Não traz a loja: quem sobe escolhe. Só sobem pedido, SKU, qtd, status, forma e data prevista de envio (nada do comprador).
+// Fora do Mercado Livre só existe a Digos (Cacal e D'Rosa vendem só no ML): a loja é sempre Digos. Só sobem pedido, SKU, qtd, status, forma e data prevista de envio (nada do comprador).
 function lerShopeeVA(wb, nomeArq){
   const ws = wb.Sheets[wb.SheetNames.find(n => /order/i.test(n)) || wb.SheetNames[0]], R = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
   const nz = v => semAcento(String(v ?? '')).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -16242,7 +16242,7 @@ function lerShopeeVA(wb, nomeArq){
       situacao:`${r[C.st]} · ${r[C.op]}`, coleta_dia:(String(r[C.prev] || '').match(/\d{4}-\d{2}-\d{2}/) || [null])[0] });
   }
   // hora do relatório: a Shopee não grava no arquivo; vale a hora do upload (o nome traz só o período)
-  return { canal:'shopee', itens, fora, loja:lojaDoTextoVA(nomeArq), gerado_em:new Date().toISOString(), sem_hora:true };
+  return { canal:'shopee', itens, fora, loja:'DIGOS', loja_fixa:true, gerado_em:new Date().toISOString(), sem_hora:true };
 }
 // lê o arquivo e descobre a plataforma pelo cabeçalho (ML: "N.º de venda"; Shopee: "ID do pedido")
 function lerRelatorioVA(wb, nome){
@@ -16255,7 +16255,7 @@ function lerRelatorioVA(wb, nome){
 function subirRelatorioVA(){
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
   dlg.innerHTML = `<div class="painel" style="width:min(580px,100%)"><h3 style="margin:0 0 6px">⇧ Relatório de pedidos a enviar</h3>
-    <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee:</b> Meus pedidos › A enviar › Exportar, uma loja por vez.<br>
+    <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee</b> (só Digos): Meus pedidos › A enviar › Exportar.<br>
       O arquivo é lido aqui no seu navegador: <b>nome, CPF, telefone e endereço do comprador não são enviados</b>, só pedido, SKU, quantidade, situação e data da coleta. Cada relatório substitui o anterior da mesma plataforma e loja. O Full fica de fora.</div>
     <input type="file" id="va-arq" accept=".xlsx,.xls" style="margin:12px 0"><div id="va-prev"></div>
     <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="va-x">Fechar</button><button class="btn pri" id="va-ok" disabled>Enviar</button></div></div>`;
@@ -16267,8 +16267,9 @@ function subirRelatorioVA(){
       const h = idadeHVA(lido.gerado_em), pl = nomeCanalVA(lido.canal);
       q('#va-prev').innerHTML = `<div class="va-prev">
           <span>Plataforma <b>${esc(pl)}</b> <small>identificada pelas colunas do arquivo</small></span>
-          <span>Loja <select id="va-lj">${lido.loja ? '' : '<option value="">— escolha a loja —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(l => `<option value="${l}" ${lido.loja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select>
-            <small>${lido.loja ? 'identificada pelo arquivo' : `<b style="color:#a11d1d">o arquivo ${lido.canal === 'shopee' ? 'da Shopee não diz a loja' : 'não diz a loja'}: escolha antes de enviar</b>`}</small></span>
+          ${lido.loja_fixa ? `<span>Loja <b>Digos</b> <small>fora do Mercado Livre, só a Digos vende</small><input type="hidden" id="va-lj" value="DIGOS"></span>`
+            : `<span>Loja <select id="va-lj">${lido.loja ? '' : '<option value="">— escolha a loja —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(l => `<option value="${l}" ${lido.loja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select>
+            <small>${lido.loja ? 'identificada pela conta do arquivo' : '<b style="color:#a11d1d">não consegui identificar a conta: escolha antes de enviar</b>'}</small></span>`}
           <span>${lido.sem_hora ? 'O arquivo não traz a hora: vale a hora do envio (suba logo depois de exportar)' : `Gerado pelo ML em <b>${lido.gerado_em ? `${dataBR(isoLocal(lido.gerado_em).slice(0, 10))} ${horaBR(lido.gerado_em)}` : '(não achei a hora)'}</b>${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h atrás: baixe um novo para valer</b>' : ''}`}</span>
           <span><b>${fmtN(uni)}</b> unidade(s) a enviar · ${fmtN(new Set(lido.itens.map(i => i.pacote || i.pedido)).size)} pedido(s) · ${formaVA(lido.canal, 'coleta')} ${fmtN(uni - fl)} · ${formaVA(lido.canal, 'flex')} ${fmtN(fl)}</span>
           <span class="info">Fora da conta: ${Object.entries(lido.fora).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} <b>${fmtN(n)}</b>`).join(' · ') || 'nada'}</span></div>`;
