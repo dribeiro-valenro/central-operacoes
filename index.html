@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-e';
+const VERSAO_PORTAL = '20261218-f';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15899,8 +15899,8 @@ async function apiVA(path, corpo){
   return { lojas:['DIGOS', 'CACAL', 'DROSA'], hoje:h, janela_carteira:3, itens, estoque, estoque_em:{ DIGOS:em(40), CACAL:em(42), DROSA:em(41) }, separacoes_em:{ DIGOS:em(95), CACAL:em(97), DROSA:em(400) },
     justificativas:[{ loja:'DIGOS', sku:'5452-253-7800-PT-38', texto:'Fornecedor sem previsão de reposição', por:'douglas.ribeiro', em:em(20) }],
     sugestoes:{ '5435-560-29564-CHO-37':{ pai:'5435-560', cor:'Chocolate', tamanho:'37 BR', opcoes:[
-      { sku:'5435-560-29564-ND-37', cor:'Nude', tamanho:'37 BR', acima:false, prox:'vizinha', estoque:{ DROSA:40 }, total:40 }, { sku:'5435-560-29564-ND-38', cor:'Nude', tamanho:'38 BR', acima:true, prox:'vizinha', estoque:{ DROSA:24 }, total:24 },
-      { sku:'5435-560-29564-PT-37', cor:'Preto', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:62, DIGOS:4 }, total:66 }, { sku:'5435-560-29564-BCOFF-37', cor:'Branco off', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:41 }, total:41 }] } },
+      { sku:'5435-560-29564-ND-37', cor:'Nude', tamanho:'37 BR', acima:false, prox:'vizinha', estoque:{ DROSA:40 }, total:40, enderecos:[{ loja:'DROSA', pos:'AR2-BL2-RUA3-P4-A2', q:30, bl4:false }, { loja:'DROSA', pos:'AR2-BL4-RUA1-P9-A1', q:10, bl4:true }] }, { sku:'5435-560-29564-ND-38', cor:'Nude', tamanho:'38 BR', acima:true, prox:'vizinha', estoque:{ DROSA:24 }, total:24 },
+      { sku:'5435-560-29564-PT-37', cor:'Preto', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:62, DIGOS:4 }, total:66, enderecos:[{ loja:'DIGOS', pos:'AR2-BL4-RUA2-P3-A2', q:4, bl4:true }, { loja:'DROSA', pos:'AR2-BL3-RUA1-P2-A1', q:62, bl4:false }] }, { sku:'5435-560-29564-BCOFF-37', cor:'Branco off', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:41 }, total:41 }] } },
     cargas:[{ id:1, canal:'meli', loja:'DIGOS', gerado_em:new Date(Date.now() - 4.1e6).toISOString(), enviado_em:new Date(Date.now() - 3.9e6).toISOString(), enviado_por:'douglas.ribeiro', arquivo:'Vendas_BR.xlsx', itens:26, unidades:30,
       resumo:{ fora:{ 'Full (fora da conta)':549, 'Devoluções, trocas e reclamações':190 } } }] };
 }
@@ -15916,18 +15916,29 @@ function linhasVA(R){
     return { ...g, fisico:f, area, outras, sit }; })
     .sort((a, b) => SIT_VA[a.sit].o - SIT_VA[b.sit].o || String(a.coleta || '9').localeCompare(String(b.coleta || '9')) || b.qtd - a.qtd);
 }
-// linha de baixo dos casos sem estoque / insuficiente: justificativa (vai no resumo) e sugestões de troca do mesmo modelo
-function extraVA(R, x, ncol){
+// botão ▸ da linha: abre justificativa e sugestões (só nos casos sem estoque / insuficiente); mostra se já tem justificativa e quantas sugestões
+function botaoVA(R, x){
   if (!['zerado', 'falta'].includes(x.sit)) return '';
-  const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar');
-  const ops = sg?.opcoes || [];
-  const sug = x.sit !== 'zerado' ? '' : !sg ? '<span class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</span>'
-    : ops.length ? `<b>Sugestão de troca (${esc(sg.pai)}, pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}):</b> ${ops.map(o => `<span class="va-op ${o.prox}" title="${esc(o.sku)}">${esc(sugTxtVA(o, x.loja))} <i>${PROX_VA[o.prox]}</i></span>`).join('')}`
-    : `<span class="info">Nenhuma cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))} ou 1 acima com saldo em alguma loja.</span>`;
-  return `<tr class="va-ex"><td colspan="${ncol}"><div class="va-exd">
+  const k = `${x.loja}|${x.sku}`, ab = state.va.abertos.has(k), j = justVA(R, x.loja, x.sku), n = (R.sugestoes?.[x.sku]?.opcoes || []).length;
+  return `<button class="va-tg ${ab ? 'on' : ''}" data-tg="${esc(k)}" title="${ab ? 'Fechar' : 'Abrir'} justificativa${x.sit === 'zerado' ? ' e sugestões de troca' : ''}">${ab ? '▾' : '▸'}</button>
+    <div class="va-ind">${j ? '<span title="Tem justificativa">💬</span>' : ''}${x.sit === 'zerado' && n ? `<span title="${n} sugestão(ões) de troca">${n}</span>` : ''}</div>`;
+}
+// aberto: justificativa (vai no resumo) e, nos sem estoque, as sugestões de troca com onde buscar (Bloco 4 primeiro)
+function extraVA(R, x, ncol){
+  const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = sg?.opcoes || [];
+  const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.forma === 'flex' ? 'Flex' : 'Coleta'} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
+  const sug = x.sit !== 'zerado' ? '' : !sg ? '<div class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</div>'
+    : !ops.length ? `<div class="info">Nenhuma cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))} ou 1 acima com saldo em alguma loja.</div>`
+    : `<div class="va-st"><b>Sugestões de troca</b> <span class="info">modelo ${esc(sg.pai)} · pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}</span></div>
+      <table class="va-sugt"><thead><tr><th>Cor</th><th>Nº</th><th>Cor em relação ao pedido</th><th>Onde está</th><th class="n">Total</th></tr></thead><tbody>
+      ${ops.map(o => `<tr><td><b>${esc(o.cor)}</b></td><td>${esc(numTam(o.tamanho))}${o.acima ? ' <span class="info">(1 acima)</span>' : ''}</td><td><span class="va-op ${o.prox}">${PROX_VA[o.prox]}</span></td>
+        <td>${(o.enderecos || []).map(e => `<div class="va-end ${e.bl4 ? 'bl4' : ''}">${esc(nomeLoja(e.loja))} · <span class="end">${esc(curtoEnd(e.pos))}</span> · ${fmtN(e.q)}${e.bl4 ? ' <i>BL4</i>' : ''}</div>`).join('') || esc(sugTxtVA(o, x.loja))}</td>
+        <td class="n">${fmtN(o.total)}</td></tr>`).join('')}</tbody></table>`;
+  return `<tr class="va-ex"><td></td><td colspan="${ncol - 1}"><div class="va-exd">
+    <div class="va-pl"><b>Pedidos</b>${peds.map(p => `<span>${esc(p)}</span>`).join('')}</div>
     <label class="va-j">Justificativa ${ed ? `<input data-just="${x.loja}|${esc(x.sku)}" value="${esc(j?.texto || '')}" maxlength="500" placeholder="Ex.: fornecedor sem previsão; oferecer troca de cor ao cliente">` : `<b>${esc(j?.texto || '—')}</b>`}
       <span class="va-jst info">${j ? `${esc(String(j.por || '').split('@')[0])} · ${dhVA(j.em)}` : ''}</span></label>
-    ${sug ? `<div class="va-sug">${sug}</div>` : ''}</div></td></tr>`;
+    ${sug}</div></td></tr>`;
 }
 function telaVendasAbertas(){
   if (!document.getElementById('css-va')) { const st = document.createElement('style'); st.id = 'css-va'; st.textContent = CSS_VA; document.head.appendChild(st); }
@@ -15978,7 +15989,7 @@ const numTam = t => String(t || '').replace(/\s*BR$/i, '');
 const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
 // resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
 async function resumoComercialVA(b){
-  const s = state.va, R = s.R, L = linhasVA(R).filter(x => ['zerado', 'falta'].includes(x.sit));
+  const s = state.va, R = filtradoVA(s), L = linhasVA(R).filter(x => ['zerado', 'falta'].includes(x.sit));
   if (!L.length) return avisar('Nenhum caso sem estoque ou com saldo insuficiente neste filtro');
   const semJ = L.filter(x => !justVA(R, x.loja, x.sku)?.texto).length;
   if (semJ) avisar(`${semJ} SKU(s) ainda sem justificativa: saem em branco no PDF`, true);
@@ -15990,8 +16001,14 @@ async function resumoComercialVA(b){
     cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
     larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.6, 0.9, 1.8, 3], linhas }, b);
 }
+const NOME_CANAL_VA = { meli:'Mercado Livre' };
+const nomeCanalVA = c => NOME_CANAL_VA[c || 'meli'] || c;
+// filtros de plataforma e forma de envio valem para tudo (cartões, tabela, Excel e resumo)
+const filtradoVA = s => ({ ...s.R, itens:s.R.itens.filter(i => (!s.canal || s.canal === 'todos' || (i.canal || 'meli') === s.canal) && (!s.forma || s.forma === 'todas' || i.forma === s.forma)) });
 function desenhaVendasAbertas(){
-  const s = state.va, R = s.R, $c = document.getElementById('va'); if (!$c || !R) return;
+  const s = state.va, $c = document.getElementById('va'); if (!$c || !s.R) return; const R = filtradoVA(s);
+  s.abertos ||= new Set();
+  const canais = [...new Set(['meli', ...s.R.itens.map(i => i.canal || 'meli'), ...s.R.cargas.map(c => c.canal)])];
   const L = linhasVA(R), cnt = {}; L.forEach(x => { cnt[x.sit] = (cnt[x.sit] || 0) + 1; });
   const ab = L.filter(x => x.qtd > 0), uni = ab.reduce((t, x) => t + x.qtd, 0), peds = new Set(ab.flatMap(x => [...x.peds])).size;
   // situação de cada relatório: quando o ML gerou e há quanto tempo (mais de 6 h = vermelho: a foto não vale mais para decidir)
@@ -16002,7 +16019,7 @@ function desenhaVendasAbertas(){
   const prob = (cnt.zerado || 0) + (cnt.falta || 0) + (cnt.transferir || 0);
   const busca = semAcento(s.busca || '').toUpperCase();
   const V = L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca)));
-  const ncol = R.lojas.includes('DIGOS') ? 11 : 10;
+  const ncol = R.lojas.includes('DIGOS') ? 12 : 11;
   const lojasEst = R.lojas.map(l => `${nomeLoja(l)} ${R.estoque_em[l] ? `${dataBR(isoLocal(R.estoque_em[l]).slice(0, 10)).slice(0, 5)} ${horaBR(R.estoque_em[l])}` : '–'}`).join(' · ');
   const atu = `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
       <span><b>Separações</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.separacoes_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.separacoes_em?.[l])}</i>`).join(' · ')}</span></div>`;
@@ -16010,18 +16027,23 @@ function desenhaVendasAbertas(){
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, 'SKUs: sem estoque, insuficiente ou transferir')}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, 'comprar, trocar ou cancelar')}
       ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, 'a outra loja tem o par')}${tile('justo', 'Saldo no limite', cnt.justo || 0, 'físico = vendido')}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
-    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
-    ${V.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead><tbody>
-      ${V.slice(0, 1500).map(x => `<tr><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>Mercado Livre</td>
+    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
+      <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
+      <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta'], ['flex', 'Flex']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
+    ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th style="width:34px"></th><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead>
+      ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
         <td class="end" title="${esc(x.itens.map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.situacao}${i.separado_em ? ' · já separado' : ''}`).join('\n'))}">${esc(x.sku)}</td>
-        <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="va-peds">${(() => { const P = [...x.peds]; return P.slice(0, 2).map(esc).join('<br>') + (P.length > 2 ? `<br><span class="info">+${P.length - 2}</span>` : ''); })()}</td>
+        <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="va-peds">${(() => { const P = [...x.peds]; return P.slice(0, 3).map(p => `<div>${esc(p)}</div>`).join('') + (P.length > 3 ? `<div class="info" title="${esc(P.slice(3).join('\n'))}">+${P.length - 3} pedido(s)</div>` : ''); })()}</td>
         <td>${x.coleta ? `${x.coleta <= R.hoje ? '<b>' : ''}${dataBR(x.coleta).slice(0, 5)}${x.coleta <= R.hoje ? '</b>' : ''}` : '–'}</td><td>${[...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', ')}</td>
-        <td class="n">${fmtN(x.fisico)}</td>${R.lojas.includes('DIGOS') ? `<td class="n">${x.loja === 'DIGOS' ? fmtN(x.area) : ''}</td>` : ''}<td>${x.outras.map(o => `${esc(nomeLoja(o.loja))} <b>${fmtN(o.q)}</b>`).join(' · ') || '–'}</td></tr>${extraVA(R, x, ncol)}`).join('')}
-    </tbody></table></div>${V.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todos.</div>' : ''}` : `<div class="vazio" style="padding:16px">${R.itens.length ? 'Nada neste filtro.' : 'Nenhuma venda a enviar carregada. Suba o relatório de vendas do Mercado Livre de cada loja.'}</div>`}
+        <td class="n">${fmtN(x.fisico)}</td>${R.lojas.includes('DIGOS') ? `<td class="n">${x.loja === 'DIGOS' ? fmtN(x.area) : ''}</td>` : ''}<td>${x.outras.map(o => `${esc(nomeLoja(o.loja))} <b>${fmtN(o.q)}</b>`).join(' · ') || '–'}</td></tr>${s.abertos.has(x.loja + '|' + x.sku) ? extraVA(R, x, ncol) : ''}</tbody>`).join('')}
+    </table></div>${V.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todos.</div>' : ''}` : `<div class="vazio" style="padding:16px">${R.itens.length ? 'Nada neste filtro.' : 'Nenhuma venda a enviar carregada. Suba o relatório de vendas do Mercado Livre de cada loja.'}</div>`}
     <div class="info" style="margin-top:10px">Como ler: "Físico" é o saldo do Seenc na última atualização, <b>sem descontar</b> pedidos que já estão aguardando separação no Seenc. "Já separado" = o Seenc separou o pedido (pedido do ML + SKU), pelo que o robô trouxe. Passe o mouse no SKU para ver os pedidos.
       No Ressuprimento da Digos entra o que ainda não foi separado e tem coleta até ${fmtN(R.janela_carteira)} dias à frente.</div>`;
   $c.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { s.filtro = b.dataset.f; desenhaVendasAbertas(); });
   $c.querySelector('#va-res').onclick = ev => resumoComercialVA(ev.target);
+  $c.querySelector('#va-canal').onchange = e => { s.canal = e.target.value; desenhaVendasAbertas(); };
+  $c.querySelector('#va-forma').onchange = e => { s.forma = e.target.value; desenhaVendasAbertas(); };
+  $c.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; s.abertos.has(k) ? s.abertos.delete(k) : s.abertos.add(k); desenhaVendasAbertas(); });
   // justificativa: grava ao sair do campo (Enter também)
   $c.querySelectorAll('[data-just]').forEach(inp => { const salvar = async () => { const [loja, sku] = inp.dataset.just.split('|'), v = inp.value.trim(), ant = justVA(R, loja, sku)?.texto || '';
       if (v === ant) return; inp.disabled = true;
@@ -16073,7 +16095,16 @@ const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minm
 .va-k span{font-size:11px;font-weight:700;text-transform:uppercase;color:#566074;letter-spacing:.3px}.va-k b{font-size:24px;color:#02285a}.va-k small{font-size:12px;color:#566074}
 .va-k.on{outline:2px solid #02285a}
 .va-atu{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:-2px 0 10px;color:#3c4a5e}.va-atu i{font-style:normal;font-weight:700;color:#02285a}.va-atu i.velho{color:#c62828}
-.va-peds{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:nowrap}
+.va-peds{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:nowrap}.va-peds div+div{margin-top:4px}
+.va-tab td.end{white-space:nowrap}.va-pl{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px}.va-pl b{font-size:12px;color:#3c4a5e;margin-right:2px}
+.va-pl span{background:#fff;border:1px solid #dde2ea;border-radius:6px;padding:3px 8px;font-family:ui-monospace,Consolas,monospace}
+#va-canal,#va-forma{padding:6px 8px}
+.va-tab tbody.va-g+tbody.va-g>tr:first-child>td{border-top:10px solid #f3f5f8}.va-tab tbody.va-g.aberto>tr:first-child>td{background:#f7f9fc}
+.va-tg{border:1px solid #c9cfda;background:#fff;border-radius:6px;width:26px;height:26px;cursor:pointer;font-size:13px;line-height:1;color:#02285a}.va-tg.on{background:#02285a;color:#fff}
+.va-ind{display:flex;gap:3px;margin-top:3px;font-size:11px}.va-ind span{background:#eef0f4;border-radius:8px;padding:0 5px;color:#3c4a5e}
+.va-st{font-size:13px;margin-top:4px}.va-sugt{border-collapse:collapse;font-size:12.5px;margin-top:4px;min-width:min(760px,100%)}.va-sugt th{text-align:left;font-size:11px;color:#566074;text-transform:uppercase;padding:4px 10px 4px 0;border-bottom:1px solid #dde2ea}
+.va-sugt td{padding:6px 10px 6px 0;border-bottom:1px solid #eef0f4;vertical-align:top}.va-sugt .n{text-align:right}.va-end{white-space:nowrap}.va-end+.va-end{margin-top:2px}.va-end .end{font-family:ui-monospace,Consolas,monospace}
+.va-end.bl4{font-weight:700;color:#1a7a3e}.va-end i{font-style:normal;font-size:10px;background:#e2f5e8;color:#1a7a3e;border-radius:6px;padding:0 4px}
 tr.va-ex td{background:#fbfcfe;border-top:0;padding:4px 10px 10px}.va-exd{display:flex;flex-direction:column;gap:6px}
 .va-j{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#3c4a5e}.va-j input{flex:1;max-width:620px;padding:5px 8px;font-size:13px;font-weight:400}
 .va-sug{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.va-op{background:#eef0f4;border-radius:10px;padding:2px 8px}.va-op i{font-style:normal;color:#566074;font-size:11px}
