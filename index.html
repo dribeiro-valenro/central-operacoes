@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-g';
+const VERSAO_PORTAL = '20261218-h';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15901,6 +15901,7 @@ function lerMeliVA(wb, nomeArq){
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
   if (path === '/robo/disparar') return { ok:true, nome:'estoque + separações de hoje (ressuprimento)' };
+  if (path === '/vendas-abertas/conferir') return { ok:true, conf: corpo.existe == null ? null : { existe:corpo.existe, por:'demonstracao', em:new Date().toISOString() } };
   if (path === '/vendas-abertas/justificativa') return { ok:true, texto:corpo.texto || null, por:'demonstracao', em:new Date().toISOString() };
   if (corpo) return { itens:corpo.itens.length, unidades:corpo.itens.reduce((t, i) => t + i.qtd, 0), descartados:0 };
   const h = hojeBRT(), skus = ['5435-560-29564-CHO-37', '8395-200-9921-BG-38', '8395-200-9921-PT-40', '6570-202-31136-CA-37', '8571-100-30277-BCOFF-33', '203-417-URBANBAND-BK-GF-39', '341-002-02-PT-36', '5452-253-7800-PT-38'];
@@ -15933,20 +15934,27 @@ function linhasVA(R){
 // botão ▸ da linha: abre justificativa e sugestões (só nos casos sem estoque / insuficiente); mostra se já tem justificativa e quantas sugestões
 function botaoVA(R, x){
   if (!['zerado', 'falta'].includes(x.sit)) return '';
-  const k = `${x.loja}|${x.sku}`, ab = state.va.abertos.has(k), j = justVA(R, x.loja, x.sku), n = (R.sugestoes?.[x.sku]?.opcoes || []).length;
+  const k = `${x.loja}|${x.sku}`, ab = state.va.abertos.has(k), j = justVA(R, x.loja, x.sku), n = opsVA(R, x.sku).length;
   return `<button class="va-tg ${ab ? 'on' : ''}" data-tg="${esc(k)}" title="${ab ? 'Fechar' : 'Abrir'} justificativa${x.sit === 'zerado' ? ' e sugestões de troca' : ''}">${ab ? '▾' : '▸'}</button>
     <div class="va-ind">${j ? '<span title="Tem justificativa">💬</span>' : ''}${x.sit === 'zerado' && n ? `<span title="${n} sugestão(ões) de troca">${n}</span>` : ''}</div>`;
 }
+// endereço sugerido + conferência física (o estoque ainda está em inventário: alguém vai até o endereço e marca se o par está lá)
+function endVA(e, o, ed){
+  const c = e.conf, k = `${e.loja}|${e.pos}|${o.sku}`;
+  const st = c ? `<span class="va-cf ${c.existe ? 'sim' : 'nao'}" title="${esc(`${c.existe ? 'Par encontrado' : 'Par NÃO encontrado'} por ${String(c.por || '').split('@')[0]} em ${dhVA(c.em)}`)}">${c.existe ? '✓ está lá' : '✕ não achou'} <small>${esc(String(c.por || '').split('@')[0])} ${dhVA(c.em)}</small></span>` : '';
+  const bt = ed ? `<span class="va-cfb"><button data-cf="${esc(k)}|1" class="${c?.existe === true ? 'on' : ''}" title="Fui ao endereço e o par está lá">✓</button><button data-cf="${esc(k)}|0" class="${c?.existe === false ? 'on nao' : ''}" title="Fui ao endereço e o par NÃO está lá">✕</button></span>` : '';
+  return `<div class="va-end ${e.bl4 ? 'bl4' : ''} ${c?.existe === false ? 'riscado' : ''}">${bt}${esc(nomeLoja(e.loja))} · <span class="end">${esc(curtoEnd(e.pos))}</span> · ${fmtN(e.q)}${e.bl4 ? ' <i>BL4</i>' : ''} ${st}</div>`;
+}
 // aberto: justificativa (vai no resumo) e, nos sem estoque, as sugestões de troca com onde buscar (Bloco 4 primeiro)
 function extraVA(R, x, ncol){
-  const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = sg?.opcoes || [];
+  const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = opsVA(R, x.sku);
   const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.forma === 'flex' ? 'Flex' : 'Coleta'} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
   const sug = x.sit !== 'zerado' ? '' : !sg ? '<div class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</div>'
-    : !ops.length ? `<div class="info">Nenhuma cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))} ou 1 acima com saldo em alguma loja.</div>`
+    : !ops.length ? `<div class="info">Nenhuma outra cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))}${acimaVA() ? ' ou 1 acima' : ''} com saldo em alguma loja.${!acimaVA() && (sg.opcoes || []).some(o => o.acima) ? ' Há opções 1 nº acima: ligue "Sugerir 1 nº acima".' : ''}</div>`
     : `<div class="va-st"><b>Sugestões de troca</b> <span class="info">modelo ${esc(sg.pai)} · pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}</span></div>
       <table class="va-sugt"><thead><tr><th>Cor</th><th>Nº</th><th>Cor em relação ao pedido</th><th>Onde está</th><th class="n">Total</th></tr></thead><tbody>
       ${ops.map(o => `<tr><td><b>${esc(o.cor)}</b></td><td>${esc(numTam(o.tamanho))}${o.acima ? ' <span class="info">(1 acima)</span>' : ''}</td><td><span class="va-op ${o.prox}">${PROX_VA[o.prox]}</span></td>
-        <td>${(o.enderecos || []).map(e => `<div class="va-end ${e.bl4 ? 'bl4' : ''}">${esc(nomeLoja(e.loja))} · <span class="end">${esc(curtoEnd(e.pos))}</span> · ${fmtN(e.q)}${e.bl4 ? ' <i>BL4</i>' : ''}</div>`).join('') || esc(sugTxtVA(o, x.loja))}</td>
+        <td>${(o.enderecos || []).map(e => endVA(e, o, ed)).join('') || esc(sugTxtVA(o, x.loja))}</td>
         <td class="n">${fmtN(o.total)}</td></tr>`).join('')}</tbody></table>`;
   return `<tr class="va-ex"><td></td><td colspan="${ncol - 1}"><div class="va-exd">
     <div class="va-pl"><b>Pedidos</b>${peds.map(p => `<span>${esc(p)}</span>`).join('')}</div>
@@ -15998,8 +16006,12 @@ async function roboVA(b){
   } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
 }
 const PROX_VA = { mesma:'mesma cor', familia:'cor parecida', vizinha:'cor próxima', diferente:'outra cor' };
-const sugTxtVA = (o, loja) => `${o.cor} nº ${numTam(o.tamanho)}${o.acima ? ' (1 nº acima)' : ''} · ${Object.entries(o.estoque).sort((a, b) => (b[0] === loja) - (a[0] === loja) || b[1] - a[1]).map(([l, q]) => `${nomeLoja(l)} ${fmtN(q)}`).join(', ')}`;
+const sugTxtVA = (o, loja) => `${o.cor} nº ${numTam(o.tamanho)}${o.acima ? ' (1 nº acima)' : ''}${(o.enderecos || []).some(e => e.conf?.existe) ? ' [conferido]' : naoAchouVA(o) ? ' [não achado no endereço]' : ''} · ${Object.entries(o.estoque).sort((a, b) => (b[0] === loja) - (a[0] === loja) || b[1] - a[1]).map(([l, q]) => `${nomeLoja(l)} ${fmtN(q)}`).join(', ')}`;
 const numTam = t => String(t || '').replace(/\s*BR$/i, '');
+const acimaVA = () => { try { return localStorage.getItem('va_acima') === '1'; } catch { return !!state.vaAcima; } };
+const naoAchouVA = o => (o.enderecos || []).length > 0 && o.enderecos.every(e => e.conf?.existe === false);
+const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opcoes || []).filter(o => A || !o.acima)
+  .map((o, k) => [o, k]).sort((a, b) => naoAchouVA(a[0]) - naoAchouVA(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 8); };
 const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
 // resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
 async function resumoComercialVA(b){
@@ -16007,7 +16019,7 @@ async function resumoComercialVA(b){
   if (!L.length) return avisar('Nenhum caso sem estoque ou com saldo insuficiente neste filtro');
   const semJ = L.filter(x => !justVA(R, x.loja, x.sku)?.texto).length;
   if (semJ) avisar(`${semJ} SKU(s) ainda sem justificativa: saem em branco no PDF`, true);
-  const linhas = L.flatMap(x => { const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku]?.opcoes || [];
+  const linhas = L.flatMap(x => { const j = justVA(R, x.loja, x.sku), sg = opsVA(R, x.sku);
     return x.itens.filter(i => !i.separado_em).map(i => ['Mercado Livre', i.forma === 'flex' ? 'Flex' : 'Coleta', i.pedido + (i.pacote ? ` (pacote ${i.pacote})` : ''), nomeLoja(x.loja), x.sku, i.qtd,
       i.coleta_dia ? dataBR(i.coleta_dia) : 'hoje', SIT_VA[x.sit].t, j?.texto || '', sg.slice(0, 4).map(o => `${PROX_VA[o.prox]}: ${sugTxtVA(o, x.loja)}`).join(' | ') || (x.sit === 'zerado' ? 'sem opção no mesmo modelo' : '')]); });
   await exportarTabela('pdf', { nome:`resumo_comercial_vendas_sem_estoque_${hojeBRT()}`, titulo:'Vendas sem estoque para enviar — resumo para o Comercial',
@@ -16043,6 +16055,7 @@ function desenhaVendasAbertas(){
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
+      <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
       <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta'], ['flex', 'Flex']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
     ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th style="width:34px"></th><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead>
       ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
@@ -16056,6 +16069,16 @@ function desenhaVendasAbertas(){
   $c.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { s.filtro = b.dataset.f; desenhaVendasAbertas(); });
   $c.querySelector('#va-res').onclick = ev => resumoComercialVA(ev.target);
   $c.querySelector('#va-canal').onchange = e => { s.canal = e.target.value; desenhaVendasAbertas(); };
+  $c.querySelectorAll('[data-acima]').forEach(b => b.onclick = () => { const v = b.dataset.acima === '1'; state.vaAcima = v; try { localStorage.setItem('va_acima', v ? '1' : '0'); } catch { /* sem armazenamento */ } desenhaVendasAbertas(); });
+  $c.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => {
+    const [loja, pos, sku, v] = b.dataset.cf.split('|'), op = Object.values(s.R.sugestoes || {}).flatMap(r => r.opcoes).find(o => o.sku === sku), e = op?.enderecos.find(z => z.loja === loja && z.pos === pos);
+    const existe = e?.conf && e.conf.existe === (v === '1') ? null : v === '1';   // clicar de novo no mesmo desmarca
+    b.disabled = true;
+    try { const r = await apiVA('/vendas-abertas/conferir', { loja, pos, sku, existe });
+      Object.values(s.R.sugestoes || {}).forEach(g => g.opcoes.forEach(o => { if (o.sku === sku) o.enderecos.forEach(z => { if (z.loja === loja && z.pos === pos) z.conf = r.conf ? { existe:r.conf.existe, por:r.conf.por, em:r.conf.em } : null; }); }));
+      if (existe === false) avisar('Marcado como não encontrado. Vale pedir o inventário desse prédio: o Seenc está com saldo que não existe.');
+      desenhaVendasAbertas(); }
+    catch (er) { if (er instanceof SemSessao) throw er; avisar(er.message, true); b.disabled = false; } });
   $c.querySelector('#va-forma').onchange = e => { s.forma = e.target.value; desenhaVendasAbertas(); };
   $c.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; s.abertos.has(k) ? s.abertos.delete(k) : s.abertos.add(k); desenhaVendasAbertas(); });
   // justificativa: grava ao sair do campo (Enter também)
@@ -16072,7 +16095,7 @@ function desenhaVendasAbertas(){
     larg:[1.1, 0.6, 0.8, 1.6, 0.5, 0.5, 1.8, 0.6, 0.6, 0.6, 0.5, 1.1, 1.6, 2.2],
     linhas:V.map(x => [SIT_VA[x.sit].t, nomeLoja(x.loja), 'Mercado Livre', x.sku, x.qtd, x.sep, x.itens.filter(i => !i.separado_em).map(i => i.pedido).join(', '), x.coleta ? dataBR(x.coleta) : '',
       [...x.formas].map(f => f === 'flex' ? 'Flex' : 'Coleta').join(', '), x.fisico, x.loja === 'DIGOS' ? x.area : '', x.outras.map(o => `${nomeLoja(o.loja)} ${o.q}`).join(' · '),
-      justVA(R, x.loja, x.sku)?.texto || '', (R.sugestoes?.[x.sku]?.opcoes || []).slice(0, 4).map(o => sugTxtVA(o, x.loja)).join(' | ')]) }));
+      justVA(R, x.loja, x.sku)?.texto || '', opsVA(R, x.sku).slice(0, 4).map(o => sugTxtVA(o, x.loja)).join(' | ')]) }));
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
 function subirRelatorioVA(){
@@ -16118,7 +16141,12 @@ const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minm
 .va-ind{display:flex;gap:3px;margin-top:3px;font-size:11px}.va-ind span{background:#eef0f4;border-radius:8px;padding:0 5px;color:#3c4a5e}
 .va-st{font-size:13px;margin-top:4px}.va-sugt{border-collapse:collapse;font-size:12.5px;margin-top:4px;min-width:min(760px,100%)}.va-sugt th{text-align:left;font-size:11px;color:#566074;text-transform:uppercase;padding:4px 10px 4px 0;border-bottom:1px solid #dde2ea}
 .va-sugt td{padding:6px 10px 6px 0;border-bottom:1px solid #eef0f4;vertical-align:top}.va-sugt .n{text-align:right}.va-end{white-space:nowrap}.va-end+.va-end{margin-top:2px}.va-end .end{font-family:ui-monospace,Consolas,monospace}
-.va-end.bl4{font-weight:700;color:#1a7a3e}.va-end i{font-style:normal;font-size:10px;background:#e2f5e8;color:#1a7a3e;border-radius:6px;padding:0 4px}
+.va-end.bl4{font-weight:700;color:#1a7a3e}.va-end{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.va-end.riscado{color:#8a93a3;font-weight:400}.va-end.riscado .end{text-decoration:line-through}
+.va-cfb{display:inline-flex;gap:2px}.va-cfb button{border:1px solid #c9cfda;background:#fff;border-radius:5px;width:22px;height:20px;font-size:11px;cursor:pointer;padding:0;color:#3c4a5e}
+.va-cfb button.on{background:#1a7a3e;border-color:#1a7a3e;color:#fff}.va-cfb button.on.nao{background:#c62828;border-color:#c62828}
+.va-cf{font-size:11px;border-radius:8px;padding:1px 6px;font-weight:700}.va-cf.sim{background:#e2f5e8;color:#1a7a3e}.va-cf.nao{background:#fdecec;color:#a11d1d}.va-cf small{font-weight:400;opacity:.8}
+.va-seg{display:inline-flex;align-items:center;border:1px solid #c9cfda;border-radius:8px;overflow:hidden;font-size:13px;background:#fff}.va-seg span{padding:0 8px;color:#3c4a5e}
+.va-seg button{border:0;border-left:1px solid #c9cfda;background:#fff;padding:6px 10px;cursor:pointer;font:inherit}.va-seg button.on{background:#02285a;color:#fff}.va-end i{font-style:normal;font-size:10px;background:#e2f5e8;color:#1a7a3e;border-radius:6px;padding:0 4px}
 tr.va-ex td{background:#fbfcfe;border-top:0;padding:4px 10px 10px}.va-exd{display:flex;flex-direction:column;gap:6px}
 .va-j{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#3c4a5e}.va-j input{flex:1;max-width:620px;padding:5px 8px;font-size:13px;font-weight:400}
 .va-sug{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.va-op{background:#eef0f4;border-radius:10px;padding:2px 8px}.va-op i{font-style:normal;color:#566074;font-size:11px}
