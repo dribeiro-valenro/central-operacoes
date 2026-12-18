@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261217-c';
+const VERSAO_PORTAL = '20261218-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -14065,20 +14065,25 @@ function desenhaInventariosEST(){
   const lotes = [...G.values()].map(xs => ({ xs, ids:xs.map(x => x.id), data:dInv(xs[0]), quem:xs[0].inventariado_por, feito_em:xs[0].feito_em, feito_por:xs[0].feito_por,
     predios:[...new Set(xs.map(x => predioEST(x.pos)))].sort(cmpEnd), pares:xs.reduce((t, x) => t + (Number(x.pares) || 0), 0), datas:new Set(xs.map(dInv)).size, quens:new Set(xs.map(x => x.inventariado_por)).size }))
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.feito_em).localeCompare(String(a.feito_em)));
-  s.ivAberto ||= new Set();
+  lotes.forEach(g => { g.chave = String(g.xs[0].lote ?? 'id' + g.ids[0]); });
+  s.ivAberto ||= new Set(); s.ivSel ||= new Set();
   const nPr = new Set(L.map(x => predioEST(x.pos))).size;
   const chipSC = (k, rot, n, cls) => `<button class="is-chip ${s.isc === k ? 'on' : ''}" data-sc="${k}" title="${esc(k === 'div' ? 'Outra pessoa, outra data ou não finalizado' : ST_SEENC[k]?.d || '')}">${rot} <span class="info">${fmtN(n || 0)}</span></button>`;
   const nDiv = (cntSC.pessoa || 0) + (cntSC.data || 0) + (cntSC.pendente || 0);
   document.getElementById('iv').innerHTML = `<div class="es-f" style="margin:0 0 8px;row-gap:6px"><span class="is-chips"><span class="info" style="margin-right:4px" title="Cruza cada endereço registrado aqui com os inventários do Seenc que o robô traz (Contado por, Contado em, Finalizado em)"><b>Conferência com o Seenc</b> (por endereço):</span>
       ${chipSC('', 'Todos', L0.length)}${chipSC('ok', '✓ Confere', cntSC.ok)}${chipSC('div', '⚠ Divergência', nDiv)}${chipSC('nao_achou', '✕ Não está no Seenc', cntSC.nao_achou)}${cntSC.sem_carga ? chipSC('sem_carga', '– Robô sem dados', cntSC.sem_carga) : ''}</span></div>
     <div class="info" style="margin-bottom:6px">${s.loja && s.loja !== 'todas' ? `<b>${esc(rotLojasEST())}</b> · ` : ''}${fmtN(lotes.length)} registro(s) de inventário · ${fmtN(nPr)} prédio(s) · ${fmtN(L.length)} endereço(s)${R.limite ? ' · <b>mostrando os 5.000 mais recentes: diminua o período</b>' : ''}. Clique na linha para ver os endereços.</div>
-    ${lotes.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Seenc</th><th>Registrado por</th><th></th></tr></thead><tbody>
-      ${lotes.map((g, k) => `<tr class="lk" data-lt="${k}"><td><b>${dataBR(g.data)}</b>${g.datas > 1 ? ' <span class="es-inv med">datas diferentes</span>' : ''}</td>
+    ${lotes.length ? `<div class="es-f" style="margin:0 0 6px;row-gap:6px"><span class="info" id="iv-nsel"></span>
+        <button class="btn" id="iv-rsel" title="Reimprime as fichas dos registros marcados num documento só">🖨 Reimprimir selecionados</button>
+        <button class="btn" id="iv-rtodos" title="Reimprime as fichas de todos os registros da lista com os filtros de agora">🖨 Reimprimir todos do filtro (${fmtN(lotes.length)})</button>
+        <button class="btn" id="iv-lsel">Limpar seleção</button></div>
+      <div class="es-wrap"><table class="es-tab"><thead><tr><th style="width:28px"><input type="checkbox" id="iv-tudo" title="Marcar todos os registros do filtro"></th><th>Inventário em</th><th>Prédio(s)</th><th class="n">End.</th><th class="n">Pares</th><th>Inventariado por</th><th>Seenc</th><th>Registrado por</th><th></th></tr></thead><tbody>
+      ${lotes.map((g, k) => `<tr class="lk" data-lt="${k}"><td><input type="checkbox" data-sel="${k}" ${s.ivSel.has(g.chave) ? 'checked' : ''}></td><td><b>${dataBR(g.data)}</b>${g.datas > 1 ? ' <span class="es-inv med">datas diferentes</span>' : ''}</td>
         <td class="end">${esc(g.predios.slice(0, 4).map(curtoEnd).join(', '))}${g.predios.length > 4 ? ` <span class="info">+${g.predios.length - 4}</span>` : ''}</td><td class="n">${fmtN(g.xs.length)}</td><td class="n">${fmtN(g.pares)}</td>
         <td>${esc(g.quem || '–')}${g.quens > 1 ? ' <span class="es-inv med">várias</span>' : ''}</td><td>${(() => { const st = piorSeencEST(g.xs.map(x => SC[x.id])), n = g.xs.filter(x => scSt(x) === st).length;
           return st ? `${tagSeencEST(g.xs.length === 1 ? SC[g.xs[0].id] : { st })}${g.xs.length > 1 && st !== 'ok' ? ` <span class="info">${n} de ${g.xs.length}</span>` : ''}` : ''; })()}</td><td>${g.xs[0].origem === 'seenc' ? '<span class="es-inv ok" title="Criado sozinho a partir do inventário finalizado no Seenc (robô)">🤖 Seenc</span> ' : ''}<span class="info">${esc(g.feito_por || '')} · ${quando(g.feito_em)}</span></td>
         <td style="white-space:nowrap"><button class="btn" data-rp="${k}" title="Reimprimir a ficha com o que foi registrado">Reimprimir</button>${ed ? `<button class="btn" data-ed="${k}">✎ Corrigir</button><button class="btn" data-ex="${k}" title="Excluir o registro">Excluir</button>` : ''}</td></tr>
-        ${s.ivAberto.has(g.xs[0].lote) ? g.xs.slice().sort((a, b) => cmpEnd(a.pos, b.pos)).map(x => `<tr><td></td><td class="end" colspan="2">${esc(curtoEnd(x.pos))}</td><td class="n">${fmtN(x.pares)}</td><td>${esc(x.inventariado_por || '')}</td><td>${tagSeencEST(SC[x.id])}${SC[x.id]?.dia ? `<div class="info" style="font-size:11px;max-width:330px;white-space:normal">${esc(SC[x.id].quem.join(', '))}${SC[x.id].andares.length ? ` · ${SC[x.id].andares.map(a => 'A' + a).join(' ')}` : ''} · fin. ${SC[x.id].sem_fim ? '—' : dhBR(SC[x.id].finalizado_em)}</div>` : ''}</td><td class="info">${dataBR(dInv(x))}${x.obs ? ` · ${esc(x.obs)}` : ''}</td>
+        ${s.ivAberto.has(g.xs[0].lote) ? g.xs.slice().sort((a, b) => cmpEnd(a.pos, b.pos)).map(x => `<tr><td></td><td></td><td class="end" colspan="2">${esc(curtoEnd(x.pos))}</td><td class="n">${fmtN(x.pares)}</td><td>${esc(x.inventariado_por || '')}</td><td>${tagSeencEST(SC[x.id])}${SC[x.id]?.dia ? `<div class="info" style="font-size:11px;max-width:330px;white-space:normal">${esc(SC[x.id].quem.join(', '))}${SC[x.id].andares.length ? ` · ${SC[x.id].andares.map(a => 'A' + a).join(' ')}` : ''} · fin. ${SC[x.id].sem_fim ? '—' : dhBR(SC[x.id].finalizado_em)}</div>` : ''}</td><td class="info">${dataBR(dInv(x))}${x.obs ? ` · ${esc(x.obs)}` : ''}</td>
           <td style="white-space:nowrap">${ed ? `<button class="btn" data-ed1="${x.id}" title="Corrigir só este endereço">✎</button><button class="btn" data-ex1="${x.id}" title="Excluir só este endereço">🗑</button>` : ''}</td></tr>`).join('') : ''}`).join('')}
     </tbody></table></div>` : '<div class="vazio" style="padding:16px">Nenhum inventário registrado neste filtro.</div>'}
     ${soS.length ? `<details style="margin-top:14px" ${s.ivSoAb ? 'open' : ''} id="iv-so"><summary style="cursor:pointer"><b>Contados no Seenc sem ficha na central</b> <span class="es-inv med">${fmtN(soS.length)}</span>
@@ -14104,7 +14109,17 @@ function desenhaInventariosEST(){
       (x.lojas || []).map(nomeLoja).join(', '), x.pares, x.skus, x.inventariado_por || '', x.feito_por || '', quando(x.feito_em), x.obs || '',
       (ST_SEENC[SC[x.id]?.st]?.t || '').replace(/^[^\p{L}]+/u, ''), txtSeencEST(SC[x.id])]) }));
   const $t = document.getElementById('iv');
-  $t.querySelectorAll('tr[data-lt]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('button')) return; const lt = lotes[+tr.dataset.lt].xs[0].lote; s.ivAberto.has(lt) ? s.ivAberto.delete(lt) : s.ivAberto.add(lt); re(); });
+  // seleção para reimprimir em massa (vale só o que está visível com os filtros de agora)
+  const selVis = () => lotes.filter(g => s.ivSel.has(g.chave)), tudo = $t.querySelector('#iv-tudo');
+  const atuSel = () => { if (!tudo) return; const n = selVis().length; $t.querySelector('#iv-nsel').innerHTML = n ? `<b>${fmtN(n)}</b> selecionado(s)` : 'Marque as linhas para reimprimir várias de uma vez';
+    $t.querySelector('#iv-rsel').disabled = !n; $t.querySelector('#iv-lsel').style.display = n ? '' : 'none';
+    tudo.checked = n > 0 && n === lotes.length; tudo.indeterminate = n > 0 && n < lotes.length; };
+  $t.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { const g = lotes[+c.dataset.sel]; c.checked ? s.ivSel.add(g.chave) : s.ivSel.delete(g.chave); atuSel(); });
+  if (tudo) { tudo.onchange = () => { lotes.forEach(g => tudo.checked ? s.ivSel.add(g.chave) : s.ivSel.delete(g.chave)); $t.querySelectorAll('[data-sel]').forEach(c => { c.checked = tudo.checked; }); atuSel(); };
+    $t.querySelector('#iv-lsel').onclick = () => { s.ivSel.clear(); $t.querySelectorAll('[data-sel]').forEach(c => { c.checked = false; }); atuSel(); };
+    $t.querySelector('#iv-rsel').onclick = () => reimprimirMassaInvEST(selVis(), 'Selecionados');
+    $t.querySelector('#iv-rtodos').onclick = () => reimprimirMassaInvEST(lotes, 'Todos do filtro'); atuSel(); }
+  $t.querySelectorAll('tr[data-lt]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('button') || ev.target.closest('input')) return; const lt = lotes[+tr.dataset.lt].xs[0].lote; s.ivAberto.has(lt) ? s.ivAberto.delete(lt) : s.ivAberto.add(lt); re(); });
   $t.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => reimprimirInventarioEST(lotes[+b.dataset.rp].ids));
   $t.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => corrigirInventarioEST(lotes[+b.dataset.ed].xs));
   $t.querySelectorAll('[data-ed1]').forEach(b => b.onclick = () => corrigirInventarioEST(R.linhas.filter(x => x.id === +b.dataset.ed1)));
@@ -14135,19 +14150,44 @@ function corrigirInventarioEST(xs){
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; b.textContent = 'Salvar'; }
   };
 }
-// reimprime com a foto gravada no registro (não com o estoque de hoje)
-async function reimprimirInventarioEST(ids){
+// reimprime com a foto gravada no registro (não com o estoque de hoje). Em massa (18/12): várias fichas num documento só,
+// ordenadas por prédio (bloco/rua/prédio) para trocar na sequência do corredor; no diálogo de impressão dá para "Salvar como PDF".
+// o.recente: de cada prédio, só a ficha da data mais recente (a que deve ficar pendurada no porta-palete)
+async function reimprimirInventarioEST(ids, o = {}){
   try {
-    const R = await apiEST('/estoque/inventario/itens', { ids }), regs = R.registros; if (!regs.length) return avisar('Registro não encontrado', true);
+    const regs = [];
+    for (let i = 0; i < ids.length; i += 2000) { if (o.prog) o.prog(i, ids.length); regs.push(...(await apiEST('/estoque/inventario/itens', { ids:ids.slice(i, i + 2000) })).registros); }
+    if (!regs.length) return avisar('Registro não encontrado', true);
     const lista = v => { let x = v; for (let k = 0; k < 2 && typeof x === 'string'; k++) { try { x = JSON.parse(x); } catch { return []; } } return Array.isArray(x) ? x : []; };
-    const P = regs.map(r => r.pos), linhas = regs.flatMap(r => lista(r.itens).map(i => ({ ...i, q:Number(i.q) || 0, pos:r.pos })));
+    const linhas = regs.flatMap(r => lista(r.itens).map(i => ({ ...i, q:Number(i.q) || 0, pos:r.pos })));
     const lojas = [...new Set(regs.flatMap(r => r.lojas || []))], em = regs.map(r => r.estoque_em).filter(Boolean).sort()[0] || null;
     // uma ficha por prédio quando o registro tem todos os andares juntos; datas/pessoas diferentes saem em fichas separadas
     const grupos = new Map(); regs.forEach(r => { const k = `${r.data_inv}|${r.inventariado_por || ''}`; (grupos.get(k) || grupos.set(k, []).get(k)).push(r); });
-    const html = [...grupos.values()].map(rs => fichaInventarioEST(rs.map(r => r.pos), { estoques:lojas.map(l => ({ loja:l, em })), linhas:linhas.filter(l => rs.some(r => r.pos === l.pos)) },
-      { data:rs[0].data_inv, quem:rs[0].inventariado_por || '', por:'predio', reimpressao:true }));
-    imprimirHtml(html.length === 1 ? html[0] : html[0].replace('</body>', html.slice(1).map(h => h.split('<body>')[1].split('</body>')[0]).join('') + '</body>'));
+    let secs = [...grupos.values()].flatMap(rs => fichaInventarioEST(rs.map(r => r.pos), { estoques:lojas.map(l => ({ loja:l, em })), linhas:linhas.filter(l => rs.some(r => r.pos === l.pos)) },
+      { data:rs[0].data_inv, quem:rs[0].inventariado_por || '', por:'predio', reimpressao:true, secoes:true }));
+    if (o.recente) { const M = new Map(); secs.forEach(x => { const k = predioEST(x.k), y = M.get(k); if (!y || String(x.data) > String(y.data)) M.set(k, x); }); secs = [...M.values()]; }
+    secs.sort((a, b) => cmpEnd(a.k, b.k) || String(b.data).localeCompare(String(a.data)));
+    imprimirHtml(docFichasInvEST(secs, o.titulo || (secs.length === 1 ? `Inventário ${curtoEnd(secs[0].k)}` : `Inventário ${secs.length} fichas`)));
+    return secs.length;
   } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); }
+}
+// diálogo da reimpressão em massa: quantos registros/prédios, só a mais recente de cada prédio, imprimir (ou salvar em PDF)
+function reimprimirMassaInvEST(lotesSel, rotulo){
+  const s = state.est, ids = lotesSel.flatMap(g => g.ids), prs = new Set(lotesSel.flatMap(g => g.predios)), nFichas = lotesSel.reduce((t, g) => t + g.predios.length, 0);
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
+  dlg.innerHTML = `<div class="painel" style="width:min(500px,100%)"><h3 style="margin:0 0 6px">🖨 Reimprimir em massa</h3>
+    <div class="info">${esc(rotulo)}: <b>${fmtN(lotesSel.length)}</b> registro(s) · <b>${fmtN(prs.size)}</b> prédio(s) · ${fmtN(ids.length)} endereço(s)</div>
+    <div class="es-op" style="margin-top:10px">
+      <label><input type="checkbox" id="rm-rec" ${nFichas > prs.size ? 'checked' : 'disabled'}><span>Só a ficha mais recente de cada prédio<br><small>${nFichas > prs.size ? `Sem isso saem ${fmtN(nFichas)} fichas: há prédio inventariado mais de uma vez no período.` : 'Cada prédio aparece uma vez só nesta seleção.'}</small></span></label>
+    </div>
+    <div class="info" style="margin-top:8px">Sai um documento só, uma ficha por página, em ordem de bloco › rua › prédio. Para gerar o PDF, escolha <b>Salvar como PDF</b> no destino da impressão.</div>
+    <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="rm-x">Cancelar</button><button class="btn pri" id="rm-ok"></button></div></div>`;
+  const q = x => dlg.querySelector(x), n = () => q('#rm-rec').checked ? prs.size : nFichas, rot = () => { q('#rm-ok').textContent = `🖨 Gerar ${fmtN(n())} ficha(s)`; };
+  q('#rm-rec').onchange = rot; rot(); q('#rm-x').onclick = fechar;
+  q('#rm-ok').onclick = async () => { const b = q('#rm-ok'); b.disabled = true;
+    const ok = await reimprimirInventarioEST(ids, { recente:q('#rm-rec').checked, titulo:`Inventários ${dataBR(s.ide).slice(0, 5).replace('/', '-')} a ${dataBR(s.iate).slice(0, 5).replace('/', '-')} (${fmtN(n())} fichas)`,
+      prog:(i, t) => { b.textContent = `Carregando ${fmtN(Math.min(t, i + 2000))} de ${fmtN(t)} endereços…`; } });
+    if (ok) { fechar(); avisar(`${fmtN(ok)} ficha(s) prontas: imprima ou salve em PDF`); } else { b.disabled = false; rot(); } };
 }
 // SKU pai = SKU sem a cor e o nº (mesma leitura do corTamVF)
 const paiEST = sku => { const s = String(sku || '').toUpperCase().split('-'), ct = corTamVF(sku); if (ct.tamanho) s.pop(); if (ct.cor) s.splice(s.length - ct.cor.split('-').length); return s.join('-'); };
@@ -14594,7 +14634,12 @@ function fichaInventarioEST(P, R, o){
         ${varios ? andares.map(p => secao(p, `Andar ${partesPosPk(p).andar || curtoEnd(p)}`)).join('') : secao(Ps[0], o.por === 'predio' ? 'Total' : `Andar ${x.andar || ''}`.trim())}
       </div>
       <div class="rodape"><span>Central de Operações Valenro · ${esc(quem)}</span><span>${o.reimpressao ? 'Reimpressão do registro · ' : ''}Impresso em ${quando(agora)}</span></div></section>`; };
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Inventário ${esc(grupos.size === 1 ? curtoEnd([...grupos.keys()][0]) : `${grupos.size} fichas`)}</title><style>${CSS_IMPRESSO}
+  const secs = [...grupos.entries()].sort((a, b) => cmpEnd(a[0], b[0])).map(e => ({ k:e[0], data:o.data, html:ficha(e) }));
+  if (o.secoes) return secs;   // reimpressão em massa: junta as seções de vários registros e ordena por prédio
+  return docFichasInvEST(secs, grupos.size === 1 ? `Inventário ${curtoEnd([...grupos.keys()][0])}` : `Inventário ${grupos.size} fichas`);
+}
+function docFichasInvEST(secs, titulo){
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS_IMPRESSO}
   @page{size:A4 landscape;margin:0}
   .fl{min-height:209mm;display:flex;flex-direction:column;page-break-after:always;break-after:page} .fl:last-child{page-break-after:auto;break-after:auto} .fl .folha{flex:1}
   .folha{padding:6mm 8mm}
@@ -14607,7 +14652,7 @@ function fichaInventarioEST(P, R, o){
   td{border-bottom:0.3mm solid #c9cfda;padding:1.3mm 1mm;text-align:center} td .nm{font-size:8pt;color:#566074} td.neg{color:#a11d1d;font-weight:700} td.vazio{color:#566074}
   .and{margin-top:4mm;font-size:12pt;font-weight:700;color:#02285a;border-left:2mm solid #f1c300;padding-left:2mm} .and+table{margin-top:1.5mm}
   tr{break-inside:avoid} tfoot td{font-weight:700;background:#eef0f4;border-top:0.5mm solid #1b2333}
-  </style></head><body>${[...grupos.entries()].sort((a, b) => cmpEnd(a[0], b[0])).map(ficha).join('')}</body></html>`;
+  </style></head><body>${secs.map(x => x.html).join('')}</body></html>`;
 }
 /* =================== GESTÃO - TRANSFERÊNCIAS entre lojas (14/12/2026) =================== */
 // Quadro (kanban) igual ao do Marketing + lista/histórico com Excel e PDF. Cada etapa guarda quem fez e quando (pode ser retroativo)
