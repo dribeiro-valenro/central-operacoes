@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-f';
+const VERSAO_PORTAL = '20261218-g';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -8611,20 +8611,34 @@ async function exportarTabela(fmt, T, btn){
       X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[T.titulo], ['Filtros', T.sub || 'nenhum'], ['Linhas', T.linhas.length], ['Gerado em', geradoEm], ['Por', quem], ['Origem', 'Central de Operações · Grupo Valenro']]), 'Info');
       X.writeFile(wb, `${T.nome}.xlsx`, { compression:true }); return; }
     if (fmt === 'pdf') { await libExp('jspdf'); await libExp('autotable');
+      // 18/12: todo PDF sai no padrão Valenro (o mesmo das fichas impressas): faixa azul-marinho com o logo, filete amarelo,
+      // cabeçalho da tabela azul, rodapé com origem e "Página X de Y"
+      const AZUL = [2, 40, 90], AMARELO = [241, 195, 0], CINZA = [86, 96, 116];
       const doc = new window.jspdf.jsPDF({ orientation:'landscape', unit:'mm', format:'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(T.titulo).replace(/→/g, '>').replace(/[^\x00-\xff–—]/g, ''), 10, 12);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
-      const sub = doc.splitTextToSize(`${T.sub ? T.sub + ' · ' : ''}${fmtN(T.linhas.length)} linha(s) · gerado em ${geradoEm}${quem ? ` por ${quem}` : ''}`, W - 20); doc.text(sub, 10, 17.5);
+      const pdfTxt = v => String(v).replace(/→/g, '>').replace(/[✓✔]/g, 'ok').replace(/[⚠✕✗]/g, '!').replace(/[^\x00-\xff€–—‘’“”•…]/g, '');
+      const FAIXA = 17, topoTabela = FAIXA + 2.2;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      const sub = doc.splitTextToSize(pdfTxt(`${T.sub ? T.sub + ' · ' : ''}${fmtN(T.linhas.length)} linha(s) · gerado em ${geradoEm}${quem ? ` por ${quem}` : ''}`), W - 20);
+      const cabecalho = primeira => {
+        doc.setFillColor(...AZUL); doc.rect(0, 0, W, FAIXA, 'F'); doc.setFillColor(...AMARELO); doc.rect(0, FAIXA, W, 1.6, 'F');
+        try { doc.addImage(LOGOS.VALENRO, 'PNG', 8, 2.5, 12.5, 12); } catch { /* sem logo: segue só com o texto */ }
+        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(T.titulo), 24, 8.6, { maxWidth:W - 90 });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(205, 214, 228); doc.text('CENTRAL DE OPERAÇÕES · GRUPO VALENRO', 24, 13.4);
+        if (primeira) { doc.setTextColor(...CINZA); doc.setFontSize(8.5); doc.text(sub, 10, topoTabela + 4); } };
       const tot = (T.larg || T.cab.map(() => 1)).reduce((a, b) => a + b, 0), cs = {};
       T.cab.forEach((c, j) => { cs[j] = { cellWidth:(W - 20) * ((T.larg || [])[j] || 1) / tot, halign:num.has(j) ? 'right' : 'left' }; });
-      // a fonte padrão do PDF (Helvetica/WinAnsi) não tem setas nem símbolos: troca por texto
-      const pdfTxt = v => String(v).replace(/→/g, '>').replace(/[✓✔]/g, 'ok').replace(/[⚠✕✗]/g, '!').replace(/[^\x00-\xff€–—‘’“”•…]/g, '');
+      let pg = 0;
       doc.autoTable({ head:[T.cab.map(pdfTxt)], body:T.linhas.map(l => l.map((v, j) => v == null ? '' : num.has(j) && v !== '' && !isNaN(+v) ? fmtN(+v) : pdfTxt(v))),
-        startY:17.5 + sub.length * 3.8, margin:{ left:10, right:10, bottom:12 }, theme:'grid', columnStyles:cs,
-        styles:{ font:'helvetica', fontSize:7.5, cellPadding:1.3, overflow:'linebreak', lineColor:[215, 215, 215], lineWidth:0.1, textColor:30 },
-        headStyles:{ fillColor:[40, 40, 40], textColor:255, fontStyle:'bold' }, alternateRowStyles:{ fillColor:[246, 246, 246] },
-        didParseCell:d => { if (d.section === 'head' && num.has(d.column.index)) d.cell.styles.halign = 'right'; if (T.destaque && d.section === 'body' && T.destaque(d.row.index)) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [232, 232, 232]; } },
-        didDrawPage:() => { doc.setFontSize(7.5); doc.setTextColor(120); doc.text('Central de Operações · Grupo Valenro', 10, H - 6); doc.text(`Página ${doc.internal.getNumberOfPages()}`, W - 10, H - 6, { align:'right' }); } });
+        startY:topoTabela + 4 + sub.length * 3.8, margin:{ left:10, right:10, top:topoTabela + 3, bottom:13 }, theme:'grid', columnStyles:cs,
+        styles:{ font:'helvetica', fontSize:7.5, cellPadding:1.4, overflow:'linebreak', lineColor:[201, 207, 218], lineWidth:0.1, textColor:[27, 35, 51] },
+        headStyles:{ fillColor:AZUL, textColor:255, fontStyle:'bold', lineColor:AZUL }, alternateRowStyles:{ fillColor:[242, 244, 248] },
+        didParseCell:d => { if (d.section === 'head' && num.has(d.column.index)) d.cell.styles.halign = 'right'; if (T.destaque && d.section === 'body' && T.destaque(d.row.index)) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [255, 244, 204]; } },
+        didDrawPage:() => { pg++; cabecalho(pg === 1);
+          doc.setDrawColor(226, 230, 237); doc.setLineWidth(0.3); doc.line(10, H - 9.5, W - 10, H - 9.5);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(103, 112, 134);
+          doc.text(pdfTxt(`Central de Operações · Grupo Valenro · uso interno${quem ? ` · ${quem}` : ''}`), 10, H - 5.5);
+          doc.text(`Página ${pg} de {total}`, W - 10, H - 5.5, { align:'right' }); } });
+      if (typeof doc.putTotalPages === 'function') doc.putTotalPages('{total}');
       doc.save(`${T.nome}.pdf`); return; }
   } catch (e) { avisar(e.message, true); }
   finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
@@ -15999,7 +16013,7 @@ async function resumoComercialVA(b){
   await exportarTabela('pdf', { nome:`resumo_comercial_vendas_sem_estoque_${hojeBRT()}`, titulo:'Vendas sem estoque para enviar — resumo para o Comercial',
     sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · relatórios do ML: ${R.cargas.map(c => `${nomeLoja(c.loja)} ${dhVA(c.gerado_em || c.enviado_em)}`).join(', ')} · estoque do Seenc: ${R.lojas.map(l => `${nomeLoja(l)} ${dhVA(R.estoque_em?.[l])}`).join(', ')}`,
     cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
-    larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.6, 0.9, 1.8, 3], linhas }, b);
+    larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.75, 0.9, 1.8, 3], linhas }, b);
 }
 const NOME_CANAL_VA = { meli:'Mercado Livre' };
 const nomeCanalVA = c => NOME_CANAL_VA[c || 'meli'] || c;
