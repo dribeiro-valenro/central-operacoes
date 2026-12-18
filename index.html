@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-b';
+const VERSAO_PORTAL = '20261218-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13490,6 +13490,7 @@ function demoMapaEST(path, corpo){
 const nomeDemoEST = login => ({ 'ana.lima@valenro':'Ana Lima', 'bruno.costa@valenro':'Bruno Costa', 'carla.nunes@valenro':'Carla Nunes', 'diego.alves@valenro':'Diego Alves', 'fernanda.rocha@valenro':'Fernanda Rocha' })[login] || null;
 async function apiEST(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  if (path === '/robo/disparar') return { ok:true, nome:'estoque por posição' };
   if (path.startsWith('/estoque/rastreio')) { const q = new URLSearchParams(path.split('?')[1]), sku = (q.get('sku') || '8571-100-30277-PT').toUpperCase(), h = hojeBRT(), L = [];
     const nomes = ['Vitor Maciel', 'Davi Negreiros', 'Guilherme Porto', 'Nathan Marques'];
     for (let i = 0; i < 24; i++) { const t = ['separacao', 'alocacao', 'movimentacao', 'inventario', 'separacao'][i % 5], d = addDias(h, -Math.floor(i / 3)), sk = sku.split('-').length > 4 ? sku : `${sku}-${34 + i % 5}`;
@@ -13575,8 +13576,8 @@ function renderEST(){
       return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.robo ? 'baixado pelo robô do Seenc' : x.origem === 'arquivo' ? 'arquivo do Seenc enviado por alguém' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.robo ? '(robô)' : x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
         ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
-      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap">        <button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
-      <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
+      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
+      <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min) ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
       <div class="es-k"><span>Prédios com saldo</span><b>${fmtN(PR.length)}</b><small>${fmtN(E.length)} endereço(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
@@ -13589,10 +13590,31 @@ function renderEST(){
     <div id="es-corpo"></div><div id="es-selbar"></div>`;
   $c.querySelector('#es-api')?.addEventListener('click', ev => atualizarApiEST(ev.target));
   $c.querySelector('#es-arq')?.addEventListener('click', () => arquivoEstoqueEST());
+  $c.querySelector('#es-robo')?.addEventListener('click', ev => roboEstoqueEST(ev.target));
   $c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.bloco = s.bloco === b.dataset.bl ? '' : b.dataset.bl; s.rua = ''; renderEST(); });
   $c.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { s.aba = b.dataset.ab; renderEST(); });
   if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
   barraSelEST();
+}
+// 18/12: botão "Atualizar estoque (robô)": dispara o workflow do estoque (3 lojas) e fica olhando a cada 45 s até o estoque novo chegar (máx. 12 min)
+async function roboEstoqueEST(b){
+  const s = state.est; if (s.roboEm && Date.now() - s.roboEm < 12 * 60e3) return avisar('O robô já está buscando o estoque. A tela se atualiza sozinha quando chegar.');
+  b.disabled = true;
+  try { const r = await apiEST('/robo/disparar', { tipo:'estoque' });
+    // "pulou" = alguém pediu há menos de 10 min: acompanha esse mesmo pedido
+    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0);
+    avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: em uns 2 a 5 min o estoque das 3 lojas chega. A tela se atualiza sozinha.');
+    renderEST(); clearInterval(s.roboT);
+    const antes = Object.fromEntries((state.estDados?.estoques || []).map(e => [e.loja, +new Date(e.em)]));
+    s.roboT = setInterval(async () => {
+      if (state.view !== 'estoque') { clearInterval(s.roboT); s.roboEm = null; return; }
+      if (Date.now() - s.roboEm > 12 * 60e3) { clearInterval(s.roboT); s.roboEm = null; renderEST();
+        return avisar('O estoque ainda não chegou depois de 12 min. Veja se o robô rodou (GitHub › robo-seenc › Actions) ou suba o arquivo do Seenc.', true); }
+      try { const D = await apiEST(`/estoque?loja=${encodeURIComponent(s.loja)}`), novas = (D.estoques || []).filter(e => +new Date(e.em) > (antes[e.loja] || 0));
+        if (novas.length && novas.length >= (D.estoques || []).length) { clearInterval(s.roboT); s.roboEm = null; state.estDados = D; renderEST(); avisar(`Estoque atualizado pelo robô: ${novas.map(e => nomeLoja(e.loja)).join(', ')}`); }
+      } catch (e) { if (e instanceof SemSessao) { clearInterval(s.roboT); throw e; } }
+    }, 45e3);
+  } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
 }
 // prédio = endereço sem o andar (a folha vai na frente do prédio/palete); BL0-R0-P0 e afins ficam como estão
 const predioEST = p => String(p || '').replace(/-A\d+$/, '');
