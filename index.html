@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-l';
+const VERSAO_PORTAL = '20261221-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15978,11 +15978,12 @@ const ETAPAS_TV = [
   { id:'separar', rot:'Separar a troca · Logística', cor:'#0b4fa8', d:'A Logística separa o par escolhido e dá o OK' },
   { id:'concluido', rot:'Concluído (15 dias)', cor:'#1a7a3e', d:'Cancelado ou trocado' } ];
 const chaveTV = (canal, loja, pedido, sku) => `${canal || 'meli'}|${loja}|${pedido}|${sku}`;
-// cartões: todo pedido (não separado) dos SKUs sem estoque / insuficiente + o que já tem tratativa (mesmo que tenha saído do relatório)
+// cartões: todo pedido (não separado) dos SKUs SEM ESTOQUE EM NENHUMA LOJA + o que já tem tratativa (mesmo que tenha saído do relatório).
+// Saldo insuficiente / transferir ficam fora do quadro (21/12, Douglas): ainda há par em alguma loja, é assunto da Logística.
 function cartoesTV(R){
   const T = new Map((R.tratativas || []).map(t => [chaveTV(t.canal, t.loja, t.pedido, t.sku), t]));
   const L = linhasVA(R), sitDe = new Map(L.map(x => [`${x.loja}|${x.sku}`, x])), C = new Map();
-  for (const x of L.filter(y => ['zerado', 'falta'].includes(y.sit))) for (const i of x.itens.filter(z => !z.separado_em)) {
+  for (const x of L.filter(y => y.sit === 'zerado')) for (const i of x.itens.filter(z => !z.separado_em)) {
     const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.sit, t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, sit:sitDe.get(`${t.loja}|${t.sku}`)?.sit || null, fora:true, t });
   return [...C.values()].map(c => { const st = c.t?.status || 'aguardando', z = zerVA(R, c.loja, c.sku);
@@ -16033,7 +16034,7 @@ function cartaoTV(R, c){
 }
 function quadroVA(R){
   const C = cartoesTV(R);
-  return `<div class="info" style="margin:0 0 8px">Pedidos sem estoque (e com saldo insuficiente): o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
+  return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
     <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id);
       return `<div class="tv-col"><div class="tv-colh" style="--c:${e.cor}" title="${esc(e.d)}"><b>${e.rot}</b><span>${fmtN(X.length)}</span></div>${X.map(c => cartaoTV(R, c)).join('') || '<div class="vazio" style="padding:10px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
 }
@@ -16160,6 +16161,9 @@ function desenhaVendasAbertas(){
       return `<span title="${esc(fora ? 'Ficou de fora deste relatório:\n' + fora : '')}">${esc(nomeCanalVA(cn))}: ${c ? `${dhVA(c.gerado_em || c.enviado_em)} <i class="${h > 6 ? 'velho' : ''}">(${h < 1 ? 'há menos de 1 h' : `há ${Math.floor(h)} h`})</i> · ${fmtN(c.unidades)} un.` : '<i class="velho">sem relatório</i>'}</span>`; }).join('')}</div>`; };
   const tile = (k, rot, n, sub) => `<button class="va-k ${k === s.filtro ? 'on' : ''} ${k}" data-f="${k}"><span>${rot}</span><b>${fmtN(n)}</b><small>${sub}</small></button>`;
   const prob = (cnt.zerado || 0) + (cnt.falta || 0) + (cnt.transferir || 0);
+  // o número grande dos cartões é de SKUs (as linhas da tabela); embaixo vão os pedidos e as unidades dessas linhas
+  const qtdPedVA = sits => { const X = L.filter(x => sits.includes(x.sit)), p = new Set(X.flatMap(x => [...x.peds])).size, u = X.reduce((t, x) => t + x.qtd, 0);
+    return `${fmtN(p)} pedido(s) · ${fmtN(u)} un.`; };
   const busca = semAcento(s.busca || '').toUpperCase();
   const V = L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca)));
   const ncol = R.lojas.includes('DIGOS') ? 12 : 11;
@@ -16171,8 +16175,8 @@ function desenhaVendasAbertas(){
   const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button></div>`;
   if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}${quadroVA(R)}`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); ligaQuadroVA($c); return; }
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
-    <div class="va-ks">${tile('prob', 'Precisam de ação', prob, 'SKUs: sem estoque, insuficiente ou transferir')}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, 'comprar, trocar ou cancelar')}
-      ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, 'a outra loja tem o par')}${tile('justo', 'Saldo no limite', cnt.justo || 0, 'físico = vendido')}
+    <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
+      ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, `SKU(s) · ${qtdPedVA(['transferir'])} · a outra loja tem o par`)}${tile('justo', 'Saldo no limite', cnt.justo || 0, `SKU(s) · ${qtdPedVA(['justo'])} · físico = vendido`)}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
