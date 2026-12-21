@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-c';
+const VERSAO_PORTAL = '20261221-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16097,6 +16097,14 @@ async function carregarVendasAbertas(){
   catch (e) { if (e instanceof SemSessao) throw e; $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 const idadeHVA = iso => iso ? (Date.now() - new Date(iso)) / 3.6e6 : Infinity;
+// houve separação entre a última carga de separações e o estoque? (dia útil, 7h–19h do dia do estoque, mais de 10 min de intervalo)
+function houveSepVA(sepIso, estIso){
+  if (!sepIso || !estIso) return false;
+  const est = new Date(estIso), sep = new Date(sepIso), dia = isoLocal(estIso).slice(0, 10), dow = new Date(`${dia}T12:00:00-03:00`).getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  const ini = Math.max(+sep, +new Date(`${dia}T07:00:00-03:00`)), fim = Math.min(+est, +new Date(`${dia}T19:00:00-03:00`));
+  return fim - ini > 10 * 60e3;
+}
 const dhVA = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–';
 // botão do robô: estoque + separações de hoje (rodada do ressuprimento). Confere a cada minuto e redesenha quando chega algo novo (máx. 30 min)
 async function roboVA(b){
@@ -16172,7 +16180,11 @@ function desenhaVendasAbertas(){
   const V = visiveisVA(s, L);
   const ncol = R.lojas.includes('DIGOS') ? 12 : 11;
   const lojasEst = R.lojas.map(l => `${nomeLoja(l)} ${R.estoque_em[l] ? `${dataBR(isoLocal(R.estoque_em[l]).slice(0, 10)).slice(0, 5)} ${horaBR(R.estoque_em[l])}` : '–'}`).join(' · ');
-  const atu = `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
+  // estoque mais novo que as separações (o robô traz o estoque antes das separações): o que foi separado nesse intervalo já saiu do estoque
+  // mas ainda não aparece como separado → parece "sem estoque". Avisa até as separações chegarem.
+  const defas = R.lojas.filter(l => houveSepVA(R.separacoes_em?.[l], R.estoque_em?.[l]));
+  const avisoDef = defas.length ? `<div class="va-def">⚠ ${defas.map(nomeLoja).join(', ')}: o estoque é mais novo que as separações. Pedidos separados nesse intervalo já saíram do estoque, mas ainda não aparecem como separados: vão parecer <b>sem estoque</b> até as separações chegarem${s.roboEm ? ' (o robô está buscando agora)' : '. Clique em Atualizar estoque e separações'}.</div>` : '';
+  const atu = avisoDef + `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
       <span><b>Separações</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.separacoes_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.separacoes_em?.[l])}</i>`).join(' · ')}</span></div>`;
   const pendTV = cartoesTV(R).filter(c => c.etapa === 'aguardando').length, sepTV = cartoesTV(R).filter(c => c.etapa === 'separar').length;
   s.modo ||= pode('vendas_abertas', 'ver') ? 'lista' : 'quadro';
@@ -16296,6 +16308,7 @@ const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minm
 .va-k{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit}
 .va-k span{font-size:11px;font-weight:700;text-transform:uppercase;color:#566074;letter-spacing:.3px}.va-k b{font-size:24px;color:#02285a}.va-k small{font-size:12px;color:#566074}
 .va-k.on{outline:2px solid #02285a}
+.va-def{background:#fff1d6;border:1px solid #f1c300;border-radius:8px;padding:7px 10px;font-size:13px;margin:0 0 8px;color:#5c3b00}
 .va-atu{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:-2px 0 10px;color:#3c4a5e}.va-atu i{font-style:normal;font-weight:700;color:#02285a}.va-atu i.velho{color:#c62828}
 .va-peds{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:nowrap}.va-peds div+div{margin-top:4px}
 .va-tab td.end{white-space:nowrap}.va-pl{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px}.va-pl b{font-size:12px;color:#3c4a5e;margin-right:2px}
