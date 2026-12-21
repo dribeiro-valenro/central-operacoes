@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-b';
+const VERSAO_PORTAL = '20261221-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16126,18 +16126,22 @@ const acimaVA = () => { try { return localStorage.getItem('va_acima') === '1'; }
 const naoAchouVA = o => (o.enderecos || []).length > 0 && o.enderecos.every(e => e.conf?.existe === false);
 const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opcoes || []).filter(o => A || !o.acima)
   .map((o, k) => [o, k]).sort((a, b) => naoAchouVA(a[0]) - naoAchouVA(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 8); };
+// linhas que a tabela mostra (cartão escolhido + busca): o resumo do Comercial usa exatamente as mesmas
+const visiveisVA = (s, L) => { const busca = semAcento(s.busca || '').toUpperCase();
+  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca))); };
 const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
 // resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
 async function resumoComercialVA(b){
-  const s = state.va, R = filtradoVA(s), L = linhasVA(R).filter(x => ['zerado', 'falta'].includes(x.sit));
-  if (!L.length) return avisar('Nenhum caso sem estoque ou com saldo insuficiente neste filtro');
+  // segue o filtro da tela (cartão, busca, plataforma e envio): o que está na tabela é o que vai no PDF (só linhas com problema de saldo)
+  const s = state.va, R = filtradoVA(s), L = visiveisVA(s, linhasVA(R)).filter(x => ['zerado', 'falta', 'transferir', 'justo'].includes(x.sit));
+  if (!L.length) return avisar('Nada para o resumo neste filtro (as linhas com saldo ou já separadas não entram)');
   const semJ = L.filter(x => !justVA(R, x.loja, x.sku)?.texto).length;
   if (semJ) avisar(`${semJ} SKU(s) ainda sem justificativa: saem em branco no PDF`, true);
   const linhas = L.flatMap(x => { const j = justVA(R, x.loja, x.sku), sg = opsVA(R, x.sku);
     return x.itens.filter(i => !i.separado_em).map(i => [nomeCanalVA(i.canal), formaVA(i.canal, i.forma), i.pedido + (i.pacote ? ` (pacote ${i.pacote})` : ''), nomeLoja(x.loja), x.sku, i.qtd,
       i.coleta_dia ? dataBR(i.coleta_dia) : 'hoje', SIT_VA[x.sit].t, j?.texto || '', sg.slice(0, 4).map(o => `${PROX_VA[o.prox]}: ${sugTxtVA(o, x.loja)}`).join(' | ') || (x.sit === 'zerado' ? 'sem opção no mesmo modelo' : '')]); });
   await exportarTabela('pdf', { nome:`resumo_comercial_vendas_sem_estoque_${hojeBRT()}`, titulo:'Vendas sem estoque para enviar — resumo para o Comercial',
-    sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · relatórios do ML: ${R.cargas.map(c => `${nomeLoja(c.loja)} ${dhVA(c.gerado_em || c.enviado_em)}`).join(', ')} · estoque do Seenc: ${R.lojas.map(l => `${nomeLoja(l)} ${dhVA(R.estoque_em?.[l])}`).join(', ')}`,
+    sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · ${s.filtro === 'prob' ? 'Precisam de ação' : SIT_VA[s.filtro]?.t || 'Todos'} · relatórios do ML: ${R.cargas.map(c => `${nomeLoja(c.loja)} ${dhVA(c.gerado_em || c.enviado_em)}`).join(', ')} · estoque do Seenc: ${R.lojas.map(l => `${nomeLoja(l)} ${dhVA(R.estoque_em?.[l])}`).join(', ')}`,
     cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
     larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.75, 0.9, 1.8, 3], linhas }, b);
 }
@@ -16165,7 +16169,7 @@ function desenhaVendasAbertas(){
   const qtdPedVA = sits => { const X = L.filter(x => sits.includes(x.sit)), p = new Set(X.flatMap(x => [...x.peds])).size, u = X.reduce((t, x) => t + x.qtd, 0);
     return `${fmtN(p)} pedido(s) · ${fmtN(u)} un.`; };
   const busca = semAcento(s.busca || '').toUpperCase();
-  const V = L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca)));
+  const V = visiveisVA(s, L);
   const ncol = R.lojas.includes('DIGOS') ? 12 : 11;
   const lojasEst = R.lojas.map(l => `${nomeLoja(l)} ${R.estoque_em[l] ? `${dataBR(isoLocal(R.estoque_em[l]).slice(0, 10)).slice(0, 5)} ${horaBR(R.estoque_em[l])}` : '–'}`).join(' · ');
   const atu = `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
