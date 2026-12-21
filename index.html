@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-a';
+const VERSAO_PORTAL = '20261221-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15978,11 +15978,12 @@ const ETAPAS_TV = [
   { id:'separar', rot:'Separar a troca · Logística', cor:'#0b4fa8', d:'A Logística separa o par escolhido e dá o OK' },
   { id:'concluido', rot:'Concluído (15 dias)', cor:'#1a7a3e', d:'Cancelado ou trocado' } ];
 const chaveTV = (canal, loja, pedido, sku) => `${canal || 'meli'}|${loja}|${pedido}|${sku}`;
-// cartões: todo pedido (não separado) dos SKUs sem estoque / insuficiente + o que já tem tratativa (mesmo que tenha saído do relatório)
+// cartões: todo pedido (não separado) dos SKUs SEM ESTOQUE EM NENHUMA LOJA + o que já tem tratativa (mesmo que tenha saído do relatório).
+// Saldo insuficiente / transferir ficam fora do quadro (21/12, Douglas): ainda há par em alguma loja, é assunto da Logística.
 function cartoesTV(R){
   const T = new Map((R.tratativas || []).map(t => [chaveTV(t.canal, t.loja, t.pedido, t.sku), t]));
   const L = linhasVA(R), sitDe = new Map(L.map(x => [`${x.loja}|${x.sku}`, x])), C = new Map();
-  for (const x of L.filter(y => ['zerado', 'falta'].includes(y.sit))) for (const i of x.itens.filter(z => !z.separado_em)) {
+  for (const x of L.filter(y => y.sit === 'zerado')) for (const i of x.itens.filter(z => !z.separado_em)) {
     const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.sit, t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, sit:sitDe.get(`${t.loja}|${t.sku}`)?.sit || null, fora:true, t });
   return [...C.values()].map(c => { const st = c.t?.status || 'aguardando', z = zerVA(R, c.loja, c.sku);
@@ -16033,7 +16034,7 @@ function cartaoTV(R, c){
 }
 function quadroVA(R){
   const C = cartoesTV(R);
-  return `<div class="info" style="margin:0 0 8px">Pedidos sem estoque (e com saldo insuficiente): o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
+  return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
     <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id);
       return `<div class="tv-col"><div class="tv-colh" style="--c:${e.cor}" title="${esc(e.d)}"><b>${e.rot}</b><span>${fmtN(X.length)}</span></div>${X.map(c => cartaoTV(R, c)).join('') || '<div class="vazio" style="padding:10px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
 }
