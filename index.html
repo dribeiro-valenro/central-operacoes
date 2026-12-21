@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-f';
+const VERSAO_PORTAL = '20261221-g';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15851,7 +15851,11 @@ const SIT_VA = { zerado:{ o:0, cls:'vel', t:'Sem estoque em nenhuma loja', d:'Ne
   ok:{ o:4, cls:'ok', t:'Tem saldo', d:'A loja tem saldo físico para o que foi vendido' },
   separado:{ o:5, cls:'nunca', t:'Já separado', d:'O Seenc já separou este pedido (o par saiu do estoque)' } };
 // nomes das contas/depósitos nos relatórios dos marketplaces: VIPEDI = D'Rosa e SAVELLO = Cacal (18/12, Douglas)
-const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL|SAVELLO/.test(x) ? 'CACAL' : /ROSA|VIPEDI/.test(x) ? 'DROSA' : null; };
+const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL|SAVELLO/.test(x) ? 'CACAL' : /\bD'? ?ROSA\b|VIPEDI/.test(x) ? 'DROSA' : null; };
+// 21/12: o relatório do ML da D'Rosa e da Cacal não traz o nome da conta (o depósito vem como endereço). O que identifica a conta é o
+// número do vendedor no fim do nome do arquivo (…_10-43hs_1814421763.xlsx)
+const CONTAS_ML_VA = { '434469348':'DIGOS', '1814421763':'DROSA', '1816666222':'CACAL' };
+const lojaDoArquivoMlVA = nome => { const m = String(nome || '').match(/_(\d{6,})(?:\s*\(\d+\))?\.xlsx?$/i); return m ? CONTAS_ML_VA[m[1]] || null : null; };
 // "18 de dezembro de 2026 12:38 hs." → ISO (horário de Brasília)
 function dataMeliVA(t){
   const m = semAcento(String(t || '')).toLowerCase().match(/(\d{1,2}) de ([a-z]+) de (\d{4})(?:\D+(\d{1,2}):(\d{2}))?/); if (!m) return null;
@@ -15899,7 +15903,7 @@ function lerMeliVA(wb, nomeArq){
     if (!forma) { conta(`Forma de envio não reconhecida: ${fm0 || '(vazio)'}`, q || 1); continue; }
     itens.push({ pedido:ped, pacote: filho ? pk.ped : null, venda_em:dataMeliVA(r[C.data]), sku:sku.toUpperCase(), qtd:q, forma, situacao:est || pk?.est || '', coleta_dia:coletaMeliVA(est || pk?.est, gerado) });
   }
-  const loja = Object.entries(lojas).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const loja = lojaDoArquivoMlVA(nomeArq) || Object.entries(lojas).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   return { itens, fora, loja, gerado_em:gerado };
 }
 async function apiVA(path, corpo){
