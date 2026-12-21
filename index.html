@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261218-l';
+const VERSAO_PORTAL = '20261221-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16160,6 +16160,9 @@ function desenhaVendasAbertas(){
       return `<span title="${esc(fora ? 'Ficou de fora deste relatório:\n' + fora : '')}">${esc(nomeCanalVA(cn))}: ${c ? `${dhVA(c.gerado_em || c.enviado_em)} <i class="${h > 6 ? 'velho' : ''}">(${h < 1 ? 'há menos de 1 h' : `há ${Math.floor(h)} h`})</i> · ${fmtN(c.unidades)} un.` : '<i class="velho">sem relatório</i>'}</span>`; }).join('')}</div>`; };
   const tile = (k, rot, n, sub) => `<button class="va-k ${k === s.filtro ? 'on' : ''} ${k}" data-f="${k}"><span>${rot}</span><b>${fmtN(n)}</b><small>${sub}</small></button>`;
   const prob = (cnt.zerado || 0) + (cnt.falta || 0) + (cnt.transferir || 0);
+  // o número grande dos cartões é de SKUs (as linhas da tabela); embaixo vão os pedidos e as unidades dessas linhas
+  const qtdPedVA = sits => { const X = L.filter(x => sits.includes(x.sit)), p = new Set(X.flatMap(x => [...x.peds])).size, u = X.reduce((t, x) => t + x.qtd, 0);
+    return `${fmtN(p)} pedido(s) · ${fmtN(u)} un.`; };
   const busca = semAcento(s.busca || '').toUpperCase();
   const V = L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca)));
   const ncol = R.lojas.includes('DIGOS') ? 12 : 11;
@@ -16171,8 +16174,8 @@ function desenhaVendasAbertas(){
   const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button></div>`;
   if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}${quadroVA(R)}`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); ligaQuadroVA($c); return; }
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
-    <div class="va-ks">${tile('prob', 'Precisam de ação', prob, 'SKUs: sem estoque, insuficiente ou transferir')}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, 'comprar, trocar ou cancelar')}
-      ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, 'a outra loja tem o par')}${tile('justo', 'Saldo no limite', cnt.justo || 0, 'físico = vendido')}
+    <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
+      ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, `SKU(s) · ${qtdPedVA(['transferir'])} · a outra loja tem o par`)}${tile('justo', 'Saldo no limite', cnt.justo || 0, `SKU(s) · ${qtdPedVA(['justo'])} · físico = vendido`)}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
