@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-d';
+const VERSAO_PORTAL = '20261221-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15920,7 +15920,9 @@ async function apiVA(path, corpo){
   const em = m => new Date(Date.now() - m * 6e4).toISOString();
   return { lojas:['DIGOS', 'CACAL', 'DROSA'], hoje:h, janela_carteira:3, itens, estoque, estoque_em:{ DIGOS:em(40), CACAL:em(42), DROSA:em(41) }, separacoes_em:{ DIGOS:em(95), CACAL:em(97), DROSA:em(400) },
     justificativas:[{ loja:'DIGOS', sku:'5452-253-7800-PT-38', texto:'Fornecedor sem previsão de reposição', por:'douglas.ribeiro', em:em(20) }],
-    sugestoes:{ '5435-560-29564-CHO-37':{ pai:'5435-560', cor:'Chocolate', tamanho:'37 BR', opcoes:[
+    sugestoes:{ '5435-560-29564-CHO-37':{ pai:'5435-560', cor:'Chocolate', tamanho:'37 BR', variantes:[
+      { sku:'5435-560-29564-PT-36', cor:'Preto', tamanho:'36 BR', prox:'diferente', estoque:{ DROSA:65 }, total:65, enderecos:[{ loja:'DROSA', pos:'AR2-BL3-RUA2-P1-A1', q:65, bl4:false }] },
+      { sku:'5435-560-29564-ND-39', cor:'Nude', tamanho:'39 BR', prox:'vizinha', estoque:{ DROSA:17 }, total:17, enderecos:[{ loja:'DROSA', pos:'AR2-BL2-RUA3-P5-A2', q:17, bl4:false }] }], opcoes:[
       { sku:'5435-560-29564-ND-37', cor:'Nude', tamanho:'37 BR', acima:false, prox:'vizinha', estoque:{ DROSA:40 }, total:40, enderecos:[{ loja:'DROSA', pos:'AR2-BL2-RUA3-P4-A2', q:30, bl4:false }, { loja:'DROSA', pos:'AR2-BL4-RUA1-P9-A1', q:10, bl4:true }] }, { sku:'5435-560-29564-ND-38', cor:'Nude', tamanho:'38 BR', acima:true, prox:'vizinha', estoque:{ DROSA:24 }, total:24 },
       { sku:'5435-560-29564-PT-37', cor:'Preto', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:62, DIGOS:4 }, total:66, enderecos:[{ loja:'DIGOS', pos:'AR2-BL4-RUA2-P3-A2', q:4, bl4:true }, { loja:'DROSA', pos:'AR2-BL3-RUA1-P2-A1', q:62, bl4:false }] }, { sku:'5435-560-29564-BCOFF-37', cor:'Branco off', tamanho:'37 BR', acima:false, prox:'diferente', estoque:{ DROSA:41 }, total:41 }] } },
     cargas:[{ id:1, canal:'meli', loja:'DIGOS', gerado_em:new Date(Date.now() - 4.1e6).toISOString(), enviado_em:new Date(Date.now() - 3.9e6).toISOString(), enviado_por:'douglas.ribeiro', arquivo:'Vendas_BR.xlsx', itens:26, unidades:30,
@@ -15997,6 +15999,22 @@ function zerarTV(R, c){
     return `<label class="tv-z ${em ? 'ok' : ''}"><input type="checkbox" data-zr="${sis}" ${em ? 'checked' : ''} ${ed ? '' : 'disabled'}> Zerado no ${rot}${em ? ` <small>${quemTV(por, em)}</small>` : ''}</label>`; };
   return `<div class="tv-zs">${item('omie', 'OMIE')}${item('mkt', nomeCanalVA(c.canal))}</div>`;
 }
+// 21/12: a troca é escolhida numa lista (não digitada): primeiro as sugeridas (mesmo nº, outra cor; +1 se ligado), depois as outras
+// variações do mesmo modelo com saldo em alguma loja (qualquer número), e por último "outro modelo" (aí sim digita)
+function selTrocaTV(R, c, ops){
+  const sg = R.sugestoes?.[c.sku], vis = new Set(ops.map(o => o.sku)), outras = (sg?.variantes || []).filter(v => !vis.has(v.sku));
+  const onde = o => { const e = (o.enderecos || []).find(z => z.conf?.existe !== false) || o.enderecos?.[0]; return e ? { txt:`${nomeLoja(e.loja)} ${curtoEnd(e.pos)} (${fmtN(e.q)})`, end:`${nomeLoja(e.loja)} · ${curtoEnd(e.pos)}` } : { txt:'', end:'' }; };
+  const conf = o => (o.enderecos || []).some(z => z.conf?.existe) ? ' · conferido' : naoAchouVA(o) ? ' · NÃO ACHADO' : '';
+  const opt = (o, sel) => { const w = onde(o); return `<option value="${esc(o.sku)}" data-end="${esc(w.end)}" ${sel ? 'selected' : ''}>${esc(`${o.cor} nº ${numTam(o.tamanho)} · ${PROX_VA[o.prox] || ''} · ${w.txt}${conf(o)}`)}</option>`; };
+  const nada = !ops.length && !outras.length;
+  return `<div class="tv-ops"><label class="tv-lab">Trocar por</label>
+    <select class="tv-sel">${nada ? '' : '<option value="">— escolha a opção —</option>'}
+      ${ops.length ? `<optgroup label="Sugeridos: ${acimaVA() ? 'mesmo nº ou 1 acima' : 'mesmo nº, outra cor'}">${ops.map(o => opt(o)).join('')}</optgroup>` : ''}
+      ${outras.length ? `<optgroup label="Outras variações do modelo ${esc(sg.pai)} com saldo">${outras.map(o => opt(o)).join('')}</optgroup>` : ''}
+      <optgroup label="Fora do modelo"><option value="__outro" ${nada ? 'selected' : ''}>Outro modelo (digitar o SKU)</option></optgroup></select>
+    <input class="tv-outro" placeholder="SKU do outro modelo" maxlength="80" style="${nada ? '' : 'display:none'}">
+    ${!sg ? '<div class="info">Sem cadastro do modelo: não dá para listar as variações (suba o cadastro de produtos na Pesquisa EAN).</div>' : nada ? `<div class="info">Nenhuma variação do modelo ${esc(sg.pai)} com saldo em nenhuma loja.</div>` : ''}</div>`;
+}
 const quemTV = (por, em) => por ? `${esc(String(por).split('@')[0])} · ${dhVA(em)}` : '';
 function cartaoTV(R, c){
   const com = pode('vendas_trat', 'editar'), log = pode('vendas_abertas', 'editar'), t = c.t, j = justVA(R, c.loja, c.sku), hoje = R.hoje;
@@ -16005,9 +16023,7 @@ function cartaoTV(R, c){
   if (c.etapa === 'aguardando') {
     const ops = opsVA(R, c.sku);
     corpo = `${t?.motivo_devolucao ? `<div class="tv-dev">↩ Devolvido pela Logística: <b>${esc(t.motivo_devolucao)}</b> <small>${quemTV(t.devolvido_por, t.devolvido_em)}</small></div>` : ''}
-      ${com ? `<div class="tv-ops">${ops.map((o, n) => { const e = (o.enderecos || []).find(z => z.conf?.existe !== false) || o.enderecos?.[0];
-          return `<label><input type="radio" name="op-${esc(c.k)}" value="${esc(o.sku)}" data-end="${e ? esc(`${nomeLoja(e.loja)} · ${curtoEnd(e.pos)}`) : ''}" ${n === 0 ? 'checked' : ''}><span><b>${esc(o.cor)} nº ${esc(numTam(o.tamanho))}</b>${o.acima ? ' (1 acima)' : ''} · ${e ? `${esc(nomeLoja(e.loja))} ${esc(curtoEnd(e.pos))}` : ''}${(o.enderecos || []).some(z => z.conf?.existe) ? ' <i class="ok">conferido</i>' : naoAchouVA(o) ? ' <i class="nao">não achado</i>' : ''}</span></label>`; }).join('')}
-          <label><input type="radio" name="op-${esc(c.k)}" value="" ${ops.length ? '' : 'checked'}><span>Outro SKU <input class="tv-outro" placeholder="SKU da troca" maxlength="80"></span></label></div>
+      ${com ? `${selTrocaTV(R, c, ops)}
         <input class="tv-obs" placeholder="Observação (opcional): ex.: cliente aceitou por chat" maxlength="500">
         <div class="tv-bts"><button class="btn pri" data-tv="trocar">Trocar</button><button class="btn" data-tv="cancelar">Cancelar pedido</button></div>`
       + (c.sit === 'zerado' ? `<div class="info" style="margin-top:2px">Sem estoque em nenhuma loja: dá para já zerar no OMIE e no marketplace (vale para todos os pedidos do SKU).</div>${zerarTV(R, c)}` : '')
@@ -16019,7 +16035,7 @@ function cartaoTV(R, c){
     corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${com ? '<div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado no marketplace</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>' : ''}`;
   } else if (c.etapa === 'separar') {
-    const o = Object.values(R.sugestoes || {}).flatMap(g => g.opcoes).find(z => z.sku === t.sku_troca);
+    const o = Object.values(R.sugestoes || {}).flatMap(g => [...g.opcoes, ...(g.variantes || [])]).find(z => z.sku === t.sku_troca);
     corpo = `<div class="tv-dec">Trocar por <b class="end">${esc(t.sku_troca)}</b>${o ? ` (${esc(o.cor)} nº ${esc(numTam(o.tamanho))})` : ''}${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       <div class="tv-onde">Onde buscar: ${t.endereco ? `<b>${esc(t.endereco)}</b>` : ''}${o ? (o.enderecos || []).filter(e => `${nomeLoja(e.loja)} · ${curtoEnd(e.pos)}` !== t.endereco).slice(0, 3).map(e => ` · ${esc(nomeLoja(e.loja))} ${esc(curtoEnd(e.pos))} (${fmtN(e.q)})${e.conf?.existe === false ? ' não achado' : ''}`).join('') : ''}</div>
       ${log ? `<div class="tv-bts"><button class="btn pri" data-tv="separado">✓ Separado</button><button class="btn" data-tv="devolver" title="Não achou o par ou não dá para trocar: volta para o Comercial decidir de novo">↩ Devolver ao Comercial</button>${com ? '<button class="btn" data-tv="voltar">↩ Voltar</button>' : ''}</div>
@@ -16040,6 +16056,7 @@ function quadroVA(R){
 }
 function ligaQuadroVA($c){
   const s = state.va;
+  $c.querySelectorAll('.tv-card .tv-sel').forEach(sel => sel.onchange = () => { const i = sel.closest('.tv-card').querySelector('.tv-outro'); i.style.display = sel.value === '__outro' ? '' : 'none'; if (sel.value === '__outro') i.focus(); });
   $c.querySelectorAll('.tv-card [data-zr]').forEach(cb => cb.onchange = async () => {
     const card = cb.closest('.tv-card'), c = cartoesTV(filtradoVA(s)).find(z => z.k === card.dataset.k); if (!c) return;
     cb.disabled = true;
@@ -16049,8 +16066,9 @@ function ligaQuadroVA($c){
   $c.querySelectorAll('.tv-card [data-tv]').forEach(b => b.onclick = async () => {
     const card = b.closest('.tv-card'), c = cartoesTV(filtradoVA(s)).find(z => z.k === card.dataset.k), acao = b.dataset.tv; if (!c) return;
     const corpo = { acao, canal:c.canal, loja:c.loja, pedido:c.pedido, sku:c.sku, pacote:c.pacote, qtd:c.qtd, forma:c.forma, coleta_dia:c.coleta, obs:card.querySelector('.tv-obs')?.value || null, zerar:c.sit === 'zerado' };
-    if (acao === 'trocar') { const r = card.querySelector('input[type=radio]:checked'); corpo.sku_troca = r?.value || card.querySelector('.tv-outro')?.value.trim(); corpo.endereco = r?.dataset.end || null;
-      if (!corpo.sku_troca) return avisar('Escolha uma opção de troca ou digite o SKU', true); }
+    if (acao === 'trocar') { const sel = card.querySelector('.tv-sel'), op = sel?.selectedOptions[0];
+      corpo.sku_troca = sel?.value === '__outro' ? card.querySelector('.tv-outro')?.value.trim().toUpperCase() : sel?.value; corpo.endereco = sel?.value === '__outro' ? null : op?.dataset.end || null;
+      if (!corpo.sku_troca) return avisar(sel?.value === '__outro' ? 'Digite o SKU do outro modelo' : 'Escolha a opção de troca na lista', true); }
     if (acao === 'devolver') { corpo.motivo = card.querySelector('.tv-mot')?.value.trim(); if (!corpo.motivo) { card.querySelector('.tv-mot')?.focus(); return avisar('Escreva o motivo da devolução', true); } }
     if (acao === 'cancelar' && !confirmaDupla(b, 'Confirmar cancelamento?')) return;
     b.disabled = true;
@@ -16070,7 +16088,7 @@ const CSS_TV = `.va-modo{display:inline-flex;border:1px solid #c9cfda;border-rad
 .tv-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.tv-top .end{font-family:ui-monospace,Consolas,monospace;font-weight:700}.tv-pl{color:#566074;font-size:11.5px}
 .tv-sku .end{font-family:ui-monospace,Consolas,monospace}.tv-sku b.vel{color:#c62828}.tv-just{background:#f7f9fc;border-radius:6px;padding:4px 6px;color:#3c4a5e}
 .tv-ops{display:flex;flex-direction:column;gap:4px}.tv-ops label{display:flex;gap:6px;align-items:flex-start;cursor:pointer}.tv-ops i{font-style:normal;font-size:10.5px;border-radius:6px;padding:0 4px}.tv-ops i.ok{background:#e2f5e8;color:#1a7a3e}.tv-ops i.nao{background:#fdecec;color:#a11d1d}
-.tv-outro{width:150px;padding:2px 6px;font-size:12px}.tv-obs,.tv-mot{width:100%;padding:4px 6px;font-size:12px;box-sizing:border-box}
+.tv-outro{width:100%;padding:4px 6px;font-size:12px;box-sizing:border-box}.tv-sel{width:100%;padding:5px 6px;font-size:12px}.tv-lab{font-weight:700;font-size:12px;color:#3c4a5e}.tv-obs,.tv-mot{width:100%;padding:4px 6px;font-size:12px;box-sizing:border-box}
 .tv-bts{display:flex;gap:6px;flex-wrap:wrap}.tv-bts .btn{padding:4px 10px;font-size:12px}.tv-dec small,.tv-dev small{display:block;color:#566074;font-size:11px}.tv-dec .end{font-family:ui-monospace,Consolas,monospace}
 .tv-zs{display:flex;flex-direction:column;gap:3px;background:#f5f0fb;border-radius:6px;padding:5px 7px}.tv-z{display:flex;gap:6px;align-items:baseline;cursor:pointer}.tv-z.ok{color:#1a7a3e;font-weight:700}.tv-z small{font-weight:400;color:#566074;font-size:11px}
 .tv-quadro{grid-template-columns:repeat(5,minmax(240px,1fr))!important}
