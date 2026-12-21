@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-j';
+const VERSAO_PORTAL = '20261221-k';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16057,13 +16057,14 @@ function cartaoTV(R, c){
     const feito = t.status === 'concluido';
     corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${feito ? `<div class="tv-ok">✓ Cancelado na plataforma <small>${quemTV(t.concluido_por, t.concluido_em)}</small></div>`
-        : com ? `<div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado na plataforma</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>` : '<div class="info">Aguardando o Comercial cancelar na plataforma.</div>'}
+        : com ? `<div class="info">Fecha sozinho se o Seenc mostrar o pedido como Cancelado.</div><div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado na plataforma</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>` : '<div class="info">Aguardando o Comercial cancelar na plataforma.</div>'}
       ${t.zerar ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
   } else if (c.etapa === 'separar') {
     const feito = t.status === 'concluido', o = Object.values(R.sugestoes || {}).flatMap(g => [...g.opcoes, ...(g.variantes || [])]).find(z => z.sku === t.sku_troca);
     corpo = `<div class="tv-dec">Trocar por <b class="end">${esc(t.sku_troca)}</b>${o ? ` (${esc(o.cor)} nº ${esc(numTam(o.tamanho))})` : ''}${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${feito ? `<div class="tv-ok">✓ Separado <small>${quemTV(t.separado_por, t.separado_em)}</small></div>`
         : `<div class="tv-onde">Onde buscar: ${t.endereco ? `<b>${esc(t.endereco)}</b>` : ''}${o ? (o.enderecos || []).filter(e => `${nomeLoja(e.loja)} · ${curtoEnd(e.pos)}` !== t.endereco).slice(0, 3).map(e => ` · ${esc(nomeLoja(e.loja))} ${esc(curtoEnd(e.pos))} (${fmtN(e.q)})${e.conf?.existe === false ? ' não achado' : ''}`).join('') : ''}</div>
+        <div class="info">Fecha sozinho quando o Seenc separar o pedido (na próxima atualização das separações). O botão é só para adiantar.</div>
         ${log ? `<div class="tv-bts"><button class="btn pri" data-tv="separado">✓ Separado</button><button class="btn" data-tv="devolver" title="Não achou o par ou não dá para trocar: volta para o Comercial decidir de novo">↩ Devolver ao Comercial</button>${com ? '<button class="btn" data-tv="voltar">↩ Voltar</button>' : ''}</div>
           <input class="tv-mot" placeholder="Motivo da devolução (obrigatório para devolver)" maxlength="300">` : com ? '<div class="tv-bts"><button class="btn" data-tv="voltar">↩ Voltar</button></div>' : ''}`}
       ${t.zerar ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
