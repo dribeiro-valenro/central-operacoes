@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-h';
+const VERSAO_PORTAL = '20261221-i';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15913,6 +15913,9 @@ async function apiVA(path, corpo){
     return { ok:true, tratativa:{ ...corpo, id:Date.now(), status:st, zerar:!!corpo.zerar, resultado: corpo.acao === 'cancelado' ? 'cancelado' : corpo.acao === 'separado' ? 'trocado' : null, sku_troca:corpo.sku_troca || null, endereco:corpo.endereco || null,
       obs:corpo.obs, decidido_por:'demonstracao', decidido_em:new Date().toISOString(), separado_por: corpo.acao === 'separado' ? 'demonstracao' : null, separado_em:new Date().toISOString(), concluido_por:'demonstracao', concluido_em:new Date().toISOString(),
       motivo_devolucao:corpo.motivo || null, devolvido_por:'demonstracao', devolvido_em:new Date().toISOString(), coleta_dia:corpo.coleta_dia } }; }
+  if (path === '/vendas-abertas/falta') { const R = state.va.R; if (corpo.remover) return { ok:true };
+    const f = { id:Date.now(), canal:corpo.canal, loja:corpo.canal === 'meli' ? corpo.loja : 'DIGOS', pedido:corpo.pedido, sku:corpo.sku, qtd:corpo.qtd, obs:corpo.obs, por:'demonstracao', em:new Date().toISOString() };
+    R.faltas = (R.faltas || []).concat([f]); state.va.demoFaltas = R.faltas; return { ok:true, falta:f }; }
   if (path === '/vendas-abertas/zerar') { const z = { ...((state.va?.R?.zerar || []).find(x => x.loja === corpo.loja && x.sku === corpo.sku) || { loja:corpo.loja, sku:corpo.sku }) };
     z[corpo.sistema + '_em'] = corpo.feito ? new Date().toISOString() : null; z[corpo.sistema + '_por'] = corpo.feito ? 'demonstracao' : null; return { ok:true, zerar:z }; }
   if (path === '/vendas-abertas/conferir') return { ok:true, conf: corpo.existe == null ? null : { existe:corpo.existe, por:'demonstracao', em:new Date().toISOString() } };
@@ -15926,6 +15929,7 @@ async function apiVA(path, corpo){
     '8571-100-30277-BCOFF-33':{ DIGOS:{ fisico:1, area:1 }, DROSA:{ fisico:6, area:0 } }, '203-417-URBANBAND-BK-GF-39':{ DIGOS:{ fisico:3, area:3 } }, '341-002-02-PT-36':{ DIGOS:{ fisico:9, area:2 } }, '5452-253-7800-PT-38':{ DIGOS:{ fisico:1, area:0 } } };
   const em = m => new Date(Date.now() - m * 6e4).toISOString();
   return { lojas:['DIGOS', 'CACAL', 'DROSA'], hoje:h, janela_carteira:3, itens, estoque, estoque_em:{ DIGOS:em(40), CACAL:em(42), DROSA:em(41) }, separacoes_em:{ DIGOS:em(95), CACAL:em(97), DROSA:em(400) },
+    faltas:state.va?.demoFaltas || [],
     justificativas:[{ loja:'DIGOS', sku:'5452-253-7800-PT-38', texto:'Fornecedor sem previsão de reposição', por:'douglas.ribeiro', em:em(20) }],
     sugestoes:{ '5435-560-29564-CHO-37':{ pai:'5435-560', cor:'Chocolate', tamanho:'37 BR', variantes:[
       { sku:'5435-560-29564-PT-36', cor:'Preto', tamanho:'36 BR', prox:'diferente', estoque:{ DROSA:65 }, total:65, enderecos:[{ loja:'DROSA', pos:'AR2-BL3-RUA2-P1-A1', q:65, bl4:false }] },
@@ -15943,13 +15947,14 @@ function linhasVA(R){
     g.qtd += i.qtd; g.peds.add(i.pacote || i.pedido); g.formas.add(formaVA(i.canal, i.forma)); if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; if (!i.coleta_dia) g.coleta = g.coleta && g.coleta < R.hoje ? g.coleta : R.hoje; }
   return [...G.values()].map(g => { const E = R.estoque[g.sku] || {}, f = E[g.loja]?.fisico || 0, area = E[g.loja]?.area || 0;
     const outras = Object.entries(E).filter(([l, v]) => l !== g.loja && v.fisico > 0).map(([l, v]) => ({ loja:l, q:v.fisico })).sort((a, b) => b.q - a.q), o = outras.reduce((t, x) => t + x.q, 0);
+    const ff = faltasDeVA(R, g.loja, g.sku);   // falta física vale para o pedido lançado; a situação do SKU segue o saldo do Seenc
     const sit = !g.qtd ? 'separado' : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
-    return { ...g, fisico:f, area, outras, sit }; })
+    return { ...g, fisico:f, area, outras, sit, faltas:ff }; })
     .sort((a, b) => SIT_VA[a.sit].o - SIT_VA[b.sit].o || String(a.coleta || '9').localeCompare(String(b.coleta || '9')) || b.qtd - a.qtd);
 }
 // botão ▸ da linha: abre justificativa e sugestões (só nos casos sem estoque / insuficiente); mostra se já tem justificativa e quantas sugestões
 function botaoVA(R, x){
-  if (!['zerado', 'falta'].includes(x.sit)) return '';
+  if (!['zerado', 'falta'].includes(x.sit) && !x.faltas?.length) return '';
   const k = `${x.loja}|${x.sku}`, ab = state.va.abertos.has(k), j = justVA(R, x.loja, x.sku), n = opsVA(R, x.sku).length;
   return `<button class="va-tg ${ab ? 'on' : ''}" data-tg="${esc(k)}" title="${ab ? 'Fechar' : 'Abrir'} justificativa${x.sit === 'zerado' ? ' e sugestões de troca' : ''}">${ab ? '▾' : '▸'}</button>
     <div class="va-ind">${j ? '<span title="Tem justificativa">💬</span>' : ''}${x.sit === 'zerado' && n ? `<span title="${n} sugestão(ões) de troca">${n}</span>` : ''}</div>`;
@@ -15965,7 +15970,7 @@ function endVA(e, o, ed){
 function extraVA(R, x, ncol){
   const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = opsVA(R, x.sku);
   const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
-  const sug = x.sit !== 'zerado' ? '' : !sg ? '<div class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</div>'
+  const sug = x.sit !== 'zerado' && !x.faltas?.length ? '' : !sg ? '<div class="info">Sem cadastro do modelo (suba o cadastro de produtos na Pesquisa EAN) para sugerir troca.</div>'
     : !ops.length ? `<div class="info">Nenhuma outra cor do modelo ${esc(sg.pai)} no nº ${esc(numTam(sg.tamanho))}${acimaVA() ? ' ou 1 acima' : ''} com saldo em alguma loja.${!acimaVA() && (sg.opcoes || []).some(o => o.acima) ? ' Há opções 1 nº acima: ligue "Sugerir 1 nº acima".' : ''}</div>`
     : `<div class="va-st"><b>Sugestões de troca</b> <span class="info">modelo ${esc(sg.pai)} · pedido ${esc(sg.cor || '')} nº ${esc(numTam(sg.tamanho))}</span></div>
       <table class="va-sugt"><thead><tr><th>Cor</th><th>Nº</th><th>Cor em relação ao pedido</th><th>Onde está</th><th class="n">Total</th></tr></thead><tbody>
@@ -15973,6 +15978,8 @@ function extraVA(R, x, ncol){
         <td>${(o.enderecos || []).map(e => endVA(e, o, ed)).join('') || esc(sugTxtVA(o, x.loja))}</td>
         <td class="n">${fmtN(o.total)}</td></tr>`).join('')}</tbody></table>`;
   return `<tr class="va-ex"><td></td><td colspan="${ncol - 1}"><div class="va-exd">
+    ${x.faltas?.length ? `<div class="va-ffl"><b>⚠ Falta física lançada</b>${x.faltas.map(f => `<span>Pedido ${esc(f.pedido)} · ${fmtN(f.qtd)} un. · ${esc(String(f.por || '').split('@')[0])} ${dhVA(f.em)}${f.obs ? ` · ${esc(f.obs)}` : ''}${ed ? ` <button class="btn" data-rmf="${f.id}" title="O par apareceu / foi engano: volta a valer o saldo do Seenc">Remover</button>` : ''}</span>`).join('')}
+      <span class="info">Vale pedir o inventário do endereço: o Seenc está com saldo que não existe.</span></div>` : ''}
     <div class="va-pl"><b>Pedidos</b>${x.itens.filter(i => !i.separado_em).map(i => { const tt = (R.tratativas || []).find(z => z.loja === i.loja && z.pedido === i.pedido && z.sku === i.sku && (z.canal || 'meli') === (i.canal || 'meli')), et = ETAPAS_TV.find(e => e.id === (tt?.status || 'aguardando'));
       return `<span>${esc(`${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`)} <em style="color:${et.cor}">${et.id === 'concluido' ? (tt.resultado === 'cancelado' ? 'cancelado' : 'trocado') : et.rot}</em></span>`; }).join('')}</div>
     <label class="va-j">Justificativa ${ed ? `<input data-just="${x.loja}|${esc(x.sku)}" value="${esc(j?.texto || '')}" maxlength="500" placeholder="Ex.: fornecedor sem previsão; oferecer troca de cor ao cliente">` : `<b>${esc(j?.texto || '—')}</b>`}
@@ -15993,8 +16000,9 @@ const chaveTV = (canal, loja, pedido, sku) => `${canal || 'meli'}|${loja}|${pedi
 function cartoesTV(R){
   const T = new Map((R.tratativas || []).map(t => [chaveTV(t.canal, t.loja, t.pedido, t.sku), t]));
   const L = linhasVA(R), sitDe = new Map(L.map(x => [`${x.loja}|${x.sku}`, x])), C = new Map();
-  for (const x of L.filter(y => y.sit === 'zerado')) for (const i of x.itens.filter(z => !z.separado_em)) {
-    const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.sit, t:T.get(k) || null }); }
+  const temFalta = i => (R.faltas || []).some(f => f.loja === i.loja && f.sku === i.sku && f.pedido === i.pedido && (f.canal || 'meli') === (i.canal || 'meli'));
+  for (const x of L.filter(y => y.sit === 'zerado' || y.faltas?.length)) for (const i of x.itens.filter(z => !z.separado_em && (x.sit === 'zerado' || temFalta(z)))) {
+    const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.sit, falta:temFalta(i), t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, sit:sitDe.get(`${t.loja}|${t.sku}`)?.sit || null, fora:true, t });
   return [...C.values()].map(c => { const st = c.t?.status || 'aguardando', z = zerVA(R, c.loja, c.sku), falta = !!c.t?.zerar && !(z?.omie_em && z?.mkt_em);
       // concluído no banco mas ainda sem zerar: continua no bloco dele (cancelar / trocar) até zerar
@@ -16057,6 +16065,7 @@ function cartaoTV(R, c){
   return `<div class="tv-card ${urg && c.etapa !== 'concluido' ? 'urg' : ''}" data-k="${esc(c.k)}">
     <div class="tv-top"><span class="end">${esc(c.pedido)}</span>${tagLoja(c.loja)}<span class="tv-pl">${esc(nomeCanalVA(c.canal))} · ${formaVA(c.canal, c.forma)}</span></div>
     <div class="tv-sku"><b class="end">${esc(c.sku)}</b> · ${fmtN(c.qtd || 0)} un. · coleta <b class="${urg ? 'vel' : ''}">${c.coleta ? dataBR(c.coleta).slice(0, 5) : 'hoje'}</b>${c.fora ? ' <span class="info" title="Não está mais no último relatório do marketplace">(fora do relatório)</span>' : ''}</div>
+    ${c.falta ? `<div class="tv-ff">⚠ Falta física: o Seenc mostra saldo, mas o par não está na prateleira</div>` : ''}
     ${j?.texto ? `<div class="tv-just">💬 ${esc(j.texto)}</div>` : ''}${corpo}</div>`;
 }
 function quadroVA(R){
@@ -16103,6 +16112,8 @@ const CSS_TV = `.va-modo{display:inline-flex;border:1px solid #c9cfda;border-rad
 .tv-bts{display:flex;gap:6px;flex-wrap:wrap}.tv-bts .btn{padding:4px 10px;font-size:12px}.tv-dec small,.tv-dev small{display:block;color:#566074;font-size:11px}.tv-dec .end{font-family:ui-monospace,Consolas,monospace}
 .tv-zs{display:flex;flex-direction:column;gap:3px;background:#f5f0fb;border-radius:6px;padding:5px 7px}.tv-z{display:flex;gap:6px;align-items:baseline;cursor:pointer}.tv-z.ok{color:#1a7a3e;font-weight:700}.tv-z small{font-weight:400;color:#566074;font-size:11px}
 .tv-quadro{grid-template-columns:repeat(4,minmax(250px,1fr))!important}
+.va-ff{font-size:11px;color:#a11d1d;font-weight:700;margin-top:3px}.tv-ff{background:#fdecec;color:#a11d1d;border-radius:6px;padding:4px 6px;font-weight:700;font-size:12px}
+.va-ffl{display:flex;flex-direction:column;gap:4px;background:#fdecec;border-radius:6px;padding:6px 8px;font-size:12px}.va-ffl b{color:#a11d1d}.va-ffl .btn{padding:1px 8px;font-size:11px}
 .tv-ok{color:#1a7a3e;font-weight:700}.tv-ok small{display:block;font-weight:400;color:#566074;font-size:11px}
 .tv-dev{background:#fff1d6;border-radius:6px;padding:4px 6px}.tv-onde{color:#3c4a5e}`;
 
@@ -16112,12 +16123,13 @@ function telaVendasAbertas(){
   $app.innerHTML = `<div class="barra"><h2>Vendas a enviar</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
       ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
-      ${pode('vendas_abertas', 'editar') ? '<button class="btn pri" id="va-up">⇧ Subir relatório (Mercado Livre / Shopee)</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
+      ${pode('vendas_abertas', 'editar') ? '<button class="btn" id="va-falta" title="O Seenc mostra saldo, mas o par não está na prateleira: lança o pedido para o Comercial tratar (com sugestões de troca)">⚠ Lançar falta física</button><button class="btn pri" id="va-up">⇧ Subir relatório (Mercado Livre / Shopee)</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
     <div class="info" style="margin:-4px 0 10px">Vendas <b>a enviar</b> do Mercado Livre (Coleta e Flex) e da Shopee (Shopee Express e Entrega Rápida) que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
     <div id="va"><div class="carregando">Carregando…</div></div>`;
   $app.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { s.loja = b.dataset.lj; telaVendasAbertas(); });
   document.getElementById('va-atu').onclick = carregarVendasAbertas;
   const up = document.getElementById('va-up'); if (up) up.onclick = subirRelatorioVA;
+  const bf = document.getElementById('va-falta'); if (bf) bf.onclick = lancarFaltaVA;
   const rb = document.getElementById('va-robo'); if (rb) rb.onclick = () => roboVA(rb);
   carregarVendasAbertas();
 }
@@ -16185,10 +16197,15 @@ async function resumoComercialVA(b){
 }
 const NOME_CANAL_VA = { meli:'Mercado Livre', shopee:'Shopee' };
 // forma de envio: guardada como coleta/flex; o nome mostrado é o da plataforma (Shopee: Shopee Express / Entrega Rápida)
-const formaVA = (canal, forma) => (canal === 'shopee' ? { coleta:'Shopee Express', flex:'Entrega Rápida' } : { coleta:'Coleta', flex:'Flex' })[forma] || forma;
+const formaVA = (canal, forma) => (canal === 'shopee' ? { coleta:'Shopee Express', flex:'Entrega Rápida' } : { coleta:'Coleta', flex:'Flex' })[forma] || forma || '—';
 const nomeCanalVA = c => NOME_CANAL_VA[c || 'meli'] || c;
 // filtros de plataforma e forma de envio valem para tudo (cartões, tabela, Excel e resumo)
-const filtradoVA = s => ({ ...s.R, itens:s.R.itens.filter(i => (!s.canal || s.canal === 'todos' || (i.canal || 'meli') === s.canal) && (!s.forma || s.forma === 'todas' || i.forma === s.forma)) });
+// 21/12: falta física lançada à mão. Pedido que não está no relatório entra como item manual (sem envio/coleta)
+const itensComFaltasVA = R => { const tem = new Set(R.itens.map(i => `${i.canal || 'meli'}|${i.loja}|${i.pedido}|${i.sku}`));
+  return R.itens.concat((R.faltas || []).filter(f => !tem.has(`${f.canal}|${f.loja}|${f.pedido}|${f.sku}`))
+    .map(f => ({ loja:f.loja, canal:f.canal, pedido:f.pedido, pacote:null, sku:f.sku, qtd:f.qtd, forma:null, situacao:'Falta física (lançada à mão)', coleta_dia:null, separado_em:null, manual:true }))); };
+const faltasDeVA = (R, loja, sku) => (R.faltas || []).filter(f => f.loja === loja && f.sku === sku);
+const filtradoVA = s => ({ ...s.R, itens:itensComFaltasVA(s.R).filter(i => (!s.canal || s.canal === 'todos' || (i.canal || 'meli') === s.canal) && (!s.forma || s.forma === 'todas' || !i.forma || i.forma === s.forma)) });
 function desenhaVendasAbertas(){
   const s = state.va, $c = document.getElementById('va'); if (!$c || !s.R) return; const R = filtradoVA(s);
   s.abertos ||= new Set();
@@ -16229,7 +16246,7 @@ function desenhaVendasAbertas(){
       <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
       <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta / Shopee Express'], ['flex', 'Flex / Entrega Rápida']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
     ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th style="width:34px"></th><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead>
-      ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span></td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
+      ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span>${x.faltas?.length ? `<div class="va-ff" title="${esc(x.faltas.map(f => `Pedido ${f.pedido} · ${f.qtd} un. · ${String(f.por || '').split('@')[0]} ${dhVA(f.em)}${f.obs ? ` · ${f.obs}` : ''}`).join('\n'))}">⚠ falta física em ${fmtN(x.faltas.length)} pedido(s) (o Seenc tem ${fmtN(x.fisico)})</div>` : ''}</td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
         <td class="end" title="${esc(x.itens.map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.situacao}${i.separado_em ? ' · já separado' : ''}`).join('\n'))}">${esc(x.sku)}</td>
         <td class="n"><b>${fmtN(x.qtd)}</b>${x.sep ? ` <span class="info" title="já separado no Seenc">+${fmtN(x.sep)} sep.</span>` : ''}</td><td class="va-peds">${(() => { const P = [...x.peds]; return P.slice(0, 3).map(p => `<div>${esc(p)}</div>`).join('') + (P.length > 3 ? `<div class="info" title="${esc(P.slice(3).join('\n'))}">+${P.length - 3} pedido(s)</div>` : ''); })()}</td>
         <td>${x.coleta ? `${x.coleta <= R.hoje ? '<b>' : ''}${dataBR(x.coleta).slice(0, 5)}${x.coleta <= R.hoje ? '</b>' : ''}` : '–'}</td><td>${[...x.formas].join(', ')}</td>
@@ -16240,6 +16257,9 @@ function desenhaVendasAbertas(){
   $c.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { s.filtro = b.dataset.f; desenhaVendasAbertas(); });
   $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); });
   $c.querySelector('#va-res').onclick = ev => resumoComercialVA(ev.target);
+  $c.querySelectorAll('[data-rmf]').forEach(b => b.onclick = async () => { if (!confirmaDupla(b, 'Remover a falta?')) return; b.disabled = true;
+    try { await apiVA('/vendas-abertas/falta', { id:+b.dataset.rmf, remover:true }); s.R.faltas = (s.R.faltas || []).filter(f => f.id !== +b.dataset.rmf); avisar('Falta removida: volta a valer o saldo do Seenc'); desenhaVendasAbertas(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
   $c.querySelector('#va-canal').onchange = e => { s.canal = e.target.value; desenhaVendasAbertas(); };
   $c.querySelectorAll('[data-acima]').forEach(b => b.onclick = () => { const v = b.dataset.acima === '1'; state.vaAcima = v; try { localStorage.setItem('va_acima', v ? '1' : '0'); } catch { /* sem armazenamento */ } desenhaVendasAbertas(); });
   $c.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => {
@@ -16270,6 +16290,35 @@ function desenhaVendasAbertas(){
       justVA(R, x.loja, x.sku)?.texto || '', opsVA(R, x.sku).slice(0, 4).map(o => sugTxtVA(o, x.loja)).join(' | ')]) }));
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
+// 21/12: lançar falta física à mão. Busca o pedido nos relatórios para sugerir o SKU; grava e abre o quadro já com as sugestões de troca
+function lancarFaltaVA(){
+  const s = state.va, R = s.R || { itens:[] }, dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
+  dlg.innerHTML = `<div class="painel" style="width:min(520px,100%)"><h3 style="margin:0 0 6px">⚠ Lançar falta física</h3>
+    <div class="info">Use quando o Seenc mostra saldo, mas o par não está na prateleira. O SKU passa a contar como <b>sem estoque</b> nesta loja e o pedido entra no quadro do Comercial, com sugestões de troca do mesmo modelo.</div>
+    <div class="va-prev" style="margin-top:10px">
+      <span>Plataforma <select id="lf-canal"><option value="meli">Mercado Livre</option><option value="shopee">Shopee</option></select>
+        Loja <select id="lf-loja"><option value="DIGOS">Digos</option><option value="DROSA">D'Rosa</option><option value="CACAL">Cacal</option></select></span>
+      <span>N.º do pedido <input id="lf-ped" maxlength="30" style="width:220px;padding:5px 8px" placeholder="n.º da venda na plataforma"></span>
+      <span id="lf-skus" class="info"></span>
+      <span>SKU em falta <input id="lf-sku" maxlength="80" style="width:260px;padding:5px 8px" placeholder="SKU que não está na prateleira"> Qtd <input id="lf-q" type="number" min="1" value="1" style="width:60px;padding:5px 8px"></span>
+      <span>Observação <input id="lf-obs" maxlength="300" style="width:100%;padding:5px 8px;box-sizing:border-box" placeholder="Ex.: endereço BL4-RUA2-P5 vazio, conferido por Davi"></span></div>
+    <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="lf-x">Fechar</button><button class="btn pri" id="lf-ok">Lançar</button></div></div>`;
+  const q = x => dlg.querySelector(x); q('#lf-x').onclick = fechar;
+  q('#lf-canal').onchange = () => { const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').value = sh ? 'DIGOS' : q('#lf-loja').value; q('#lf-loja').disabled = sh; };
+  // procura o pedido nos relatórios: acerta loja/plataforma e oferece os SKUs dele
+  q('#lf-ped').onchange = () => { const p = q('#lf-ped').value.trim(), I = R.itens.filter(i => i.pedido === p || i.pacote === p);
+    if (!I.length) { q('#lf-skus').innerHTML = p ? 'Pedido não está nos relatórios subidos: digite o SKU.' : ''; return; }
+    q('#lf-canal').value = I[0].canal || 'meli'; q('#lf-loja').value = I[0].loja; q('#lf-canal').onchange();
+    q('#lf-skus').innerHTML = `No relatório: ${I.map(i => `<button class="btn" data-lfs="${esc(i.sku)}" data-lfq="${i.qtd}" style="padding:2px 8px;font-size:12px">${esc(i.sku)} · ${fmtN(i.qtd)} un.</button>`).join(' ')}`;
+    q('#lf-skus').querySelectorAll('[data-lfs]').forEach(b => b.onclick = () => { q('#lf-sku').value = b.dataset.lfs; q('#lf-q').value = b.dataset.lfq; });
+    if (I.length === 1) { q('#lf-sku').value = I[0].sku; q('#lf-q').value = I[0].qtd; } };
+  q('#lf-ok').onclick = async () => { const b = q('#lf-ok'), corpo = { canal:q('#lf-canal').value, loja:q('#lf-loja').value, pedido:q('#lf-ped').value.trim(), sku:q('#lf-sku').value.trim().toUpperCase(), qtd:+q('#lf-q').value || 1, obs:q('#lf-obs').value };
+    if (!corpo.pedido || !corpo.sku) return avisar('Informe o n.º do pedido e o SKU', true);
+    b.disabled = true;
+    try { await apiVA('/vendas-abertas/falta', corpo); fechar(); avisar('Falta lançada: o pedido entrou no quadro do Comercial com as sugestões de troca'); s.modo = 'quadro'; await carregarVendasAbertas(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } };
+  setTimeout(() => q('#lf-ped').focus(), 50);
+}
 // Shopee: relatório "A enviar" (Order.toship…xlsx), uma linha por item. Full (Pedido FBS = Yes / Opção de envio Full) fica de fora.
 // Fora do Mercado Livre só existe a Digos (Cacal e D'Rosa vendem só no ML): a loja é sempre Digos. Só sobem pedido, SKU, qtd, status, forma e data prevista de envio (nada do comprador).
 function lerShopeeVA(wb, nomeArq){
