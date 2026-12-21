@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-e';
+const VERSAO_PORTAL = '20261221-f';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15880,6 +15880,9 @@ function lerMeliVA(wb, nomeArq){
   // hora em que o ML gerou ("Status das suas vendas em 18 de dezembro de 2026, às 11:39 hs.") ou, sem ela, a do nome do arquivo
   let gerado = null; for (const r of R.slice(0, hh)) { const t = r.join(' '); if (/status das suas vendas/i.test(t)) { gerado = dataMeliVA(t.replace(/,?\s*[àa]s\s*/i, ' ')); break; } }
   if (!gerado) { const m = String(nomeArq || '').match(/(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/); if (m) gerado = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00-03:00`).toISOString(); }
+  // 21/12: o ML escreve a hora do relatório (cabeçalho e nome do arquivo) 1 h atrás do horário de Brasília (fuso UTC-4 da plataforma;
+  // as datas das vendas dentro do arquivo já vêm certas). Somo 1 h — se isso cair no futuro, o arquivo já veio no horário de Brasília e fica como está.
+  if (gerado) { const c = +new Date(gerado) + 3.6e6; if (c <= Date.now() + 5 * 60e3) gerado = new Date(c).toISOString(); }
   const itens = [], fora = {}, lojas = {}, conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
   let pk = null;   // pacote em aberto: a linha do pacote traz a forma de entrega; os itens (Pacote = Sim) vêm logo abaixo sem ela
   for (const r of R.slice(hh + 1)) {
