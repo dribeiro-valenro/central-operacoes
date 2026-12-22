@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-h';
+const VERSAO_PORTAL = '20261222-i';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16013,6 +16013,11 @@ async function apiVA(path, corpo){
   if (path === '/vendas-abertas/falta') { const R = state.va.R; if (corpo.remover) return { ok:true };
     const f = { id:Date.now(), canal:corpo.canal, loja:corpo.canal === 'meli' ? corpo.loja : 'DIGOS', pedido:corpo.pedido, sku:corpo.sku, qtd:corpo.qtd, obs:corpo.obs, por:'demonstracao', em:new Date().toISOString() };
     R.faltas = (R.faltas || []).concat([f]); state.va.demoFaltas = R.faltas; return { ok:true, falta:f }; }
+  if (path.startsWith('/vendas-abertas/zerar/lista')) { const R = state.va.R || {}, M = new Map();
+    for (const c of cartoesTV(R).filter(c => (c.t?.zerar || c.falta) && c.t?.resultado !== 'achado')) { const k = c.loja + '|' + c.sku, z = zerVA(R, c.loja, c.sku) || {};
+      const x = M.get(k) || { loja:c.loja, sku:c.sku, pedidos:[], canais:[], manual:false, desde:c.t?.decidido_em || new Date().toISOString(), nome:'Produto demonstração', ...z };
+      x.pedidos.push(c.pedido); if (!x.canais.includes(c.canal)) x.canais.push(c.canal); x.manual ||= !!c.falta; M.set(k, x); }
+    return { itens:[...M.values()] }; }
   if (path === '/vendas-abertas/zerar') { const z = { ...((state.va?.R?.zerar || []).find(x => x.loja === corpo.loja && x.sku === corpo.sku) || { loja:corpo.loja, sku:corpo.sku }) };
     z[corpo.sistema + '_em'] = corpo.feito ? new Date().toISOString() : null; z[corpo.sistema + '_por'] = corpo.feito ? 'demonstracao' : null; return { ok:true, zerar:z }; }
   if (path === '/vendas-abertas/conferir') return { ok:true, conf: corpo.existe == null ? null : { existe:corpo.existe, por:'demonstracao', em:new Date().toISOString() } };
@@ -16102,7 +16107,7 @@ function cartoesTV(R){
   for (const x of L.filter(y => y.sit === 'zerado' || y.faltas?.length)) for (const i of x.itens.filter(z => !z.separado_em && (x.sit === 'zerado' || temFalta(z)))) {
     const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.sit, falta:temFalta(i), t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, sit:sitDe.get(`${t.loja}|${t.sku}`)?.sit || null, fora:true, t });
-  return [...C.values()].map(c => { const st = c.t?.status || (c.falta ? 'aguardando' : 'validar'), z = zerVA(R, c.loja, c.sku), falta = !!c.t?.zerar && c.t?.resultado !== 'achado' && !(z?.omie_em && z?.mkt_em);
+  return [...C.values()].map(c => { const st = c.t?.status || (c.falta ? 'aguardando' : 'validar'), z = zerVA(R, c.loja, c.sku), falta = !!(c.t?.zerar || c.falta) && c.t?.resultado !== 'achado' && !(z?.omie_em && z?.mkt_em && (!c.falta || z?.seenc_em));
       // concluído no banco mas ainda sem zerar: continua no bloco dele (cancelar / trocar) até zerar
       return { ...c, faltaZerar:falta, etapa: st === 'concluido' && falta ? (c.t.resultado === 'cancelado' ? 'cancelar' : 'separar') : st }; }).sort((a, b) => String(a.coleta || '0').localeCompare(String(b.coleta || '0')) || a.pedido.localeCompare(b.pedido));
 }
@@ -16112,7 +16117,7 @@ function zerarTV(R, c){
   const z = zerVA(R, c.loja, c.sku), ed = pode('vendas_trat', 'editar') || pode('vendas_abertas', 'editar');
   const item = (sis, rot) => { const em = z?.[sis + '_em'], por = z?.[sis + '_por'];
     return `<label class="tv-z ${em ? 'ok' : ''}"><input type="checkbox" data-zr="${sis}" ${em ? 'checked' : ''} ${ed ? '' : 'disabled'}> Zerado no ${rot}${em ? ` <small>${quemTV(por, em)}</small>` : ''}</label>`; };
-  return `<div class="tv-zs">${item('omie', 'OMIE')}${item('mkt', nomeCanalVA(c.canal))}</div>`;
+  return `<div class="tv-zs">${c.falta ? item('seenc', 'Seenc') : ''}${item('omie', 'OMIE')}${item('mkt', nomeCanalVA(c.canal))}</div>`;
 }
 // 21/12: a troca é escolhida numa lista (não digitada): primeiro as sugeridas (mesmo nº, outra cor; +1 se ligado), depois as outras
 // variações do mesmo modelo com saldo em alguma loja (qualquer número), e por último "outro modelo" (aí sim digita)
@@ -16155,7 +16160,7 @@ function cartaoTV(R, c){
     corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${feito ? `<div class="tv-ok">✓ Cancelado na plataforma <small>${quemTV(t.concluido_por, t.concluido_em)}</small></div>`
         : com ? `<div class="info">Fecha sozinho se o Seenc mostrar o pedido como Cancelado.</div><div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado na plataforma</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>` : '<div class="info">Aguardando o Comercial cancelar na plataforma.</div>'}
-      ${t.zerar ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
+      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
   } else if (c.etapa === 'separar') {
     const feito = t.status === 'concluido', o = Object.values(R.sugestoes || {}).flatMap(g => [...g.opcoes, ...(g.variantes || [])]).find(z => z.sku === t.sku_troca);
     corpo = `<div class="tv-dec">Trocar por <b class="end">${esc(t.sku_troca)}</b>${o ? ` (${esc(o.cor)} nº ${esc(numTam(o.tamanho))})` : ''}${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
@@ -16164,7 +16169,7 @@ function cartaoTV(R, c){
         <div class="info">Fecha sozinho quando o Seenc separar o pedido (na próxima atualização das separações). O botão é só para adiantar.</div>
         ${log ? `<div class="tv-bts"><button class="btn pri" data-tv="separado">✓ Separado</button><button class="btn" data-tv="devolver" title="Não achou o par ou não dá para trocar: volta para o Comercial decidir de novo">↩ Devolver ao Comercial</button>${com ? '<button class="btn" data-tv="voltar">↩ Voltar</button>' : ''}</div>
           <input class="tv-mot" placeholder="Motivo da devolução (obrigatório para devolver)" maxlength="300">` : com ? '<div class="tv-bts"><button class="btn" data-tv="voltar">↩ Voltar</button></div>' : ''}`}
-      ${t.zerar ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
+      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
   } else {
     corpo = `<div class="tv-dec">${t.resultado === 'achado' ? `✓ <b>Par encontrado pela Logística</b>${t.obs ? ` · ${esc(t.obs)}` : ''}` : t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`;
   }
@@ -16173,6 +16178,47 @@ function cartaoTV(R, c){
     <div class="tv-sku"><b class="end">${esc(c.sku)}</b> · ${fmtN(c.qtd || 0)} un. · coleta <b class="${urg ? 'vel' : ''}">${c.coleta ? dataBR(c.coleta).slice(0, 5) : 'hoje'}</b>${c.fora ? ' <span class="info" title="Não está mais no último relatório do marketplace">(fora do relatório)</span>' : ''}</div>
     ${c.falta ? `<div class="tv-ff">⚠ Falta física: o Seenc mostra saldo, mas o par não está na prateleira</div>` : ''}
     ${j?.texto ? `<div class="tv-just">💬 ${esc(j.texto)}</div>` : ''}${corpo}</div>`;
+}
+// 22/12: aba "Zerar estoque": um SKU por loja, com o que falta zerar em cada sistema. Seenc só quando foi falta física lançada à mão
+// (o Seenc mostra um saldo que não existe). Puxa todo o histórico lançado na central; dá para marcar aqui e baixar Excel/PDF.
+const zrPendVA = x => !(x.omie_em && x.mkt_em && (!x.manual || x.seenc_em));
+async function telaZerarVA(){
+  const s = state.va, $z = document.getElementById('zr-c'); if (!$z) return;
+  try { s.ZR = await apiVA(`/vendas-abertas/zerar/lista?loja=${s.loja}`); } catch (e) { if (e instanceof SemSessao) throw e; $z.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  desenhaZerarVA();
+}
+function desenhaZerarVA(){
+  const s = state.va, $z = document.getElementById('zr-c'); if (!$z || !s.ZR) return;
+  const ed = pode('vendas_trat', 'editar') || pode('vendas_abertas', 'editar'), f = s.zrFiltro || 'pend', bq = semAcento(s.zrBusca || '').toUpperCase().trim();
+  const T = s.ZR.itens || [], nP = T.filter(zrPendVA).length;
+  const V = T.filter(x => (f === 'todos' || (f === 'pend' ? zrPendVA(x) : !zrPendVA(x))) && (!bq || x.sku.includes(bq) || (x.pedidos || []).some(p => String(p).includes(bq))));
+  const plat = x => (x.canais || []).map(nomeCanalVA).join(', ');
+  const ck = (x, sis, rot) => { const em = x[sis + '_em'], por = x[sis + '_por'];
+    return `<label class="tv-z ${em ? 'ok' : ''}" style="white-space:nowrap"><input type="checkbox" data-zs="${sis}" data-k="${esc(x.loja + '|' + x.sku)}" ${em ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${rot}${em ? `<br><small>${quemTV(por, em)}</small>` : ''}</label>`; };
+  $z.innerHTML = `<div class="info" style="margin:0 0 8px">Todos os SKUs que entraram em tratativa com <b>zerar estoque</b> e as <b>faltas físicas lançadas à mão</b> (essas também precisam ser zeradas no <b>Seenc</b>). Uma linha por loja e SKU: marcar aqui vale para todos os pedidos do SKU, também nos cartões do quadro.</div>
+    <div class="es-f" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
+      <span class="va-modo" style="margin:0">${[['pend', `Pendentes (${fmtN(nP)})`], ['ok', `Zerados (${fmtN(T.length - nP)})`], ['todos', `Todos (${fmtN(T.length)})`]].map(([k, r]) => `<button data-zf="${k}" class="${f === k ? 'on' : ''}">${r}</button>`).join('')}</span>
+      <input id="zr-b" placeholder="Buscar SKU ou nº do pedido" value="${esc(s.zrBusca || '')}" style="width:240px;padding:6px 8px">${botoesExp('zr')}</div>
+    ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th>Loja</th><th>SKU</th><th>Produto</th><th>Plataforma</th><th>Pedido(s)</th><th>Origem</th><th>Desde</th><th>Seenc</th><th>OMIE</th><th>Plataforma</th><th>Situação</th></tr></thead><tbody>
+      ${V.map(x => `<tr><td>${tagLoja(x.loja)}</td><td class="end"><b>${esc(x.sku)}</b></td><td>${esc(x.nome || '—')}</td><td>${esc(plat(x))}</td><td class="end" style="font-size:12px">${(x.pedidos || []).map(esc).join('<br>')}</td>
+        <td>${x.manual ? '<b style="color:#a11d1d">Falta física</b> <small class="info">(lançada à mão)</small>' : 'Sem estoque'}</td><td>${x.desde ? dataBR(isoLocal(x.desde).slice(0, 10)) : '—'}</td>
+        <td>${x.manual ? ck(x, 'seenc', 'Zerado') : '<span class="info">não precisa</span>'}</td><td>${ck(x, 'omie', 'Zerado')}</td><td>${ck(x, 'mkt', 'Zerado')}</td>
+        <td>${zrPendVA(x) ? '<b style="color:#c77700">Pendente</b>' : '<b style="color:#1a7a3e">✓ Zerado</b>'}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="vazio" style="padding:14px">${f === 'pend' ? 'Nada pendente para zerar.' : 'Nada aqui.'}</div>`}`;
+  $z.querySelectorAll('[data-zf]').forEach(b => b.onclick = () => { s.zrFiltro = b.dataset.zf; desenhaZerarVA(); });
+  const ib = $z.querySelector('#zr-b'); ib.oninput = () => { s.zrBusca = ib.value; clearTimeout(s.tzr); s.tzr = setTimeout(() => { desenhaZerarVA(); const n = document.getElementById('zr-b'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
+  $z.querySelectorAll('[data-zs]').forEach(cb => cb.onchange = async () => { const [loja, sku] = cb.dataset.k.split('|'), sis = cb.dataset.zs; cb.disabled = true;
+    try { const r = await apiVA('/vendas-abertas/zerar', { loja, sku, sistema:sis, feito:cb.checked });
+      const x = s.ZR.itens.find(y => y.loja === loja && y.sku === sku); if (x) Object.assign(x, { [sis + '_em']:r.zerar?.[sis + '_em'] || null, [sis + '_por']:r.zerar?.[sis + '_por'] || null });
+      if (s.R) s.R.zerar = (s.R.zerar || []).filter(z => !(z.loja === loja && z.sku === sku)).concat([r.zerar]);
+      desenhaZerarVA(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); cb.checked = !cb.checked; cb.disabled = false; } });
+  const st = x => k => x[k + '_em'] ? `${dataBR(isoLocal(x[k + '_em']).slice(0, 10))} ${x[k + '_por'] || ''}`.trim() : 'pendente';
+  ligaExp($z, 'zr', () => ({ nome:`zerar_estoque_${s.loja}_${hojeBRT()}`, titulo:'Zerar estoque · Seenc, OMIE e plataforma', sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · ${{ pend:'Pendentes', ok:'Zerados', todos:'Todos' }[f]} · ${fmtN(V.length)} SKU(s)`,
+    cab:['Loja', 'SKU', 'Produto', 'Plataforma', 'Pedido(s)', 'Origem', 'Desde', 'Zerar Seenc', 'Zerar OMIE', 'Zerar plataforma', 'Situação'], num:[],
+    larg:[0.6, 1.6, 1.6, 0.9, 1.6, 0.8, 0.6, 0.9, 0.9, 0.9, 0.6],
+    linhas:V.map(x => [nomeLoja(x.loja), x.sku, x.nome || '', plat(x), (x.pedidos || []).join(', '), x.manual ? 'Falta física (manual)' : 'Sem estoque', x.desde ? dataBR(isoLocal(x.desde).slice(0, 10)) : '',
+      x.manual ? st(x)('seenc') : 'não precisa', st(x)('omie'), st(x)('mkt'), zrPendVA(x) ? 'Pendente' : 'Zerado']) }));
 }
 function quadroVA(R){
   const bq = semAcento(state.va.buscaQ || '').toUpperCase().trim(), dq = bq.replace(/\D/g, '');
@@ -16349,9 +16395,10 @@ function desenhaVendasAbertas(){
   const avisoDef = defas.length ? `<div class="va-def">⚠ ${defas.map(nomeLoja).join(', ')}: o estoque é mais novo que as separações. Pedidos separados nesse intervalo já saíram do estoque, mas ainda não aparecem como separados: vão parecer <b>sem estoque</b> até as separações chegarem${s.roboEm ? ' (o robô está buscando agora)' : '. Clique em Atualizar estoque e separações'}.</div>` : '';
   const atu = avisoDef + `<div class="va-atu"><span><b>Estoque do Seenc</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.estoque_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.estoque_em?.[l])}</i>`).join(' · ')}</span>
       <span><b>Separações</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.separacoes_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.separacoes_em?.[l])}</i>`).join(' · ')}</span></div>`;
-  const CT = cartoesTV(R), valTV = CT.filter(c => c.etapa === 'validar').length, pendTV = CT.filter(c => c.etapa === 'aguardando').length, sepTV = CT.filter(c => c.etapa === 'separar').length;
+  const CT = cartoesTV(R), zrTV = new Set(CT.filter(c => c.faltaZerar).map(c => c.loja + '|' + c.sku)).size, valTV = CT.filter(c => c.etapa === 'validar').length, pendTV = CT.filter(c => c.etapa === 'aguardando').length, sepTV = CT.filter(c => c.etapa === 'separar').length;
   s.modo ||= pode('vendas_abertas', 'ver') ? 'lista' : 'quadro';
-  const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button></div>`;
+  const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button><button data-modo="zerar" class="${s.modo === 'zerar' ? 'on' : ''}" title="SKUs para zerar no Seenc (falta física), OMIE e plataforma: todo o histórico">Zerar estoque${zrTV ? `<b style="background:#c77700" title="SKUs com tratativa aguardando zerar">${zrTV}</b>` : ''}</button></div>`;
+  if (s.modo === 'zerar') { $c.innerHTML = `${atu}${modos}<div id="zr-c"><div class="carregando">Carregando…</div></div>`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); telaZerarVA(); return; }
   if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}<div class="es-f" style="margin:0 0 8px"><input id="tv-b" placeholder="Buscar nº do pedido ou SKU" value="${esc(s.buscaQ || '')}" style="width:260px;padding:6px 8px">
       <select id="tv-col" title="Data de envio (coleta)" style="padding:6px 8px">${[['', 'Coleta: todas'], ['hoje', 'Coleta hoje (e atrasadas)'], ['futuras', 'Coleta futura']].map(([k, r]) => `<option value="${k}" ${(s.coletaQ || '') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <label class="info" style="display:inline-flex;gap:6px;align-items:center">Coleta a partir de <input type="date" id="tv-de" value="${esc(s.coletaDe || '')}" style="padding:5px 8px"></label>
