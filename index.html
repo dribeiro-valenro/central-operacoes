@@ -657,11 +657,14 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-d';
+const VERSAO_PORTAL = '20261222-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
 const DEMO = !API_URL || params.has('demo');
+// 22/12: o banco fica nos EUA (us-west-2) e a função rodava em São Paulo: cada consulta ia e voltava (~3 s numa busca de EAN).
+// Rodando a função ao lado do banco, a viagem longa acontece uma vez só (navegador → função).
+const urlApi = path => API_URL + path + (path.includes('?') ? '&' : '?') + 'forceFunctionRegion=us-west-2';
 
 const ST = { 3:'Pagamento aprovado', 18:'Aguardando separação', 12:'Aguardando envio', 13:'Enviado', 15:'Entregue', 17:'Cancelado' };
 const FUNIL = [
@@ -702,7 +705,7 @@ async function chamar(path, { metodo = 'GET', corpo, token } = {}){
   // sem resposta em 150 s (limite da função no Supabase): avisa em vez de deixar a tela em "Carregando…" para sempre
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 150e3);
   let r;
-  try { r = await fetch(API_URL + path, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal }); }
+  try { r = await fetch(urlApi(path), { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal }); }
   catch (e) { if (e.name === 'AbortError') throw new Error('O servidor não respondeu a tempo. Tente de novo em instantes; se continuar, avise a Gerência de Operações.'); throw e; }
   finally { clearTimeout(t); }
   let j = null; try { j = await r.json(); } catch(e) {}
@@ -9055,7 +9058,7 @@ async function enviarArquivoPortal(form, path = '/oo/arquivo'){
   let s = lerSessao(); if (!s) throw new SemSessao('Faça login');
   if (s.expires_at && s.expires_at * 1000 < Date.now() + 60e3) s = await renovar();
   if (!s) throw new SemSessao('Sessão expirada');
-  const r = await fetch(API_URL + path, { method:'POST', headers:{ Authorization:'Bearer ' + s.access_token }, body:form });
+  const r = await fetch(urlApi(path), { method:'POST', headers:{ Authorization:'Bearer ' + s.access_token }, body:form });
   let j = null; try { j = await r.json(); } catch (_) {}
   if (r.status === 401) { gravarSessao(null); throw new SemSessao('Sessão expirada'); }
   if (!r.ok) throw new Error((j && j.error) || ('Erro ' + r.status));
@@ -11759,8 +11762,9 @@ function desenhaRS(){
       <span style="flex:1"></span><button class="btn mini" id="rs-csv">⇩ CSV</button><button class="btn mini" id="rs-imp">🖨 Imprimir lista</button></div>
     <div class="rs-scroll">${corpo}</div>`;
   // trocar a fonte das vendas: quem edita salva (não se perde); quem só vê, troca só na tela
+  marcaRoboUI();
   $r.querySelector('#rs-robo')?.addEventListener('click', async ev => { const b = ev.target; b.disabled = true;
-    try { const r = await apiRS('/robo/disparar', { tipo:'ressuprimento' });
+    try { const r = await apiRS('/robo/disparar', { tipo:'ressuprimento' }); setTimeout(() => marcaRoboUI(true), 8e3);
       avisar(r.pulou ? `Robô ${r.pulou}` : `Robô disparado (${r.nome}). Em ~10 min o estoque e as separações de hoje entram: recarregue a tela e confira o horário do estoque.`); }
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); }
     finally { b.disabled = false; } });
@@ -13590,12 +13594,13 @@ function renderEST(){
       return `<span>${tagLoja(l)} ${x ? `<span class="${horas(x.em) > 24 ? 'velho' : ''}" title="${x.robo ? 'baixado pelo robô do Seenc' : x.origem === 'arquivo' ? 'arquivo do Seenc enviado por alguém' : 'API Weesu'}">${quando(x.em)} <span class="info">${x.robo ? '(robô)' : x.origem === 'arquivo' ? '(arquivo)' : '(API)'}</span>${horas(x.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">sem estoque carregado</span>'}
         ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
-      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm && s.roboTipo === 'estoque' ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn" id="es-robo-inv" title="Pede ao robô os inventários feitos hoje no Seenc (viram fichas aqui sozinhos) e, logo depois, o estoque das 3 lojas. Leva uns 10 a 20 min.">${s.roboEm && s.roboTipo === 'inventario' ? `🤖 Robô buscando inventários… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Inventários + estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button></span>` : ''}
+      ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm && s.roboTipo === 'estoque' ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn" id="es-robo-inv" title="Pede ao robô os inventários feitos hoje no Seenc (viram fichas aqui sozinhos) e, logo depois, o estoque das 3 lojas. Leva uns 10 a 20 min.">${s.roboEm && s.roboTipo === 'inventario' ? `🤖 Robô buscando inventários… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Inventários + estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button>${pode('estoque', 'editar') ? `<button class="btn" id="es-robo-end" title="Pede ao robô os endereços cadastrados no Seenc (Cadastros › Endereços de estoque) das 3 lojas: base do % de inventário. Leva uns 5 a 10 min.">${s.roboEm && s.roboTipo === 'enderecos' ? `🤖 Robô buscando endereços… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Endereços cadastrados (robô)'}</button><button class="btn" id="es-arq-end" title="Arquivo da exportação de Endereços de estoque do Seenc (Digos: armazém Galpão; Cacal e D'Rosa: Padrão)">⇪ Endereços do Seenc</button>` : ''}</span>` : ''}
+      ${cadTxtEST(D)}
       <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min), em "Inventários + estoque (robô)" para trazer também as contagens de hoje (10 a 20 min), ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
-      <div class="es-k"><span>Prédios com saldo</span><b>${fmtN(PR.length)}</b><small>${fmtN(E.length)} endereço(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
-      <div class="es-k"><span>Inventariados em 30 dias</span><b>${fmtN(inv30)}</b><small>${pct(inv30, PR.length)}% dos prédios com saldo</small></div>
+      <div class="es-k"><span>Prédios</span><b>${fmtN(PR.length)}</b><small>${fmtN(PR.filter(x => x.pares).length)} com saldo · ${fmtN(PR.filter(x => !x.pares).length)} vazio(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
+      <div class="es-k"><span>Inventariados em 30 dias</span><b>${fmtN(inv30)}</b><small>${pct(inv30, PR.length)}% de ${fmtN(PR.length)} prédios ${baseInvEST(D)}</small></div>
       <div class="es-k ${nunca ? 'alerta' : ''}"><span>Nunca inventariados</span><b>${fmtN(nunca)}</b><small>sem ficha registrada no portal</small></div>
       ${neg ? `<div class="es-k alerta"><span>Saldo negativo</span><b>${fmtN(neg)}</b><small>endereço(s) com SKU negativo: corrigir no Seenc</small></div>` : ''}</div>
     <div class="es-bl">${blocos.map(b => { const L = PR.filter(x => x.bloco === b), p = L.reduce((t, x) => t + x.pares, 0), c = L.filter(x => x.inv && diasEST(x.inv.em) <= 30).length;
@@ -13606,10 +13611,88 @@ function renderEST(){
   $c.querySelector('#es-arq')?.addEventListener('click', () => arquivoEstoqueEST());
   $c.querySelector('#es-robo')?.addEventListener('click', ev => roboEstoqueEST(ev.target, 'estoque'));
   $c.querySelector('#es-robo-inv')?.addEventListener('click', ev => roboEstoqueEST(ev.target, 'inventario'));
+  $c.querySelector('#es-robo-end')?.addEventListener('click', ev => roboEnderecosEST(ev.target));
+  $c.querySelector('#es-arq-end')?.addEventListener('click', () => arquivoEnderecosEST());
+  marcaRoboUI();
   $c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.bloco = s.bloco === b.dataset.bl ? '' : b.dataset.bl; s.rua = ''; renderEST(); });
   $c.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { s.aba = b.dataset.ab; renderEST(); });
   if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
   barraSelEST();
+}
+// 22/12: base do % de inventário. Loja com endereços cadastrados (Seenc) = todos os prédios ATIVOS do cadastro (com ou sem saldo);
+// loja sem cadastro = prédios com saldo + croqui do Layout do galpão + já inventariados (como era antes).
+function baseInvEST(D){
+  const com = (D.cadastro || []).map(c => c.loja), sem = D.lojas.filter(l => !com.includes(l));
+  if (!sem.length) return '(cadastro do Seenc, ativos)';
+  if (!com.length) return '(com saldo + croqui do layout)';
+  return `(${com.map(nomeLoja).join(', ')}: cadastro do Seenc · ${sem.map(nomeLoja).join(', ')}: saldo + croqui)`;
+}
+function cadTxtEST(D){
+  const C = D.cadastro || [], h = em => (Date.now() - new Date(em)) / 864e5;
+  return `<span class="info" style="flex-basis:100%"><b>Endereços cadastrados (Seenc):</b> ${D.lojas.map(l => { const c = C.find(x => x.loja === l);
+    return `${tagLoja(l)} ${c ? `<span class="${h(c.em) > 7 ? 'velho' : ''}">${quando(c.em)}</span> · ${fmtN(c.predios)} prédios ativos (${fmtN(c.ativos)} endereços)${h(c.em) > 7 ? ' · mais de 7 dias' : ''}` : '<span class="velho">não carregado: vale o croqui do layout</span>'}`; }).join(' &nbsp; ')}</span>`;
+}
+// lê a exportação de Endereços de estoque do Seenc (CSV com ; ou xlsx) no navegador e manda só o endereço e as características dele
+function lerEnderecosEST(R){
+  const nz = v => semAcento(String(v ?? '')).toLowerCase().trim();
+  const hh = R.findIndex(r => r.some(c => nz(c) === 'endereco') && r.some(c => nz(c) === 'status')); if (hh < 0) throw new Error('Não achei as colunas "Endereço" e "Status". É a exportação de Cadastros › Endereços de estoque do Seenc?');
+  const cab = R[hh].map(nz), c = n => cab.indexOf(n), C = { e:c('endereco'), t:c('tipo'), a:c('armazem'), s:c('status'), b:c('bloco'), r:c('rua'), p:c('predio'), an:c('andar'), ap:c('apartamento'), ps:c('permite separacao'), sk:c('skus alocados'), u:c('unidades alocadas') };
+  const v = (r, i) => i >= 0 ? String(r[i] ?? '').trim() : '';
+  return R.slice(hh + 1).filter(r => v(r, C.e)).map(r => ({ endereco:v(r, C.e), tipo:v(r, C.t), armazem:v(r, C.a), status:v(r, C.s), bloco:v(r, C.b), rua:v(r, C.r), predio:v(r, C.p), andar:v(r, C.an), apto:v(r, C.ap), permite_sep:v(r, C.ps), skus:v(r, C.sk), unidades:v(r, C.u) }));
+}
+function arquivoEnderecosEST(){
+  const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
+  dlg.innerHTML = `<div class="painel" style="width:min(560px,100%)"><h3 style="margin:0 0 6px">⇪ Endereços cadastrados do Seenc</h3>
+    <div class="info">Seenc › Cadastros › Endereços › Endereços de estoque › escolha o armazém (<b>Digos: Galpão</b>; <b>Cacal e D'Rosa: Padrão</b>) › Exportar planilha › Todos os registros › Minhas atividades › Baixar arquivo. Um arquivo por loja: substitui o cadastro daquela loja.</div>
+    <div class="va-prev" style="margin-top:10px"><span>Loja <select id="ee-lj">${ORDEM_LOJAS.map(l => `<option value="${l}">${esc(nomeLoja(l))}</option>`).join('')}</select></span>
+      <input type="file" id="ee-arq" accept=".csv,.xlsx,.xls"><div id="ee-prev"></div></div>
+    <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="ee-x">Fechar</button><button class="btn pri" id="ee-ok" disabled>Enviar</button></div></div>`;
+  const q = x => dlg.querySelector(x); let L = null, nome = ''; q('#ee-x').onclick = fechar;
+  q('#ee-arq').onchange = async e => { const f = e.target.files[0]; if (!f) return; nome = f.name; q('#ee-ok').disabled = true;
+    try { await libExp('xlsx'); const wb = XLSX.read(await f.arrayBuffer(), { type:'array', raw:true }); L = lerEnderecosEST(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' }));
+      const at = L.filter(x => !/inativ/i.test(x.status)), ar = {}; L.forEach(x => { const m = x.endereco.match(/^AR(\d+)/); if (m) ar[m[1]] = (ar[m[1]] || 0) + 1; });
+      const arM = Object.entries(ar).sort((a, b) => b[1] - a[1])[0]?.[0]; if (arM === '2') q('#ee-lj').value = 'DIGOS';
+      q('#ee-prev').innerHTML = `<span><b>${fmtN(L.length)}</b> endereço(s) · <b>${fmtN(at.length)}</b> ativo(s) · ${fmtN(new Set(at.map(x => x.endereco.replace(/-A\d+$/, ''))).size)} prédio(s) · armazém AR${esc(arM || '?')}</span>`; q('#ee-ok').disabled = !L.length; }
+    catch (er) { L = null; q('#ee-prev').innerHTML = `<div class="erro">${esc(er.message)}</div>`; } };
+  q('#ee-ok').onclick = async () => { const b = q('#ee-ok'); b.disabled = true; b.textContent = 'Enviando…';
+    try { const r = await apiEST('/estoque/cadastro-enderecos', { cnpj_id:q('#ee-lj').value, arquivo:nome, linhas:L });
+      avisar(`${nomeLoja(r.loja)}: ${fmtN(r.ativos)} endereço(s) ativo(s), ${fmtN(r.predios)} prédio(s) carregados`); fechar(); carregarEST(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; b.textContent = 'Enviar'; } };
+}
+async function roboEnderecosEST(b){
+  const s = state.est; if (s.roboEm && Date.now() - s.roboEm < 15 * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
+  b.disabled = true;
+  try { const r = await apiEST('/robo/disparar', { tipo:'enderecos' }); setTimeout(() => marcaRoboUI(true), 8e3); s.roboEm = Date.now() - (r.pulou ? 3 * 60e3 : 0); s.roboTipo = 'enderecos';
+    avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: os endereços cadastrados das 3 lojas chegam em uns 5 a 10 min. A tela se atualiza sozinha.'); renderEST(); clearInterval(s.roboT);
+    const antes = Math.max(0, ...(state.estDados?.cadastro || []).map(c => +new Date(c.em)));
+    s.roboT = setInterval(async () => {
+      if (state.view !== 'estoque') { clearInterval(s.roboT); s.roboEm = null; return; }
+      if (Date.now() - s.roboEm > 15 * 60e3) { clearInterval(s.roboT); s.roboEm = null; renderEST(); return avisar('Os endereços não chegaram em 15 min. Veja o GitHub › robo-seenc › Actions ou suba o arquivo do Seenc.', true); }
+      try { const D = await apiEST(`/estoque?loja=${encodeURIComponent(s.loja)}`); const ag = Math.max(0, ...(D.cadastro || []).map(c => +new Date(c.em)));
+        if (ag > antes) { state.estDados = D; if ((D.cadastro || []).filter(c => +new Date(c.em) > antes).length >= D.lojas.length || Date.now() - s.roboEm > 10 * 60e3) { clearInterval(s.roboT); s.roboEm = null; avisar('Endereços cadastrados atualizados pelo robô'); } renderEST(); } }
+      catch (e) { if (e instanceof SemSessao) { clearInterval(s.roboT); throw e; } } }, 45e3);
+  } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
+}
+// 22/12: rodada do robô em andamento (qualquer uma: botão de outra tela, de outra pessoa ou agendada). Enquanto roda, os botões do robô
+// ficam travados com um aviso do que está rodando e desde quando; a tela confere de novo a cada 30 s e destrava quando terminar.
+const BOTOES_ROBO = ['rs-robo', 'es-robo', 'es-robo-inv', 'es-robo-end', 'va-robo'];
+let roboUI = { em:0, v:[], t:null, tinha:false };
+async function marcaRoboUI(forcar = false){
+  const bts = () => BOTOES_ROBO.map(i => document.getElementById(i)).filter(Boolean);
+  if (!bts().length || DEMO) return;
+  if (!document.getElementById('css-robo')) { const st = document.createElement('style'); st.id = 'css-robo'; st.textContent = '.robo-ocupado{flex-basis:100%;background:#eef3fa;border:1px solid #9db4d6;color:#02285a;border-radius:8px;padding:7px 10px;font-size:13px;margin:6px 0}'; document.head.appendChild(st); }
+  if (forcar || Date.now() - roboUI.em > 20e3) { try { roboUI.v = (await api('/robo/status')).rodando || []; roboUI.em = Date.now(); } catch (e) { if (e instanceof SemSessao) throw e; return; } }
+  const R = roboUI.v, B = bts(); document.querySelectorAll('.robo-ocupado').forEach(x => x.remove());
+  if (R.length) {
+    const x = R[0], txt = `🤖 O robô está ${x.status === 'in_progress' ? 'rodando' : 'na fila'}: <b>${esc(x.nome)}</b>${x.por ? ` (pedido por ${esc(x.por === 'agendamento' ? 'agendamento automático' : x.por)})` : ''}, desde ${horaBR(x.desde)}${R.length > 1 ? ` · mais ${R.length - 1} na fila` : ''}. Aguarde terminar para pedir outra rodada.`;
+    const d = document.createElement('div'); d.className = 'robo-ocupado'; d.innerHTML = txt;
+    (B[0].closest('span[style*="flex"]') || B[0].parentElement).insertAdjacentElement('afterend', d);
+    B.forEach(b => { if (!b.disabled) { b.disabled = true; b.dataset.roboTrava = '1'; } b.title = 'Robô em andamento: aguarde terminar'; });
+    roboUI.tinha = true; clearTimeout(roboUI.t); roboUI.t = setTimeout(() => marcaRoboUI(true), 30e3);
+  } else {
+    B.forEach(b => { if (b.dataset.roboTrava) { b.disabled = false; delete b.dataset.roboTrava; } });
+    if (roboUI.tinha) { roboUI.tinha = false; avisar('O robô terminou a rodada: os botões do robô estão liberados.'); }
+  }
 }
 // 18/12: botão "Atualizar estoque (robô)": dispara o workflow do estoque (3 lojas) e fica olhando a cada 45 s até o estoque novo chegar (máx. 12 min)
 // 18/12: "Inventários + estoque (robô)": inventários de hoje no Seenc (viram fichas sozinhos) e depois o estoque — os dois workflows
@@ -13618,7 +13701,7 @@ async function roboEstoqueEST(b, tipo = 'estoque'){
   const s = state.est, lim = tipo === 'inventario' ? 30 : 12;
   if (s.roboEm && Date.now() - s.roboEm < (s.roboTipo === 'inventario' ? 30 : 12) * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
   b.disabled = true;
-  try { const r = await apiEST('/robo/disparar', { tipo });
+  try { const r = await apiEST('/robo/disparar', { tipo }); setTimeout(() => marcaRoboUI(true), 8e3);
     // "pulou" = alguém pediu há menos de 10 min: acompanha esse mesmo pedido
     s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0); s.roboTipo = tipo;
     const falhou2 = r.depois && r.depois.ok === false;
@@ -15829,15 +15912,20 @@ const corBlocoRT = b => COR_BLOCO_RT[b] || '#566074';
 const rotBlocoRT = b => +b === 0 ? 'Sem endereço' : `Bloco ${b}`;
 const hhmmRT = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' }) : '–';
 const minRT = iso => { if (!iso) return null; const [h, m] = hhmmRT(iso).split(':').map(Number); return h * 60 + m; };
-// carteira (18/12): vendas Coleta/Flex do ML ainda não separadas (tela Vendas a enviar), só na Digos
+// carteira (18/12): vendas a enviar de todas as plataformas subidas (tela Vendas a enviar) ainda não separadas, só na Digos
 function carteiraTxtRS(CI){
   if (!CI) return '—';
   if (CI.fonte === 'nenhuma') return '<span class="info">não usada nesta loja (só a Digos usa as vendas a enviar)</span>';
   if (CI.fonte !== 'mkt') return CI.pedidos ? `${fmtN(CI.pedidos)} pedidos · ${fmtN(Math.round(CI.pares))} pares` : '—';
-  if (!CI.cargas) return '<span class="am">sem relatório de vendas do Mercado Livre: suba em Logística › Vendas a enviar</span>';
-  const h = CI.gerado_em ? (Date.now() - new Date(CI.gerado_em)) / 3.6e6 : null;
-  return `${fmtN(CI.pedidos)} pedido(s) · ${fmtN(Math.round(CI.pares))} pares vendidos no ML (Coleta/Flex), ainda não separados, com coleta até ${dataBR(CI.ate).slice(0, 5)}
-    · relatório de ${CI.gerado_em ? `${dataBR(isoLocal(CI.gerado_em).slice(0, 10)).slice(0, 5)} ${horaBR(CI.gerado_em)}` : '–'}${h > 6 ? ' <span class="am">(mais de 6 h: suba um novo)</span>' : ''}`;
+  if (!CI.cargas) return '<span class="am">nenhum relatório subido em Logística › Vendas a enviar: a carteira está zerada</span>';
+  // 22/12: deixa claro que vem da tela Vendas a enviar (todas as plataformas subidas), por plataforma, e o que ficou para depois
+  const dh = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–', hh = iso => iso ? (Date.now() - new Date(iso)) / 3.6e6 : null;
+  const pc = CI.por_canal || {}, rel = CI.relatorios || [];
+  const plat = rel.length ? rel.map(r => `${esc(nomeCanalVA(r.canal))} <b>${fmtN(Math.round(pc[r.canal] || 0))}</b> <span class="info">(relatório ${dh(r.gerado_em)}${hh(r.gerado_em) > 6 ? ' <span class="am">+6 h</span>' : ''})</span>`).join(' · ')
+    : `${fmtN(Math.round(CI.pares))} pares <span class="info">(relatório ${dh(CI.gerado_em)})</span>`;
+  return `<b>${fmtN(Math.round(CI.pares))} pares</b> em ${fmtN(CI.pedidos)} pedido(s) <b>a enviar</b> (subidos em Vendas a enviar), ainda não separados, com coleta até ${dataBR(CI.ate).slice(0, 5)}${CI.sem_data ? ` ou sem data (${fmtN(Math.round(CI.sem_data))})` : ''}: ${plat}
+    ${CI.depois?.pares ? ` · <span class="info">${fmtN(Math.round(CI.depois.pares))} par(es) com coleta depois de ${dataBR(CI.ate).slice(0, 5)} ficam para depois (entram quando faltarem ${CI.janela} dias)</span>` : ''}
+    ${['meli', 'shopee', 'shein'].filter(c => !rel.some(r => r.canal === c)).length && rel.length ? ` · <span class="am">sem relatório: ${['meli', 'shopee', 'shein'].filter(c => !rel.some(r => r.canal === c)).map(nomeCanalVA).join(', ')}</span>` : ''}`;
 }
 /* =================== VENDAS A ENVIAR (marketplaces) — 18/12/2026 =================== */
 // Relatório de vendas do Mercado Livre (um por loja), subido à mão. O NAVEGADOR lê o arquivo e manda só pedido, pacote, SKU, qtd,
@@ -16143,6 +16231,7 @@ function telaVendasAbertas(){
   const up = document.getElementById('va-up'); if (up) up.onclick = subirRelatorioVA;
   const bf = document.getElementById('va-falta'); if (bf) bf.onclick = lancarFaltaVA;
   const rb = document.getElementById('va-robo'); if (rb) rb.onclick = () => roboVA(rb);
+  marcaRoboUI();
   carregarVendasAbertas();
 }
 async function carregarVendasAbertas(){
@@ -16164,7 +16253,7 @@ const dhVA = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${h
 async function roboVA(b){
   const s = state.va; if (s.roboEm && Date.now() - s.roboEm < 30 * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
   b.disabled = true;
-  try { const r = await apiVA('/robo/disparar', { tipo:'ressuprimento' });
+  try { const r = await apiVA('/robo/disparar', { tipo:'ressuprimento' }); setTimeout(() => marcaRoboUI(true), 8e3);
     s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0);
     avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: estoque e separações de hoje das 3 lojas chegam em uns 10 a 20 min. A tela se atualiza sozinha.');
     telaVendasAbertas();
