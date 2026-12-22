@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261221-k';
+const VERSAO_PORTAL = '20261222-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16360,35 +16360,57 @@ function lerRelatorioVA(wb, nome){
   if (tem(/^id do pedido$/) && tem(/numero de referencia sku/)) return lerShopeeVA(wb, nome);
   return { canal:'meli', ...lerMeliVA(wb, nome) };
 }
-// upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
+// upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador).
+// 22/12: vários arquivos de uma vez. Arquivos da mesma plataforma e loja (ex.: ML "hoje" + "próximos dias") viram UMA carga,
+// sem repetir pedido+SKU — cada envio substitui tudo da plataforma/loja, então mandar separado fazia o segundo apagar o primeiro.
 function subirRelatorioVA(){
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
-  dlg.innerHTML = `<div class="painel" style="width:min(580px,100%)"><h3 style="margin:0 0 6px">⇧ Relatório de pedidos a enviar</h3>
+  dlg.innerHTML = `<div class="painel" style="width:min(680px,100%)"><h3 style="margin:0 0 6px">⇧ Relatórios de pedidos a enviar</h3>
     <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee</b> (só Digos): Meus pedidos › A enviar › Exportar.<br>
-      O arquivo é lido aqui no seu navegador: <b>nome, CPF, telefone e endereço do comprador não são enviados</b>, só pedido, SKU, quantidade, situação e data da coleta. Cada relatório substitui o anterior da mesma plataforma e loja. O Full fica de fora.</div>
-    <input type="file" id="va-arq" accept=".xlsx,.xls" style="margin:12px 0"><div id="va-prev"></div>
+      <b>Pode selecionar vários arquivos de uma vez</b> (todas as lojas, hoje e próximos dias). Os da mesma plataforma e loja são somados numa carga só, sem repetir pedido.
+      <b>Cada envio substitui tudo daquela plataforma e loja</b>: suba juntos o "hoje" e o "próximos dias" da mesma loja.<br>
+      O arquivo é lido aqui no seu navegador: <b>nome, CPF, telefone e endereço do comprador não são enviados</b>. O Full fica de fora.</div>
+    <input type="file" id="va-arq" accept=".xlsx,.xls" multiple style="margin:12px 0"><div id="va-prev"></div>
     <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="va-x">Fechar</button><button class="btn pri" id="va-ok" disabled>Enviar</button></div></div>`;
-  const q = x => dlg.querySelector(x); let lido = null, arqNome = '';
+  const q = x => dlg.querySelector(x); let lidos = [];
   q('#va-x').onclick = fechar;
-  q('#va-arq').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; arqNome = arq.name; q('#va-ok').disabled = true; q('#va-prev').innerHTML = '<div class="carregando">Lendo…</div>';
-    try { await libExp('xlsx'); lido = lerRelatorioVA(XLSX.read(await arq.arrayBuffer(), { type:'array' }), arq.name);
-      const uni = lido.itens.reduce((t, i) => t + i.qtd, 0), fl = lido.itens.filter(i => i.forma === 'flex').reduce((t, i) => t + i.qtd, 0);
-      const h = idadeHVA(lido.gerado_em), pl = nomeCanalVA(lido.canal);
-      q('#va-prev').innerHTML = `<div class="va-prev">
-          <span>Plataforma <b>${esc(pl)}</b> <small>identificada pelas colunas do arquivo</small></span>
-          ${lido.loja_fixa ? `<span>Loja <b>Digos</b> <small>fora do Mercado Livre, só a Digos vende</small><input type="hidden" id="va-lj" value="DIGOS"></span>`
-            : `<span>Loja <select id="va-lj">${lido.loja ? '' : '<option value="">— escolha a loja —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(l => `<option value="${l}" ${lido.loja === l ? 'selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select>
-            <small>${lido.loja ? 'identificada pela conta do arquivo' : '<b style="color:#a11d1d">não consegui identificar a conta: escolha antes de enviar</b>'}</small></span>`}
-          <span>${lido.sem_hora ? 'O arquivo não traz a hora: vale a hora do envio (suba logo depois de exportar)' : `Gerado pelo ML em <b>${lido.gerado_em ? `${dataBR(isoLocal(lido.gerado_em).slice(0, 10))} ${horaBR(lido.gerado_em)}` : '(não achei a hora)'}</b>${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h atrás: baixe um novo para valer</b>' : ''}`}</span>
-          <span><b>${fmtN(uni)}</b> unidade(s) a enviar · ${fmtN(new Set(lido.itens.map(i => i.pacote || i.pedido)).size)} pedido(s) · ${formaVA(lido.canal, 'coleta')} ${fmtN(uni - fl)} · ${formaVA(lido.canal, 'flex')} ${fmtN(fl)}</span>
-          <span class="info">Fora da conta: ${Object.entries(lido.fora).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} <b>${fmtN(n)}</b>`).join(' · ') || 'nada'}</span></div>`;
-      const sel = q('#va-lj'), ok = () => { q('#va-ok').disabled = !sel.value; }; ok();
-      sel.onchange = () => { ok(); if (lido.loja && sel.value !== lido.loja) avisar(`O arquivo parece ser da ${nomeLoja(lido.loja)}. Confira antes de enviar.`, true); };
-    } catch (er) { lido = null; q('#va-prev').innerHTML = `<div class="erro">${esc(er.message)}</div>`; } };
-  q('#va-ok').onclick = async () => { if (!lido) return; const b = q('#va-ok'), loja = q('#va-lj').value; if (!loja) return avisar('Escolha a loja', true); b.disabled = true; b.textContent = 'Enviando…';
-    try { const r = await apiVA('/vendas-abertas/upload', { canal:lido.canal, loja, gerado_em:lido.gerado_em, arquivo:arqNome, itens:lido.itens, resumo:{ fora:lido.fora } });
-      avisar(`${nomeCanalVA(lido.canal)} · ${nomeLoja(loja)}: ${fmtN(r.unidades)} unidade(s) a enviar carregadas`); fechar(); carregarVendasAbertas(); }
-    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; b.textContent = 'Enviar'; } };
+  const grupos = () => { const G = new Map();
+    lidos.forEach((l, k) => { if (l.erro) return; const loja = l.loja_fixa ? 'DIGOS' : (q(`[data-lj="${k}"]`)?.value || ''); if (!loja) return;
+      const ch = `${l.canal}|${loja}`; if (!G.has(ch)) G.set(ch, { canal:l.canal, loja, arqs:[], itens:new Map(), fora:{}, ger:[], rep:0 });
+      const g = G.get(ch); g.arqs.push(l.nome); if (l.gerado_em) g.ger.push(+new Date(l.gerado_em));
+      for (const [k2, n] of Object.entries(l.fora)) g.fora[k2] = (g.fora[k2] || 0) + n;
+      for (const it of l.itens) { const c = `${it.pedido}|${it.sku}`, ja = g.itens.get(c); if (ja) { g.rep++; if (it.qtd > ja.qtd) g.itens.set(c, it); } else g.itens.set(c, it); } });
+    return [...G.values()]; };
+  const resumo = () => {
+    const G = grupos(), falta = lidos.some((l, k) => !l.erro && !l.loja_fixa && !q(`[data-lj="${k}"]`)?.value);
+    q('#va-ok').disabled = !G.length || falta;
+    q('#va-res').innerHTML = !G.length ? '' : `<b>Vai ser enviado:</b>` + G.map(g => { const it = [...g.itens.values()], uni = it.reduce((t, i) => t + i.qtd, 0), fl = it.filter(i => i.forma === 'flex').reduce((t, i) => t + i.qtd, 0);
+      const dif = g.ger.length > 1 ? (Math.max(...g.ger) - Math.min(...g.ger)) / 3.6e6 : 0;
+      return `<span>${esc(nomeCanalVA(g.canal))} · <b>${esc(nomeLoja(g.loja))}</b>: ${g.arqs.length} arquivo(s), <b>${fmtN(uni)}</b> un · ${fmtN(new Set(it.map(i => i.pacote || i.pedido)).size)} pedido(s) · ${formaVA(g.canal, 'coleta')} ${fmtN(uni - fl)} · ${formaVA(g.canal, 'flex')} ${fmtN(fl)}
+        ${g.rep ? `<small>${fmtN(g.rep)} linha(s) repetida(s) entre os arquivos contada(s) uma vez só</small>` : ''}
+        ${dif > 2 ? `<small style="color:#a11d1d"><b>Os arquivos desta loja foram gerados com ${Math.round(dif)} h de diferença: baixe os dois de novo, juntos.</b></small>` : ''}</span>`; }).join('')
+      + (falta ? '<span style="color:#a11d1d"><b>Escolha a loja dos arquivos que eu não identifiquei.</b></span>' : ''); };
+  q('#va-arq').onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; q('#va-ok').disabled = true; q('#va-prev').innerHTML = '<div class="carregando">Lendo…</div>';
+    await libExp('xlsx'); lidos = [];
+    for (const arq of fs) { try { lidos.push({ nome:arq.name, ...lerRelatorioVA(XLSX.read(await arq.arrayBuffer(), { type:'array' }), arq.name) }); } catch (er) { lidos.push({ nome:arq.name, erro:er.message }); } }
+    q('#va-prev').innerHTML = `<div class="va-prev">${lidos.map((l, k) => { if (l.erro) return `<div class="va-arq"><b>${esc(l.nome)}</b><div class="erro">${esc(l.erro)} (fica de fora)</div></div>`;
+        const uni = l.itens.reduce((t, i) => t + i.qtd, 0), h = idadeHVA(l.gerado_em);
+        return `<div class="va-arq"><b>${esc(l.nome)}</b>
+          <span>${esc(nomeCanalVA(l.canal))} · ${l.loja_fixa ? 'Loja <b>Digos</b>' : `Loja <select data-lj="${k}">${l.loja ? '' : '<option value="">— escolha —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(x => `<option value="${x}" ${l.loja === x ? 'selected' : ''}>${esc(nomeLoja(x))}</option>`).join('')}</select>`}
+            · <b>${fmtN(uni)}</b> un · ${l.sem_hora ? 'sem hora no arquivo (vale a do envio)' : l.gerado_em ? `gerado ${dataBR(isoLocal(l.gerado_em).slice(0, 10))} ${horaBR(l.gerado_em)}${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h</b>' : ''}` : 'sem hora'}</span>
+          <small>Fora da conta: ${Object.entries(l.fora).sort((a, b) => b[1] - a[1]).map(([x, n]) => `${esc(x)} ${fmtN(n)}`).join(' · ') || 'nada'}</small></div>`; }).join('')}
+      <div class="va-res" id="va-res"></div></div>`;
+    dlg.querySelectorAll('[data-lj]').forEach(s => s.onchange = () => { const l = lidos[+s.dataset.lj]; if (l.loja && s.value !== l.loja) avisar(`${l.nome} parece ser da ${nomeLoja(l.loja)}. Confira antes de enviar.`, true); resumo(); });
+    resumo(); };
+  q('#va-ok').onclick = async () => { const G = grupos(); if (!G.length) return; const b = q('#va-ok'); b.disabled = true; const ok = [], erros = [];
+    for (const [n, g] of G.entries()) { b.textContent = `Enviando ${n + 1}/${G.length}…`;
+      try { const r = await apiVA('/vendas-abertas/upload', { canal:g.canal, loja:g.loja, gerado_em: g.ger.length ? new Date(Math.max(...g.ger)).toISOString() : null,
+          arquivo:g.arqs.join(' + ').slice(0, 200), itens:[...g.itens.values()], resumo:{ fora:g.fora, arquivos:g.arqs.length, repetidas:g.rep } });
+        ok.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${fmtN(r.unidades)} un`); }
+      catch (e) { if (e instanceof SemSessao) throw e; erros.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${e.message}`); } }
+    if (ok.length) avisar(`Carregado: ${ok.join(' · ')}`);
+    if (erros.length) { avisar(erros.join(' | '), true); b.disabled = false; b.textContent = 'Enviar'; carregarVendasAbertas(); return; }
+    fechar(); carregarVendasAbertas(); };
 }
 const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-bottom:10px}
 .va-rel{background:#fff;border:1px solid #dde2ea;border-left:4px solid #1a7a3e;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13px}
@@ -16418,7 +16440,7 @@ tr.va-ex td{background:#fbfcfe;border-top:0;padding:4px 10px 10px}.va-exd{displa
 .va-j{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#3c4a5e}.va-j input{flex:1;max-width:620px;padding:5px 8px;font-size:13px;font-weight:400}
 .va-sug{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.va-op{background:#eef0f4;border-radius:10px;padding:2px 8px}.va-op i{font-style:normal;color:#566074;font-size:11px}
 .va-op.mesma,.va-op.familia{background:#e2f5e8}.va-op.vizinha{background:#fff1d6}
-.va-prev{display:flex;flex-direction:column;gap:6px;font-size:14px}.va-prev small{display:block;font-size:12px;color:#566074}
+.va-prev{display:flex;flex-direction:column;gap:6px;font-size:14px}.va-arq{border:1px solid #dde2ea;border-radius:8px;padding:6px 9px;display:flex;flex-direction:column;gap:2px}.va-arq b:first-child{font-size:12px;color:#566074;word-break:break-all}.va-res{display:flex;flex-direction:column;gap:4px;background:#eef3fa;border-radius:8px;padding:8px 10px;margin-top:4px}.va-prev small{display:block;font-size:12px;color:#566074}
 .va-s{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}.va-s.vel{background:#fdecec;color:#a11d1d}.va-s.med{background:#fff1d6;color:#8a5200}.va-s.ok{background:#e2f5e8;color:#1a7a3e}.va-s.nunca{background:#eef0f4;color:#566074}.va-k.zerado b,.va-k.prob b{color:#c62828}.va-k.transferir b,.va-k.justo b{color:#a35f00}`;
 
 async function apiRT(path){
