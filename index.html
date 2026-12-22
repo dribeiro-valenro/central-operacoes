@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-g';
+const VERSAO_PORTAL = '20261222-h';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16176,8 +16176,11 @@ function cartaoTV(R, c){
 }
 function quadroVA(R){
   const bq = semAcento(state.va.buscaQ || '').toUpperCase().trim(), dq = bq.replace(/\D/g, '');
-  const C = cartoesTV(R).filter(c => !bq || [c.sku, c.t?.sku_troca].some(v => String(v || '').toUpperCase().includes(bq))
-    || (dq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))));
+  // 22/12: filtro da coleta (data de envio). Sem data = hoje; coleta já passada conta como hoje (atrasada).
+  const hj = hojeBRT(), dc = c => c.coleta && c.coleta > hj ? c.coleta : hj, fq = state.va.coletaQ || '', deQ = state.va.coletaDe || '';
+  const C = cartoesTV(R).filter(c => (!bq || [c.sku, c.t?.sku_troca].some(v => String(v || '').toUpperCase().includes(bq))
+    || (dq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))))
+    && (fq !== 'hoje' || dc(c) === hj) && (fq !== 'futuras' || dc(c) > hj) && (!deQ || dc(c) >= deQ));
   return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: a <b>Logística</b> confere a prateleira primeiro; confirmada a falta, o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
     <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id);
       return `<div class="tv-col"><div class="tv-colh" style="--c:${e.cor}" title="${esc(e.d)}"><b>${e.rot}</b><span>${fmtN(X.length)}</span></div>${X.map(c => cartaoTV(R, c)).join('') || '<div class="vazio" style="padding:10px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
@@ -16349,10 +16352,15 @@ function desenhaVendasAbertas(){
   const CT = cartoesTV(R), valTV = CT.filter(c => c.etapa === 'validar').length, pendTV = CT.filter(c => c.etapa === 'aguardando').length, sepTV = CT.filter(c => c.etapa === 'separar').length;
   s.modo ||= pode('vendas_abertas', 'ver') ? 'lista' : 'quadro';
   const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button></div>`;
-  if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}<div class="es-f" style="margin:0 0 8px"><input id="tv-b" placeholder="Buscar nº do pedido ou SKU" value="${esc(s.buscaQ || '')}" style="width:260px;padding:6px 8px">${s.buscaQ ? '<button class="btn" id="tv-bx">✕ Limpar</button>' : ''}</div>${quadroVA(R)}`;
+  if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}<div class="es-f" style="margin:0 0 8px"><input id="tv-b" placeholder="Buscar nº do pedido ou SKU" value="${esc(s.buscaQ || '')}" style="width:260px;padding:6px 8px">
+      <select id="tv-col" title="Data de envio (coleta)" style="padding:6px 8px">${[['', 'Coleta: todas'], ['hoje', 'Coleta hoje (e atrasadas)'], ['futuras', 'Coleta futura']].map(([k, r]) => `<option value="${k}" ${(s.coletaQ || '') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      <label class="info" style="display:inline-flex;gap:6px;align-items:center">Coleta a partir de <input type="date" id="tv-de" value="${esc(s.coletaDe || '')}" style="padding:5px 8px"></label>
+      ${s.buscaQ || s.coletaQ || s.coletaDe ? '<button class="btn" id="tv-bx">✕ Limpar</button>' : ''}</div>${quadroVA(R)}`;
     $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); ligaQuadroVA($c);
     const iq = $c.querySelector('#tv-b'); iq.oninput = () => { s.buscaQ = iq.value; clearTimeout(s.tbq); s.tbq = setTimeout(() => { desenhaVendasAbertas(); const n = document.getElementById('tv-b'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
-    $c.querySelector('#tv-bx')?.addEventListener('click', () => { s.buscaQ = ''; desenhaVendasAbertas(); });
+    $c.querySelector('#tv-bx')?.addEventListener('click', () => { s.buscaQ = ''; s.coletaQ = ''; s.coletaDe = ''; desenhaVendasAbertas(); });
+    $c.querySelector('#tv-col').onchange = e => { s.coletaQ = e.target.value; desenhaVendasAbertas(); };
+    $c.querySelector('#tv-de').onchange = e => { s.coletaDe = e.target.value; desenhaVendasAbertas(); };
     marcaRoboUI(); return; }
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
