@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-a';
+const VERSAO_PORTAL = '20261222-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16205,9 +16205,9 @@ async function resumoComercialVA(b){
     cab:['Plataforma', 'Envio', 'Nº do pedido', 'Loja', 'SKU', 'Qtd', 'Coleta', 'Situação', 'Justificativa', 'Sugestão de troca (mesmo modelo)'], num:[5],
     larg:[0.8, 0.5, 1.3, 0.6, 1.5, 0.35, 0.75, 0.9, 1.8, 3], linhas }, b);
 }
-const NOME_CANAL_VA = { meli:'Mercado Livre', shopee:'Shopee' };
+const NOME_CANAL_VA = { meli:'Mercado Livre', shopee:'Shopee', shein:'Shein' };
 // forma de envio: guardada como coleta/flex; o nome mostrado é o da plataforma (Shopee: Shopee Express / Entrega Rápida)
-const formaVA = (canal, forma) => (canal === 'shopee' ? { coleta:'Shopee Express', flex:'Entrega Rápida' } : { coleta:'Coleta', flex:'Flex' })[forma] || forma || '—';
+const formaVA = (canal, forma) => (canal === 'shopee' ? { coleta:'Shopee Express', flex:'Entrega Rápida' } : canal === 'shein' ? { coleta:'Coleta Shein', flex:'Flex' } : { coleta:'Coleta', flex:'Flex' })[forma] || forma || '—';
 const nomeCanalVA = c => NOME_CANAL_VA[c || 'meli'] || c;
 // filtros de plataforma e forma de envio valem para tudo (cartões, tabela, Excel e resumo)
 // 21/12: falta física lançada à mão. Pedido que não está no relatório entra como item manual (sem envio/coleta)
@@ -16223,7 +16223,7 @@ function desenhaVendasAbertas(){
   const L = linhasVA(R), cnt = {}; L.forEach(x => { cnt[x.sit] = (cnt[x.sit] || 0) + 1; });
   const ab = L.filter(x => x.qtd > 0), uni = ab.reduce((t, x) => t + x.qtd, 0), peds = new Set(ab.flatMap(x => [...x.peds])).size;
   // situação de cada relatório: quando o ML gerou e há quanto tempo (mais de 6 h = vermelho: a foto não vale mais para decidir)
-  const cartao = l => { const CS = (l === 'DIGOS' ? ['meli', 'shopee'] : ['meli']).map(cn => ({ cn, c:s.R.cargas.find(x => x.loja === l && x.canal === cn) }));
+  const cartao = l => { const CS = (l === 'DIGOS' ? ['meli', 'shopee', 'shein'] : ['meli']).map(cn => ({ cn, c:s.R.cargas.find(x => x.loja === l && x.canal === cn) }));
     const pior = CS.reduce((m, { c }) => Math.max(m, !c ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 6 ? 2 : idadeHVA(c.gerado_em || c.enviado_em) > 3 ? 1 : 0), 0);
     return `<div class="va-rel ${['ok', 'med', 'vel'][pior]}"><b>${esc(nomeLoja(l))}</b>${CS.map(({ cn, c }) => { const h = idadeHVA(c?.gerado_em || c?.enviado_em);
       const fora = c?.resumo?.fora ? Object.entries(c.resumo.fora).map(([k, n]) => `${k}: ${fmtN(n)}`).join('\n') : '';
@@ -16306,7 +16306,7 @@ function lancarFaltaVA(){
   dlg.innerHTML = `<div class="painel" style="width:min(520px,100%)"><h3 style="margin:0 0 6px">⚠ Lançar falta física</h3>
     <div class="info">Use quando o Seenc mostra saldo, mas o par não está na prateleira. O SKU passa a contar como <b>sem estoque</b> nesta loja e o pedido entra no quadro do Comercial, com sugestões de troca do mesmo modelo.</div>
     <div class="va-prev" style="margin-top:10px">
-      <span>Plataforma <select id="lf-canal"><option value="meli">Mercado Livre</option><option value="shopee">Shopee</option></select>
+      <span>Plataforma <select id="lf-canal"><option value="meli">Mercado Livre</option><option value="shopee">Shopee</option><option value="shein">Shein</option></select>
         Loja <select id="lf-loja"><option value="DIGOS">Digos</option><option value="DROSA">D'Rosa</option><option value="CACAL">Cacal</option></select></span>
       <span>N.º do pedido <input id="lf-ped" maxlength="30" style="width:220px;padding:5px 8px" placeholder="n.º da venda na plataforma"></span>
       <span id="lf-skus" class="info"></span>
@@ -16353,11 +16353,44 @@ function lerShopeeVA(wb, nomeArq){
   // hora do relatório: a Shopee não grava no arquivo; vale a hora do upload (o nome traz só o período)
   return { canal:'shopee', itens, fora, loja:'DIGOS', loja_fixa:true, gerado_em:new Date().toISOString(), sem_hora:true };
 }
+// Shein (só Digos): "Exportar pedidos". 1ª linha = grupos, 2ª = cabeçalho; uma linha por unidade (somo pedido+SKU).
+// Entra o que está "A coletar"/a enviar e ainda não foi coletado. Data da coleta = "Data e hora requeridas para coleta".
+// A planilha traz CPF/CNPJ, cidade e link do CTe do comprador: nada disso é lido nem enviado.
+function lerSheinVA(wb, nomeArq){
+  const R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' });
+  const nz = v => semAcento(String(v ?? '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  const hh = R.findIndex(r => r.some(c => nz(c) === 'numero do pedido') && r.some(c => nz(c) === 'sku do vendedor')); if (hh < 0) throw new Error('Não achei as colunas "Número do pedido" e "SKU do vendedor". É o "Exportar pedidos" da Shein?');
+  const cab = R[hh].map(nz), col = n => cab.indexOf(n);
+  const C = { ped:col('numero do pedido'), st:col('status do pedido'), stp:col('status do produto'), modo:col('modo de envio'), sku:col('sku do vendedor'), cri:col('data e hora de criacao do pedido'),
+    col:col('data e hora requeridas para coleta'), coletado:col('coletado em'), canc:col('motivo do cancelamento'), reemb:col('motivo do reembolso'), bloq:col('bloqueado ou nao'), q:col('numero de artigos vendidos') };
+  const MES = { janeiro:1, fevereiro:2, marco:3, abril:4, maio:5, junho:6, julho:7, agosto:8, setembro:9, outubro:10, novembro:11, dezembro:12 };
+  const dt = v => { const m = nz(v).match(/(\d{1,2}) (\w+) (\d{4})(?: (\d{2}):(\d{2}))?/); const mm = m && MES[m[2]]; if (!mm) return null;
+    return `${m[3]}-${String(mm).padStart(2, '0')}-${m[1].padStart(2, '0')}T${m[4] || '12'}:${m[5] || '00'}:00-03:00`; };
+  const ag = new Map(), fora = {}, conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
+  for (const r of R.slice(hh + 1)) {
+    const ped = String(r[C.ped] || '').trim(); if (!ped) continue;
+    const sku = String(r[C.sku] || '').trim().toUpperCase(), q = Number(String(C.q >= 0 ? r[C.q] : 1).replace(',', '.')) || 1, st = nz(r[C.st]), stp = nz(C.stp >= 0 ? r[C.stp] : st);
+    if (/cancel|reembols|devol/.test(st + ' ' + stp) || nz(r[C.canc]) || nz(r[C.reemb])) { conta('Canceladas / reembolsadas', q); continue; }
+    if (nz(r[C.coletado]) || /coletad|enviad|transito|entreg|despachad/.test(st)) { conta('Já coletadas / enviadas', q); continue; }
+    if (!/a coletar|a enviar|pendente|aguardando|process|preparando|para enviar/.test(st)) { conta(`Status: ${r[C.st] || '(vazio)'}`, q); continue; }
+    if (C.bloq >= 0 && nz(r[C.bloq]) === 'sim') { conta('Bloqueados pela Shein', q); continue; }
+    if (!sku) { conta('Sem SKU do vendedor', q); continue; }
+    const k = `${ped}|${sku}`, ja = ag.get(k);
+    if (ja) ja.qtd += q;
+    else { const cd = dt(r[C.col]); ag.set(k, { pedido:ped, pacote:null, venda_em: dt(r[C.cri]) ? new Date(dt(r[C.cri])).toISOString() : null, sku, qtd:q, forma:'coleta',
+      situacao:`${r[C.st]} · ${r[C.modo] || ''}`.replace(/ · $/, ''), coleta_dia: cd ? cd.slice(0, 10) : null }); }
+  }
+  // hora do relatório: vem no nome ("Exportar_pedidos-22_dezembro_2026_07_42"); sem ela, a hora do upload
+  const m = nz(nomeArq).replace(/_/g, ' ').match(/(\d{1,2}) (\w+) (\d{4}) (\d{2}) (\d{2})/), g = m && MES[m[2]] ? new Date(`${m[3]}-${String(MES[m[2]]).padStart(2, '0')}-${m[1].padStart(2, '0')}T${m[4]}:${m[5]}:00-03:00`) : null;
+  const ok = g && !isNaN(+g) && +g <= Date.now() + 5 * 60e3;
+  return { canal:'shein', itens:[...ag.values()], fora, loja:'DIGOS', loja_fixa:true, gerado_em: ok ? g.toISOString() : new Date().toISOString(), sem_hora:!ok };
+}
 // lê o arquivo e descobre a plataforma pelo cabeçalho (ML: "N.º de venda"; Shopee: "ID do pedido")
 function lerRelatorioVA(wb, nome){
   const R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames.find(n => /order/i.test(n)) || wb.SheetNames[0]], { header:1, raw:false, defval:'' }).slice(0, 15);
   const tem = rx => R.some(r => r.some(c => rx.test(semAcento(String(c)).toLowerCase())));
   if (tem(/^id do pedido$/) && tem(/numero de referencia sku/)) return lerShopeeVA(wb, nome);
+  if (tem(/^numero do pedido$/) && tem(/^sku do vendedor$/)) return lerSheinVA(wb, nome);
   return { canal:'meli', ...lerMeliVA(wb, nome) };
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador).
@@ -16366,7 +16399,7 @@ function lerRelatorioVA(wb, nome){
 function subirRelatorioVA(){
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
   dlg.innerHTML = `<div class="painel" style="width:min(680px,100%)"><h3 style="margin:0 0 6px">⇧ Relatórios de pedidos a enviar</h3>
-    <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee</b> (só Digos): Meus pedidos › A enviar › Exportar.<br>
+    <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee</b> (só Digos): Meus pedidos › A enviar › Exportar. <b>Shein</b> (só Digos): Pedidos › Exportar pedidos.<br>
       <b>Pode selecionar vários arquivos de uma vez</b> (todas as lojas, hoje e próximos dias). Os da mesma plataforma e loja são somados numa carga só, sem repetir pedido.
       <b>Cada envio substitui tudo daquela plataforma e loja</b>: suba juntos o "hoje" e o "próximos dias" da mesma loja.<br>
       O arquivo é lido aqui no seu navegador: <b>nome, CPF, telefone e endereço do comprador não são enviados</b>. O Full fica de fora.</div>
