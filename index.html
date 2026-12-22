@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-b';
+const VERSAO_PORTAL = '20261222-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16133,8 +16133,8 @@ function telaVendasAbertas(){
   $app.innerHTML = `<div class="barra"><h2>Vendas a enviar</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
       ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
-      ${pode('vendas_abertas', 'editar') ? '<button class="btn" id="va-falta" title="O Seenc mostra saldo, mas o par não está na prateleira: lança o pedido para o Comercial tratar (com sugestões de troca)">⚠ Lançar falta física</button><button class="btn pri" id="va-up">⇧ Subir relatório (Mercado Livre / Shopee)</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
-    <div class="info" style="margin:-4px 0 10px">Vendas <b>a enviar</b> do Mercado Livre (Coleta e Flex) e da Shopee (Shopee Express e Entrega Rápida) que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
+      ${pode('vendas_abertas', 'editar') ? '<button class="btn" id="va-falta" title="O Seenc mostra saldo, mas o par não está na prateleira: lança o pedido para o Comercial tratar (com sugestões de troca)">⚠ Lançar falta física</button><button class="btn pri" id="va-up">⇧ Subir relatórios</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
+    <div class="info" style="margin:-4px 0 10px">Vendas <b>a enviar</b> do Mercado Livre (Coleta e Flex), da Shopee (Shopee Express e Entrega Rápida) e da Shein que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
     <div id="va"><div class="carregando">Carregando…</div></div>`;
   $app.querySelectorAll('[data-lj]').forEach(b => b.onclick = () => { s.loja = b.dataset.lj; telaVendasAbertas(); });
   document.getElementById('va-atu').onclick = carregarVendasAbertas;
