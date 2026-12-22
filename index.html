@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-c';
+const VERSAO_PORTAL = '20261222-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15913,6 +15913,8 @@ async function apiVA(path, corpo){
     return { ok:true, tratativa:{ ...corpo, id:Date.now(), status:st, zerar:!!corpo.zerar, resultado: corpo.acao === 'cancelado' ? 'cancelado' : corpo.acao === 'separado' ? 'trocado' : corpo.acao === 'achou' ? 'achado' : null, validado_por: ['confirmar', 'achou'].includes(corpo.acao) ? 'demonstracao' : undefined, validado_em:new Date().toISOString(), sku_troca:corpo.sku_troca || null, endereco:corpo.endereco || null,
       obs:corpo.obs, decidido_por:'demonstracao', decidido_em:new Date().toISOString(), separado_por: corpo.acao === 'separado' ? 'demonstracao' : null, separado_em:new Date().toISOString(), concluido_por:'demonstracao', concluido_em:new Date().toISOString(),
       motivo_devolucao:corpo.motivo || null, devolvido_por:'demonstracao', devolvido_em:new Date().toISOString(), coleta_dia:corpo.coleta_dia } }; }
+  if (path.startsWith('/vendas-abertas/skus')) { const u = new URLSearchParams(path.split('?')[1]), pre = (u.get('q') || '').toUpperCase(), cores = [['PT', 'PRETO'], ['BCOFF', 'BRANCO OFF']];
+    return { skus: cores.flatMap(([c, n], k) => [34, 35, 36, 37, 38, 39].map(t => ({ sku:`${pre}-28280-${c}-${t}`, cor:n, tamanho:String(t), nome:'Sandália demonstração', saldo:(t * 3 + k) % 4 }))) }; }
   if (path === '/vendas-abertas/falta') { const R = state.va.R; if (corpo.remover) return { ok:true };
     const f = { id:Date.now(), canal:corpo.canal, loja:corpo.canal === 'meli' ? corpo.loja : 'DIGOS', pedido:corpo.pedido, sku:corpo.sku, qtd:corpo.qtd, obs:corpo.obs, por:'demonstracao', em:new Date().toISOString() };
     R.faltas = (R.faltas || []).concat([f]); state.va.demoFaltas = R.faltas; return { ok:true, falta:f }; }
@@ -16301,33 +16303,64 @@ function desenhaVendasAbertas(){
 }
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador)
 // 21/12: lançar falta física à mão. Busca o pedido nos relatórios para sugerir o SKU; grava e abre o quadro já com as sugestões de troca
+// 22/12: busca pelo começo do SKU (variações e numerações cadastradas, com saldo do Seenc) e vários SKUs/quantidades no mesmo pedido.
 function lancarFaltaVA(){
   const s = state.va, R = s.R || { itens:[] }, dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
-  dlg.innerHTML = `<div class="painel" style="width:min(520px,100%)"><h3 style="margin:0 0 6px">⚠ Lançar falta física</h3>
-    <div class="info">Use quando o Seenc mostra saldo, mas o par não está na prateleira. O SKU passa a contar como <b>sem estoque</b> nesta loja e o pedido entra no quadro do Comercial, com sugestões de troca do mesmo modelo.</div>
+  dlg.innerHTML = `<div class="painel" style="width:min(640px,100%)"><h3 style="margin:0 0 6px">⚠ Lançar falta física</h3>
+    <div class="info">Use quando o Seenc mostra saldo, mas o par não está na prateleira. Cada SKU lançado passa a contar como <b>sem estoque</b> nesta loja e o pedido entra no quadro do Comercial, com sugestões de troca.</div>
     <div class="va-prev" style="margin-top:10px">
       <span>Plataforma <select id="lf-canal"><option value="meli">Mercado Livre</option><option value="shopee">Shopee</option><option value="shein">Shein</option></select>
         Loja <select id="lf-loja"><option value="DIGOS">Digos</option><option value="DROSA">D'Rosa</option><option value="CACAL">Cacal</option></select></span>
       <span>N.º do pedido <input id="lf-ped" maxlength="30" style="width:220px;padding:5px 8px" placeholder="n.º da venda na plataforma"></span>
       <span id="lf-skus" class="info"></span>
-      <span>SKU em falta <input id="lf-sku" maxlength="80" style="width:260px;padding:5px 8px" placeholder="SKU que não está na prateleira"> Qtd <input id="lf-q" type="number" min="1" value="1" style="width:60px;padding:5px 8px"></span>
+      <span>Buscar SKU <input id="lf-busca" maxlength="80" style="width:300px;padding:5px 8px" placeholder="começo do código, ex.: 5557-103"> <small>mín. 4 caracteres</small></span>
+      <div id="lf-res" class="lf-res"></div>
+      <div id="lf-lin"></div>
       <span>Observação <input id="lf-obs" maxlength="300" style="width:100%;padding:5px 8px;box-sizing:border-box" placeholder="Ex.: endereço BL4-RUA2-P5 vazio, conferido por Davi"></span></div>
     <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="lf-x">Fechar</button><button class="btn pri" id="lf-ok">Lançar</button></div></div>`;
   const q = x => dlg.querySelector(x); q('#lf-x').onclick = fechar;
-  q('#lf-canal').onchange = () => { const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').value = sh ? 'DIGOS' : q('#lf-loja').value; q('#lf-loja').disabled = sh; };
-  // procura o pedido nos relatórios: acerta loja/plataforma e oferece os SKUs dele
+  const lin = new Map();   // sku -> { qtd, desc }
+  const desenhaLin = () => { const L = [...lin.entries()];
+    q('#lf-lin').innerHTML = !L.length ? '<div class="info">Nenhum SKU escolhido: busque acima ou clique num SKU do pedido.</div>'
+      : `<b style="font-size:13px">Em falta neste pedido</b>` + L.map(([k, v]) => `<div class="lf-l"><span><b>${esc(k)}</b>${v.desc ? ` <small>${esc(v.desc)}</small>` : ''}</span>
+        <span class="lf-q"><button class="btn" data-lfm="${esc(k)}">−</button><input type="number" min="1" max="999" value="${v.qtd}" data-lfv="${esc(k)}"><button class="btn" data-lfp="${esc(k)}">+</button><button class="btn" data-lfr="${esc(k)}" title="Tirar">✕</button></span></div>`).join('');
+    q('#lf-lin').querySelectorAll('[data-lfm]').forEach(b => b.onclick = () => { const v = lin.get(b.dataset.lfm); v.qtd = Math.max(1, v.qtd - 1); desenhaLin(); });
+    q('#lf-lin').querySelectorAll('[data-lfp]').forEach(b => b.onclick = () => { lin.get(b.dataset.lfp).qtd++; desenhaLin(); });
+    q('#lf-lin').querySelectorAll('[data-lfr]').forEach(b => b.onclick = () => { lin.delete(b.dataset.lfr); desenhaLin(); marcaRes(); });
+    q('#lf-lin').querySelectorAll('[data-lfv]').forEach(i => i.onchange = () => { lin.get(i.dataset.lfv).qtd = Math.min(999, Math.max(1, +i.value || 1)); desenhaLin(); }); };
+  const add = (sku, desc, qtd = 1) => { const v = lin.get(sku); if (v) v.qtd += qtd; else lin.set(sku, { qtd, desc }); desenhaLin(); marcaRes(); };
+  const marcaRes = () => q('#lf-res').querySelectorAll('[data-lfa]').forEach(b => b.classList.toggle('on', lin.has(b.dataset.lfa)));
+  q('#lf-canal').onchange = () => { const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').value = sh ? 'DIGOS' : q('#lf-loja').value; q('#lf-loja').disabled = sh; busca(); };
+  q('#lf-loja').onchange = () => busca();
+  // procura o pedido nos relatórios: acerta loja/plataforma e oferece os SKUs dele (com a quantidade vendida)
   q('#lf-ped').onchange = () => { const p = q('#lf-ped').value.trim(), I = R.itens.filter(i => i.pedido === p || i.pacote === p);
-    if (!I.length) { q('#lf-skus').innerHTML = p ? 'Pedido não está nos relatórios subidos: digite o SKU.' : ''; return; }
-    q('#lf-canal').value = I[0].canal || 'meli'; q('#lf-loja').value = I[0].loja; q('#lf-canal').onchange();
-    q('#lf-skus').innerHTML = `No relatório: ${I.map(i => `<button class="btn" data-lfs="${esc(i.sku)}" data-lfq="${i.qtd}" style="padding:2px 8px;font-size:12px">${esc(i.sku)} · ${fmtN(i.qtd)} un.</button>`).join(' ')}`;
-    q('#lf-skus').querySelectorAll('[data-lfs]').forEach(b => b.onclick = () => { q('#lf-sku').value = b.dataset.lfs; q('#lf-q').value = b.dataset.lfq; });
-    if (I.length === 1) { q('#lf-sku').value = I[0].sku; q('#lf-q').value = I[0].qtd; } };
-  q('#lf-ok').onclick = async () => { const b = q('#lf-ok'), corpo = { canal:q('#lf-canal').value, loja:q('#lf-loja').value, pedido:q('#lf-ped').value.trim(), sku:q('#lf-sku').value.trim().toUpperCase(), qtd:+q('#lf-q').value || 1, obs:q('#lf-obs').value };
-    if (!corpo.pedido || !corpo.sku) return avisar('Informe o n.º do pedido e o SKU', true);
-    b.disabled = true;
-    try { await apiVA('/vendas-abertas/falta', corpo); fechar(); avisar('Falta lançada: o pedido entrou no quadro do Comercial com as sugestões de troca'); s.modo = 'quadro'; await carregarVendasAbertas(); }
-    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } };
-  setTimeout(() => q('#lf-ped').focus(), 50);
+    if (!I.length) { q('#lf-skus').innerHTML = p ? 'Pedido não está nos relatórios subidos: busque o SKU abaixo.' : ''; return; }
+    q('#lf-canal').value = I[0].canal || 'meli'; q('#lf-loja').value = I[0].loja; const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').disabled = sh;
+    q('#lf-skus').innerHTML = `No pedido: ${I.map(i => `<button class="btn" data-lfs="${esc(i.sku)}" data-lfq="${i.qtd}" style="padding:2px 8px;font-size:12px">+ ${esc(i.sku)} · ${fmtN(i.qtd)} un.</button>`).join(' ')}`;
+    q('#lf-skus').querySelectorAll('[data-lfs]').forEach(b => b.onclick = () => { if (!lin.has(b.dataset.lfs)) add(b.dataset.lfs, '', +b.dataset.lfq || 1); });
+    if (I.length === 1 && !lin.size) add(I[0].sku, '', I[0].qtd);
+    const pre = I[0].sku.split('-').slice(0, 2).join('-'); if (!q('#lf-busca').value && pre.length >= 4) { q('#lf-busca').value = pre; busca(); } };
+  let tb = 0, ult = '';
+  const busca = () => { clearTimeout(tb); tb = setTimeout(async () => { const termo = q('#lf-busca').value.trim().toUpperCase(), loja = q('#lf-loja').value, ch = loja + '|' + termo;
+    if (termo.length < 4) { q('#lf-res').innerHTML = ''; ult = ''; return; } if (ch === ult) return; ult = ch;
+    q('#lf-res').innerHTML = '<div class="carregando">Buscando…</div>';
+    try { const r = await apiVA(`/vendas-abertas/skus?loja=${loja}&q=${encodeURIComponent(termo)}`); if (ult !== ch) return;
+      if (!r.skus.length) { q('#lf-res').innerHTML = `<div class="info">Nenhum SKU da ${esc(nomeLoja(loja))} começa com "${esc(termo)}".</div>`; return; }
+      // agrupa por modelo+cor; dentro, as numerações
+      const G = new Map(); for (const x of r.skus) { const base = x.sku.replace(/-[^-]+$/, ''), k = base; if (!G.has(k)) G.set(k, { base, cor:x.cor, nome:x.nome, it:[] }); G.get(k).it.push(x); }
+      q('#lf-res').innerHTML = [...G.values()].slice(0, 40).map(g => `<div class="lf-g"><div><b>${esc(g.base)}</b> <small>${esc([g.cor, g.nome].filter(Boolean).join(' · '))}</small></div>
+          <div class="lf-ts">${g.it.map(x => `<button class="lf-t ${x.saldo > 0 ? '' : 'zero'}" data-lfa="${esc(x.sku)}" data-lfd="${esc([x.cor, x.tamanho].filter(Boolean).join(' · '))}" title="${esc(x.sku)} · saldo Seenc ${fmtN(x.saldo)}">${esc(x.tamanho || x.sku.split('-').pop())}<small>${fmtN(x.saldo)}</small></button>`).join('')}</div></div>`).join('')
+        + (r.mais || G.size > 40 ? '<div class="info">Muitos resultados: digite mais do código.</div>' : '') + '<div class="info">Número pequeno embaixo = saldo físico no Seenc. Clique na numeração para marcar; clique de novo para somar mais um par.</div>';
+      q('#lf-res').querySelectorAll('[data-lfa]').forEach(b => b.onclick = () => add(b.dataset.lfa, b.dataset.lfd)); marcaRes(); }
+    catch (e) { if (e instanceof SemSessao) throw e; q('#lf-res').innerHTML = `<div class="erro">${esc(e.message)}</div>`; ult = ''; } }, 300); };
+  q('#lf-busca').oninput = busca;
+  q('#lf-ok').onclick = async () => { const b = q('#lf-ok'), base = { canal:q('#lf-canal').value, loja:q('#lf-loja').value, pedido:q('#lf-ped').value.trim(), obs:q('#lf-obs').value };
+    if (!base.pedido) return avisar('Informe o n.º do pedido', true); if (!lin.size) return avisar('Escolha pelo menos um SKU em falta', true);
+    b.disabled = true; const erros = [];
+    for (const [sku, v] of [...lin.entries()]) { try { await apiVA('/vendas-abertas/falta', { ...base, sku, qtd:v.qtd }); lin.delete(sku); } catch (e) { if (e instanceof SemSessao) throw e; erros.push(`${sku}: ${e.message}`); } }
+    if (erros.length) { desenhaLin(); avisar(erros.join(' | '), true); b.disabled = false; await carregarVendasAbertas(); return; }
+    fechar(); avisar('Falta lançada: o pedido entrou no quadro do Comercial com as sugestões de troca'); s.modo = 'quadro'; await carregarVendasAbertas(); };
+  desenhaLin(); setTimeout(() => q('#lf-ped').focus(), 50);
 }
 // Shopee: relatório "A enviar" (Order.toship…xlsx), uma linha por item. Full (Pedido FBS = Yes / Opção de envio Full) fica de fora.
 // Fora do Mercado Livre só existe a Digos (Cacal e D'Rosa vendem só no ML): a loja é sempre Digos. Só sobem pedido, SKU, qtd, status, forma e data prevista de envio (nada do comprador).
@@ -16473,7 +16506,7 @@ tr.va-ex td{background:#fbfcfe;border-top:0;padding:4px 10px 10px}.va-exd{displa
 .va-j{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#3c4a5e}.va-j input{flex:1;max-width:620px;padding:5px 8px;font-size:13px;font-weight:400}
 .va-sug{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.va-op{background:#eef0f4;border-radius:10px;padding:2px 8px}.va-op i{font-style:normal;color:#566074;font-size:11px}
 .va-op.mesma,.va-op.familia{background:#e2f5e8}.va-op.vizinha{background:#fff1d6}
-.va-prev{display:flex;flex-direction:column;gap:6px;font-size:14px}.va-arq{border:1px solid #dde2ea;border-radius:8px;padding:6px 9px;display:flex;flex-direction:column;gap:2px}.va-arq b:first-child{font-size:12px;color:#566074;word-break:break-all}.va-res{display:flex;flex-direction:column;gap:4px;background:#eef3fa;border-radius:8px;padding:8px 10px;margin-top:4px}.va-prev small{display:block;font-size:12px;color:#566074}
+.va-prev{display:flex;flex-direction:column;gap:6px;font-size:14px}.va-arq{border:1px solid #dde2ea;border-radius:8px;padding:6px 9px;display:flex;flex-direction:column;gap:2px}.va-arq b:first-child{font-size:12px;color:#566074;word-break:break-all}.lf-res{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}.lf-g{border:1px solid #dde2ea;border-radius:8px;padding:6px 8px}.lf-g small{color:#566074}.lf-ts{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}.lf-t{min-width:44px;border:1px solid #b9c3d3;background:#fff;border-radius:6px;padding:3px 6px;cursor:pointer;font:inherit;font-weight:700;display:flex;flex-direction:column;align-items:center;line-height:1.1}.lf-t small{font-weight:400;font-size:10px}.lf-t.zero{color:#8a93a3;border-style:dashed}.lf-t.on{background:#02285a;color:#fff;border-color:#02285a}.lf-t.on small{color:#dbe4f2}.lf-l{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #eef1f5;padding:4px 0}.lf-l small{color:#566074}.lf-q{display:flex;gap:4px;align-items:center}.lf-q input{width:52px;padding:4px;text-align:center}.lf-q .btn{padding:2px 9px}.va-res{display:flex;flex-direction:column;gap:4px;background:#eef3fa;border-radius:8px;padding:8px 10px;margin-top:4px}.va-prev small{display:block;font-size:12px;color:#566074}
 .va-s{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}.va-s.vel{background:#fdecec;color:#a11d1d}.va-s.med{background:#fff1d6;color:#8a5200}.va-s.ok{background:#e2f5e8;color:#1a7a3e}.va-s.nunca{background:#eef0f4;color:#566074}.va-k.zerado b,.va-k.prob b{color:#c62828}.va-k.transferir b,.va-k.justo b{color:#a35f00}`;
 
 async function apiRT(path){
