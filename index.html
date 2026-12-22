@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-f';
+const VERSAO_PORTAL = '20261222-g';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15956,7 +15956,11 @@ function dataMeliVA(t){
 }
 // "Para entregar na coleta do dia 21 de dezembro" → 2026-12-21 (ano pela data do relatório; janeiro depois de dezembro vira o ano seguinte)
 function coletaMeliVA(t, ref){
-  const m = semAcento(String(t || '')).toLowerCase().match(/dia (\d{1,2}) de ([a-z]+)/); if (!m) return null;
+  // 22/12: "Para entregar na coleta de amanhã" ficava sem data (a tela mostrava hoje). Amanhã/hoje contam a partir da hora do relatório.
+  const tx = semAcento(String(t || '')).toLowerCase(), dRef = isoLocal(new Date(ref || Date.now()).toISOString()).slice(0, 10);
+  if (/coleta de amanha|\bamanha\b/.test(tx)) return addDias(dRef, 1);
+  if (/coleta de hoje|\bhoje\b/.test(tx)) return dRef;
+  const m = tx.match(/dia (\d{1,2}) de ([a-z]+)/); if (!m) return null;
   const mes = MESES_VA.indexOf(m[2]); if (mes < 0) return null;
   const r = new Date(ref || Date.now()); let ano = r.getUTCFullYear(); if (mes < r.getUTCMonth() - 2) ano++;
   return `${ano}-${String(mes + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
@@ -16171,7 +16175,9 @@ function cartaoTV(R, c){
     ${j?.texto ? `<div class="tv-just">💬 ${esc(j.texto)}</div>` : ''}${corpo}</div>`;
 }
 function quadroVA(R){
-  const C = cartoesTV(R);
+  const bq = semAcento(state.va.buscaQ || '').toUpperCase().trim(), dq = bq.replace(/\D/g, '');
+  const C = cartoesTV(R).filter(c => !bq || [c.sku, c.t?.sku_troca].some(v => String(v || '').toUpperCase().includes(bq))
+    || (dq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))));
   return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: a <b>Logística</b> confere a prateleira primeiro; confirmada a falta, o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
     <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id);
       return `<div class="tv-col"><div class="tv-colh" style="--c:${e.cor}" title="${esc(e.d)}"><b>${e.rot}</b><span>${fmtN(X.length)}</span></div>${X.map(c => cartaoTV(R, c)).join('') || '<div class="vazio" style="padding:10px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
@@ -16282,7 +16288,10 @@ const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opc
   .map((o, k) => [o, k]).sort((a, b) => naoAchouVA(a[0]) - naoAchouVA(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 8); };
 // linhas que a tabela mostra (cartão escolhido + busca): o resumo do Comercial usa exatamente as mesmas
 const visiveisVA = (s, L) => { const busca = semAcento(s.busca || '').toUpperCase();
-  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca))); };
+  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
+// 22/12: a busca da lista e do quadro aceita o n.º do pedido (ou do pacote), além do SKU
+const pedidoBateVA = (x, busca) => { const d = busca.replace(/\D/g, ''); if (d.length < 4) return false;
+  return [...(x.peds || [])].some(p => String(p).includes(d)) || (x.itens || []).some(i => String(i.pedido || '').includes(d) || String(i.pacote || '').includes(d)); };
 const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
 // resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
 async function resumoComercialVA(b){
@@ -16340,12 +16349,16 @@ function desenhaVendasAbertas(){
   const CT = cartoesTV(R), valTV = CT.filter(c => c.etapa === 'validar').length, pendTV = CT.filter(c => c.etapa === 'aguardando').length, sepTV = CT.filter(c => c.etapa === 'separar').length;
   s.modo ||= pode('vendas_abertas', 'ver') ? 'lista' : 'quadro';
   const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button></div>`;
-  if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}${quadroVA(R)}`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); ligaQuadroVA($c); return; }
+  if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}<div class="es-f" style="margin:0 0 8px"><input id="tv-b" placeholder="Buscar nº do pedido ou SKU" value="${esc(s.buscaQ || '')}" style="width:260px;padding:6px 8px">${s.buscaQ ? '<button class="btn" id="tv-bx">✕ Limpar</button>' : ''}</div>${quadroVA(R)}`;
+    $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); ligaQuadroVA($c);
+    const iq = $c.querySelector('#tv-b'); iq.oninput = () => { s.buscaQ = iq.value; clearTimeout(s.tbq); s.tbq = setTimeout(() => { desenhaVendasAbertas(); const n = document.getElementById('tv-b'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
+    $c.querySelector('#tv-bx')?.addEventListener('click', () => { s.buscaQ = ''; desenhaVendasAbertas(); });
+    marcaRoboUI(); return; }
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
       ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, `SKU(s) · ${qtdPedVA(['transferir'])} · a outra loja tem o par`)}${tile('justo', 'Saldo no limite', cnt.justo || 0, `SKU(s) · ${qtdPedVA(['justo'])} · físico = vendido`)}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
-    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
+    <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU ou nº do pedido" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
       <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
       <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta / Shopee Express'], ['flex', 'Flex / Entrega Rápida']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
