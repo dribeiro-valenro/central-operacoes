@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261223-d';
+const VERSAO_PORTAL = '20261223-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16117,8 +16117,8 @@ function cartoesTV(R){
     const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, sit:x.zeroEst ? 'zerado' : x.sit, falta:temFalta(i), t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, sit:(y => y ? (y.zeroEst ? 'zerado' : y.sit) : null)(sitDe.get(`${t.loja}|${t.sku}`)), fora:true, t });
   return [...C.values()].map(c => { const st = c.t?.status || (c.falta || conferidasVA(R, c.sku).length ? 'aguardando' : 'validar'), z = zerVA(R, c.loja, c.sku), falta = !!(c.t?.zerar || c.falta) && c.t?.resultado !== 'achado' && !(z?.omie_em && z?.mkt_em && (!c.falta || z?.seenc_em));
-      // concluído no banco mas ainda sem zerar: continua no bloco dele (cancelar / trocar) até zerar
-      return { ...c, faltaZerar:falta, etapa: st === 'concluido' && falta ? (c.t.resultado === 'cancelado' ? 'cancelar' : 'separar') : st }; }).sort((a, b) => String(a.coleta || '0').localeCompare(String(b.coleta || '0')) || a.pedido.localeCompare(b.pedido));
+      // 23/12: cancelado na plataforma ou separado = vai para Concluído na hora; o que faltar zerar segue na aba "Zerar estoque"
+      return { ...c, faltaZerar:falta, etapa: st }; }).sort((a, b) => String(a.coleta || '0').localeCompare(String(b.coleta || '0')) || a.pedido.localeCompare(b.pedido));
 }
 const zerVA = (R, loja, sku) => (R.zerar || []).find(z => z.loja === loja && z.sku === sku);
 // marcações "zerado no OMIE" e "zerado no marketplace" (por loja × SKU: valem para todos os pedidos do SKU)
@@ -16173,7 +16173,7 @@ function cartaoTV(R, c){
     corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${feito ? `<div class="tv-ok">✓ Cancelado na plataforma <small>${quemTV(t.concluido_por, t.concluido_em)}</small></div>`
         : com ? `<div class="info">Fecha sozinho se o Seenc mostrar o pedido como Cancelado.</div><div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado na plataforma</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>` : '<div class="info">Aguardando o Comercial cancelar na plataforma.</div>'}
-      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
+      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque: acompanhe na aba Zerar estoque.</div>' : ''}`;
   } else if (c.etapa === 'separar') {
     const feito = t.status === 'concluido', o = Object.values(R.sugestoes || {}).flatMap(g => [...g.opcoes, ...(g.variantes || [])]).find(z => z.sku === t.sku_troca);
     corpo = `<div class="tv-dec">Trocar por <b class="end">${esc(t.sku_troca)}</b>${o ? ` (${esc(o.cor)} nº ${esc(numTam(o.tamanho))})` : ''}${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
@@ -16182,9 +16182,10 @@ function cartaoTV(R, c){
         <div class="info">Fecha sozinho quando o Seenc separar o pedido (na próxima atualização das separações). O botão é só para adiantar.</div>
         ${log ? `<div class="tv-bts"><button class="btn pri" data-tv="separado">✓ Separado</button><button class="btn" data-tv="devolver" title="Não achou o par ou não dá para trocar: volta para o Comercial decidir de novo">↩ Devolver ao Comercial</button>${com ? '<button class="btn" data-tv="voltar">↩ Voltar</button>' : ''}</div>
           <input class="tv-mot" placeholder="Motivo da devolução (obrigatório para devolver)" maxlength="300">` : com ? '<div class="tv-bts"><button class="btn" data-tv="voltar">↩ Voltar</button></div>' : ''}`}
-      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque para concluir.</div>' : ''}`;
+      ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque: acompanhe na aba Zerar estoque.</div>' : ''}`;
   } else {
-    corpo = `<div class="tv-dec">${t.resultado === 'achado' ? `✓ <b>Par encontrado pela Logística</b>${t.obs ? ` · ${esc(t.obs)}` : ''}` : t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`;
+    corpo = `<div class="tv-dec">${t.resultado === 'achado' ? `✓ <b>Par encontrado pela Logística</b>${t.obs ? ` · ${esc(t.obs)}` : ''}` : t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`
+      + (c.faltaZerar ? `${zerarTV(R, c)}<div class="info">Falta zerar o estoque: dá para marcar aqui ou na aba Zerar estoque.</div>` : '');
   }
   return `<div class="tv-card ${urg && c.etapa !== 'concluido' ? 'urg' : ''}" data-k="${esc(c.k)}">
     <div class="tv-top"><span class="end">${esc(c.pedido)}</span>${tagLoja(c.loja)}<span class="tv-pl">${esc(nomeCanalVA(c.canal))} · ${formaVA(c.canal, c.forma)}</span></div>
