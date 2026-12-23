@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261223-c';
+const VERSAO_PORTAL = '20261223-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16504,23 +16504,23 @@ function lancarFaltaVA(){
         Loja <select id="lf-loja"><option value="DIGOS">Digos</option><option value="DROSA">D'Rosa</option><option value="CACAL">Cacal</option></select></span>
       <span>N.º do pedido <input id="lf-ped" maxlength="30" style="width:220px;padding:5px 8px" placeholder="n.º da venda na plataforma"></span>
       <span id="lf-skus" class="info"></span>
-      <span><b>1. SKU que FALTOU</b> (o do pedido, que não está na prateleira) <input id="lf-busca" maxlength="80" style="width:280px;padding:5px 8px" placeholder="começo do código, ex.: 5557-103"> <small>mín. 4 caracteres</small></span>
-      <div id="lf-res" class="lf-res"></div>
+      <div id="lf-bw" style="display:flex;flex-direction:column;gap:6px"><span><b>1. SKU que FALTOU</b> (pedido fora dos relatórios: busque o SKU do pedido) <input id="lf-busca" maxlength="80" style="width:280px;padding:5px 8px" placeholder="começo do código, ex.: 5557-103"> <small>mín. 4 caracteres</small></span>
+      <div id="lf-res" class="lf-res"></div></div>
       <div id="lf-lin"></div>
       <span>Observação <input id="lf-obs" maxlength="300" style="width:100%;padding:5px 8px;box-sizing:border-box" placeholder="Ex.: endereço BL4-RUA2-P5 vazio, conferido por Davi"></span></div>
     <div class="es-f" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="lf-x">Fechar</button><button class="btn pri" id="lf-ok">Lançar</button></div></div>`;
   const q = x => dlg.querySelector(x); q('#lf-x').onclick = fechar;
   const lin = new Map();   // sku -> { qtd, desc }
   const desenhaLin = () => { const L = [...lin.entries()];
-    q('#lf-lin').innerHTML = !L.length ? '<div class="info">Nenhum SKU escolhido: busque acima ou clique num SKU do pedido.</div>'
-      : `<b style="font-size:13px">Em falta neste pedido</b>` + L.map(([k, v]) => `<div class="lf-l"><span><b>${esc(k)}</b>${v.desc ? ` <small>${esc(v.desc)}</small>` : ''}</span>
+    q('#lf-lin').innerHTML = !L.length ? '<div class="info">Digite o n.º do pedido: os itens dele aparecem aqui.</div>'
+      : `<b style="font-size:13px">${L.some(([, v]) => v.max) ? 'Itens do pedido: marque quantos pares faltaram' : 'Em falta neste pedido'}</b>` + L.map(([k, v]) => `<div class="lf-l"><span><b>${esc(k)}</b>${v.desc ? ` <small>${esc(v.desc)}</small>` : ''}${v.max ? ` <small>· vendido ${fmtN(v.max)} un.</small>` : ''}</span>
         <span class="lf-q"><button class="btn" data-lfm="${esc(k)}">−</button><input type="number" min="1" max="999" value="${v.qtd}" data-lfv="${esc(k)}"><button class="btn" data-lfp="${esc(k)}">+</button><button class="btn" data-lfr="${esc(k)}" title="Tirar">✕</button></span></div>
-        <div class="lf-tr"><b>2. Troca sugerida</b> <small>(opcional: o par que você conferiu na prateleira)</small> ${selSugLF(k, v)}</div>`).join('');
+        ${v.qtd ? `<div class="lf-tr"><b>2. Troca sugerida</b> <small>(opcional: o par que você conferiu na prateleira)</small> ${selSugLF(k, v)}</div>` : '<div class="lf-tr"><small>não faltou (fica fora do lançamento)</small></div>'}`).join('');
     q('#lf-lin').querySelectorAll('[data-lft]').forEach(sl => sl.onchange = () => { const v = lin.get(sl.dataset.lft); if (!v) return; const [sku, end] = sl.value ? sl.value.split('||') : ['', '']; v.troca = sku ? { sku, end } : null; });
-    q('#lf-lin').querySelectorAll('[data-lfm]').forEach(b => b.onclick = () => { const v = lin.get(b.dataset.lfm); v.qtd = Math.max(1, v.qtd - 1); desenhaLin(); });
-    q('#lf-lin').querySelectorAll('[data-lfp]').forEach(b => b.onclick = () => { lin.get(b.dataset.lfp).qtd++; desenhaLin(); });
+    q('#lf-lin').querySelectorAll('[data-lfm]').forEach(b => b.onclick = () => { const v = lin.get(b.dataset.lfm); v.qtd = Math.max(v.max ? 0 : 1, v.qtd - 1); desenhaLin(); });
+    q('#lf-lin').querySelectorAll('[data-lfp]').forEach(b => b.onclick = () => { const v = lin.get(b.dataset.lfp); v.qtd = Math.min(v.max || 999, v.qtd + 1); desenhaLin(); });
     q('#lf-lin').querySelectorAll('[data-lfr]').forEach(b => b.onclick = () => { lin.delete(b.dataset.lfr); desenhaLin(); marcaRes(); });
-    q('#lf-lin').querySelectorAll('[data-lfv]').forEach(i => i.onchange = () => { lin.get(i.dataset.lfv).qtd = Math.min(999, Math.max(1, +i.value || 1)); desenhaLin(); }); };
+    q('#lf-lin').querySelectorAll('[data-lfv]').forEach(i => i.onchange = () => { const v = lin.get(i.dataset.lfv); v.qtd = Math.min(v.max || 999, Math.max(v.max ? 0 : 1, Math.round(+i.value || 0))); desenhaLin(); }); };
   // 23/12: troca sugerida pela Logística (variações do modelo com saldo, por endereço; a loja da venda primeiro)
   const sugs = new Map();
   const selSugLF = (k, v) => { const sg = sugs.get(k); if (sg === undefined) return '<small class="info">buscando opções…</small>'; if (!sg) return '<small class="info">sem cadastro do modelo: o Comercial escolhe no quadro</small>';
@@ -16537,13 +16537,17 @@ function lancarFaltaVA(){
   q('#lf-canal').onchange = () => { const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').value = sh ? 'DIGOS' : q('#lf-loja').value; q('#lf-loja').disabled = sh; busca(); };
   q('#lf-loja').onchange = () => busca();
   // procura o pedido nos relatórios: acerta loja/plataforma e oferece os SKUs dele (com a quantidade vendida)
-  q('#lf-ped').onchange = () => { const p = q('#lf-ped').value.trim(), I = R.itens.filter(i => i.pedido === p || i.pacote === p);
-    if (!I.length) { q('#lf-skus').innerHTML = p ? 'Pedido não está nos relatórios subidos: busque o SKU abaixo.' : ''; return; }
-    q('#lf-canal').value = I[0].canal || 'meli'; q('#lf-loja').value = I[0].loja; const sh = q('#lf-canal').value !== 'meli'; q('#lf-loja').disabled = sh;
-    q('#lf-skus').innerHTML = `No pedido: ${I.map(i => `<button class="btn" data-lfs="${esc(i.sku)}" data-lfq="${i.qtd}" style="padding:2px 8px;font-size:12px">+ ${esc(i.sku)} · ${fmtN(i.qtd)} un.</button>`).join(' ')}`;
-    q('#lf-skus').querySelectorAll('[data-lfs]').forEach(b => b.onclick = () => { if (!lin.has(b.dataset.lfs)) add(b.dataset.lfs, '', +b.dataset.lfq || 1); });
-    if (I.length === 1 && !lin.size) add(I[0].sku, '', I[0].qtd);
-    const pre = I[0].sku.split('-').slice(0, 2).join('-'); if (!q('#lf-busca').value && pre.length >= 4) { q('#lf-busca').value = pre; busca(); } };
+  // 23/12: pedido nos relatórios → os itens dele entram sozinhos (1 item: já marcado; vários: marca quantos faltaram) e a busca some
+  q('#lf-ped').onchange = () => { const p = q('#lf-ped').value.trim(), I = R.itens.filter(i => (i.pedido === p || i.pacote === p) && !i.separado_em);
+    if (!I.length) { q('#lf-bw').style.display = 'flex'; q('#lf-skus').innerHTML = p ? 'Pedido não está nos relatórios subidos: busque o SKU do pedido abaixo.' : ''; return; }
+    q('#lf-canal').value = I[0].canal || 'meli'; q('#lf-loja').value = I[0].loja; q('#lf-loja').disabled = q('#lf-canal').value !== 'meli';
+    q('#lf-bw').style.display = 'none'; lin.clear();
+    const G = new Map(); for (const i of I) G.set(i.sku, (G.get(i.sku) || 0) + i.qtd);
+    for (const [sku, q0] of G) { lin.set(sku, { qtd: G.size === 1 ? q0 : 0, max:q0, desc:'' }); carregaSug(sku); }
+    q('#lf-skus').innerHTML = `${esc(nomeCanalVA(I[0].canal || 'meli'))} · ${esc(nomeLoja(I[0].loja))} · ${G.size} SKU(s) no pedido <button class="btn" id="lf-outro" style="padding:2px 8px;font-size:12px">o SKU que faltou não está aqui</button>`;
+    q('#lf-outro').onclick = () => { q('#lf-bw').style.display = 'flex'; q('#lf-busca').focus(); };
+    desenhaLin(); };
+  q('#lf-ped').oninput = () => { clearTimeout(q('#lf-ped')._t); q('#lf-ped')._t = setTimeout(() => { if (q('#lf-ped').value.trim().length >= 10) q('#lf-ped').onchange(); }, 400); };
   let tb = 0, ult = '';
   const busca = () => { clearTimeout(tb); tb = setTimeout(async () => { const termo = q('#lf-busca').value.trim().toUpperCase(), loja = q('#lf-loja').value, ch = loja + '|' + termo;
     if (termo.length < 4) { q('#lf-res').innerHTML = ''; ult = ''; return; } if (ch === ult) return; ult = ch;
@@ -16559,7 +16563,8 @@ function lancarFaltaVA(){
     catch (e) { if (e instanceof SemSessao) throw e; q('#lf-res').innerHTML = `<div class="erro">${esc(e.message)}</div>`; ult = ''; } }, 300); };
   q('#lf-busca').oninput = busca;
   q('#lf-ok').onclick = async () => { const b = q('#lf-ok'), base = { canal:q('#lf-canal').value, loja:q('#lf-loja').value, pedido:q('#lf-ped').value.trim(), obs:q('#lf-obs').value };
-    if (!base.pedido) return avisar('Informe o n.º do pedido', true); if (!lin.size) return avisar('Escolha pelo menos um SKU em falta', true);
+    if (!base.pedido) return avisar('Informe o n.º do pedido', true); if (![...lin.values()].some(v => v.qtd > 0)) return avisar('Marque quantos pares faltaram em pelo menos um item', true);
+    for (const [k, v] of [...lin.entries()]) if (!v.qtd) lin.delete(k);
     b.disabled = true; const erros = [];
     for (const [sku, v] of [...lin.entries()]) { try { await apiVA('/vendas-abertas/falta', { ...base, sku, qtd:v.qtd, troca_sku:v.troca?.sku || null, troca_end:v.troca?.end || null }); lin.delete(sku); } catch (e) { if (e instanceof SemSessao) throw e; erros.push(`${sku}: ${e.message}`); } }
     if (erros.length) { desenhaLin(); avisar(erros.join(' | '), true); b.disabled = false; await carregarVendasAbertas(); return; }
