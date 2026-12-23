@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261222-i';
+const VERSAO_PORTAL = '20261223-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11646,12 +11646,12 @@ function desenhaRS(){
       ${at ? `<span class="${at.status === 'erro' ? 'ruim' : 'am'}">${at.status === 'erro' ? `⚠ última tentativa: ${esc(at.erro || 'erro')}` : `⟳ atualizando em etapas: ${fmtN(at.proximo_offset)}${at.total ? ` de ${fmtN(at.total)}` : ''} linhas`}</span>` : ''}
       <span>Área: <b>${C.areas.length ? C.areas.map(esc).join(', ') : '<span class="ruim">não definida</span>'}</b>${K.capacidade ? ` <span class="info">(${fmtN(K.capacidade)} pares${(D.ocupacao || []).length ? ` em ${fmtN(D.ocupacao.length)} posições` : ''})</span>` : ''}</span>
       <span class="is-chips"><span>Base da curva</span>
-        <button class="is-chip ${D.base === 'sepva' ? 'on' : ''}" data-base="sepva" title="Pares SEPARADOS no Cross (Seenc, trazidos pelo robô) + vendas a enviar ainda não separadas (tela Vendas a enviar, todas as plataformas subidas). Sem Full.">${D.base === 'sepva' ? '✓ ' : ''}Separações + Vendas a enviar · recomendado</button>
+        <button class="is-chip ${D.base === 'sepva' ? 'on' : ''}" data-base="sepva" title="Pares SEPARADOS no Cross (Seenc, trazidos pelo robô) + vendas a enviar ainda não separadas (tela Pendências de Envio, todas as plataformas subidas). Sem Full.">${D.base === 'sepva' ? '✓ ' : ''}Separações + Pendências de Envio · recomendado</button>
         <button class="is-chip ${D.base === 'sep' ? 'on' : ''}" data-base="sep" title="Só os pares SEPARADOS no Cross (Seenc › Ações de usuários › Separações, trazidas pelo robô), dia a dia e com o parcial de hoje. Sem Full, sem separação abandonada.">Só Separações</button>
         ${(D.meses_seenc || []).length ? `<button class="is-chip ${D.base === 'seenc' ? 'on' : ''}" data-base="seenc" title="Manual: relatório Vendas por variação do Seenc (só cross), subido em ⇪ Vendas do Seenc">Só Seenc · manual</button>` : ''}</span>
       <span class="is-chips"><button class="is-chip ${state.rs.full ? 'on' : ''}" id="rs-full" title="Soma as vendas Full (pedidos que saem do armazém do marketplace) na curva, só para ver. O ressuprimento do cross não deve usar o Full: não execute a lista com isso ligado.">${state.rs.full ? '✓ ' : '+ '}vendas Full (só para ver)</button></span>
       ${D.full ? `<span class="ruim">⚠ Curva COM vendas Full: ${fmtN(Math.round(D.full.pares))} pares em ${fmtN(D.full.pedidos)} pedidos${D.full.desde ? ` (Full guardado desde ${dataBR(D.full.desde)})` : ''}. Só para análise: não execute a lista assim.</span>` : state.rs.full ? '' : ''}
-      <span class="info">${edita ? 'Clicar troca e salva a fonte. ' : ''}Padrão salvo: ${{ sepva:'Separações + Vendas a enviar', sep:'só Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[D.base_salva] || 'Separações + Vendas a enviar'}.</span></div>`;
+      <span class="info">${edita ? 'Clicar troca e salva a fonte. ' : ''}Padrão salvo: ${{ sepva:'Separações + Pendências de Envio', sep:'só Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[D.base_salva] || 'Separações + Pendências de Envio'}.</span></div>`;
   // histórico de vendas carregado, mês a mês: para conferir o que existe de cada fonte e o que entra na conta
   const H = D.historico || [], apiDe = D.api_desde;
   const histTxt = H.length ? `<details class="rs-par"><summary>📅 Histórico de vendas carregado (conferência)</summary>
@@ -11669,7 +11669,7 @@ function desenhaRS(){
   const baseTxt = `<div class="rs-base"><b>Base da análise</b>
       <span><i>${BI.fonte === 'sep' ? 'Separado' : 'Vendas'}</i> ${BI.fonte === 'mix' ? '≈ ' : ''}${fmtN(BI.pedidos || 0)} pedidos${BI.fonte !== 'api' ? '<sup title="No relatório do Seenc, o pedido com 2 SKUs conta 2 vezes (soma por SKU)">*</sup>' : ''} · ${fmtN(Math.round(BI.pares || 0))} pares · ${fmtN(BI.skus || 0)} SKUs
         · de <b>${dBR(BI.de)}</b> a <b>${dBR(BI.ate)}</b> (${fmtN(BI.dias || 0)} dia${BI.dias === 1 ? '' : 's'}${BI.fonte === 'api' ? ' com venda' : ''})
-        · ${BI.fonte === 'sep' ? `<b>Separações Cross do Seenc</b> (robô): ${fmtN(BI.dias_completos || 0)} dia(s) com separação${BI.hoje_ultima ? ` + hoje até ${horaBR(BI.hoje_ultima)} (${fmtN(Math.round(BI.hoje_pares || 0))} pares, vale ${Math.round((BI.hoje_fracao || 0) * 100)}% de um dia)` : ' · <span class="am">sem separação de hoje ainda (o robô traz às ~12:45)</span>'}${BI.vendas_a_enviar ? ` <b>+ Vendas a enviar</b> ainda não separadas: ${fmtN(Math.round(BI.vendas_a_enviar.pares))} pares em ${fmtN(BI.vendas_a_enviar.pedidos)} pedido(s) <span class="info">(todas as plataformas subidas, qualquer data de coleta)</span>` : ''}` : BI.fonte === 'mix' && BI.api_parada ? `<b>Só Seenc</b> <span class="am">(API de pedidos parada${BI.api_parada_desde ? ` desde ${dBR(BI.api_parada_desde)}` : ''}: a janela toda sai do relatório "Vendas por variação" que o robô baixa)</span>: ${BI.dias_seenc} dia(s) (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : BI.fonte === 'mix' ? `<b>API + Seenc</b>: ${BI.dias_api} dia(s) da API${BI.api_de ? ` (de ${dBR(BI.api_de)} em diante)` : ''}${BI.dias_seenc ? ` + ${BI.dias_seenc} dia(s) do relatório do Seenc (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : ''}${BI.dias < (D.dias || 0) ? ` · <span class="ruim">faltam ${D.dias - BI.dias} dia(s) sem dado na janela</span>` : ''}` : BI.fonte === 'seenc' ? `relatório Vendas por variação do Seenc (só cross), <b>importado manualmente</b>${BI.carregado_em ? ` em ${dhRS(BI.carregado_em)}` : ''}` : `pedidos da API, <b>automático</b> (sem Full e sem cancelados)${D.pedidos_api_em ? ` · última busca ${dhRS(D.pedidos_api_em)}` : ''}`}</span>
+        · ${BI.fonte === 'sep' ? `<b>Separações Cross do Seenc</b> (robô): ${fmtN(BI.dias_completos || 0)} dia(s) com separação${BI.hoje_ultima ? ` + hoje até ${horaBR(BI.hoje_ultima)} (${fmtN(Math.round(BI.hoje_pares || 0))} pares, vale ${Math.round((BI.hoje_fracao || 0) * 100)}% de um dia)` : ' · <span class="am">sem separação de hoje ainda (o robô traz às ~12:45)</span>'}${BI.vendas_a_enviar ? ` <b>+ Pendências de Envio</b> ainda não separadas: ${fmtN(Math.round(BI.vendas_a_enviar.pares))} pares em ${fmtN(BI.vendas_a_enviar.pedidos)} pedido(s) <span class="info">(todas as plataformas subidas, qualquer data de coleta)</span>` : ''}` : BI.fonte === 'mix' && BI.api_parada ? `<b>Só Seenc</b> <span class="am">(API de pedidos parada${BI.api_parada_desde ? ` desde ${dBR(BI.api_parada_desde)}` : ''}: a janela toda sai do relatório "Vendas por variação" que o robô baixa)</span>: ${BI.dias_seenc} dia(s) (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : BI.fonte === 'mix' ? `<b>API + Seenc</b>: ${BI.dias_api} dia(s) da API${BI.api_de ? ` (de ${dBR(BI.api_de)} em diante)` : ''}${BI.dias_seenc ? ` + ${BI.dias_seenc} dia(s) do relatório do Seenc (${esc((BI.meses_seenc || []).join(', '))}, proporcional)` : ''}${BI.dias < (D.dias || 0) ? ` · <span class="ruim">faltam ${D.dias - BI.dias} dia(s) sem dado na janela</span>` : ''}` : BI.fonte === 'seenc' ? `relatório Vendas por variação do Seenc (só cross), <b>importado manualmente</b>${BI.carregado_em ? ` em ${dhRS(BI.carregado_em)}` : ''}` : `pedidos da API, <b>automático</b> (sem Full e sem cancelados)${D.pedidos_api_em ? ` · última busca ${dhRS(D.pedidos_api_em)}` : ''}`}</span>
       <span><i>Estoque</i> ${EI ? `${fmtN(Math.round(EI.pares))} pares · ${fmtN(EI.skus)} SKUs · ${fmtN(EI.posicoes)} posições · retrato de ${dhRS(est.fim || est.inicio)} (${est.origem === 'arquivo' ? 'arquivo do Seenc' : 'API'})` : 'não carregado'}</span>
       <span><i>Carteira</i> ${carteiraTxtRS(CI)}</span></div>`;
   const aviso = [
@@ -11693,7 +11693,7 @@ function desenhaRS(){
         <label>Área de ressuprimento (começo do endereço)<input class="lg" id="rp-areas" value="${esc(C.areas.join(', '))}" placeholder="BL4 ou AR2-BL4"></label>
         <label title="Período de vendas usado para ORDENAR os SKUs e dizer quem é A, B ou C">Janela da classificação ABC (dias)<input id="rp-dias" type="number" min="7" max="120" value="${C.dias_curva}"></label>
         <label title="Pares que TODO SKU com estoque deve ter na área (A, B, C e sem venda), para o picking sair 100% dela. 0 = desliga.">Mínimo por SKU na área (pares)<input id="rp-min" type="number" min="0" max="50" value="${C.minimo_sku ?? 1}"></label>
-        <label>Fonte das vendas<select id="rp-base" style="font:inherit;font-size:13px;padding:5px 7px;border:1px solid var(--line);border-radius:6px">${[['sepva', 'Separações (robô) + Vendas a enviar'], ['sep', 'Só Separações Cross do Seenc (robô)'], ['seenc', 'Relatório Vendas por variação do Seenc']].map(([k, t]) => `<option value="${k}" ${(D.base_salva || 'sepva') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>Fonte das vendas<select id="rp-base" style="font:inherit;font-size:13px;padding:5px 7px;border:1px solid var(--line);border-radius:6px">${[['sepva', 'Separações (robô) + Pendências de Envio'], ['sep', 'Só Separações Cross do Seenc (robô)'], ['seenc', 'Relatório Vendas por variação do Seenc']].map(([k, t]) => `<option value="${k}" ${(D.base_salva || 'sepva') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <div style="flex-basis:100%"></div>
         <div style="flex-basis:100%;overflow-x:auto"><table class="rs-prem">
           <thead><tr><th>Curva</th><th>Faixa (% acumulado dos pares vendidos)</th><th>Dias de venda para a média</th><th>Cobertura na área (dias de venda)</th><th>SKUs hoje</th><th>Andar preferido</th></tr></thead>
@@ -11770,7 +11770,7 @@ function desenhaRS(){
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); }
     finally { b.disabled = false; } });
   $r.querySelectorAll('[data-base]').forEach(b => b.onclick = async () => {
-    if (edita) { try { await apiRS('/ressuprimento/config/base', { cnpj_id:D.loja, base_curva:b.dataset.base }); s.base = null; avisar(`Base da curva salva: ${{ sepva:'Separações + Vendas a enviar', sep:'só Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[b.dataset.base]}`); }
+    if (edita) { try { await apiRS('/ressuprimento/config/base', { cnpj_id:D.loja, base_curva:b.dataset.base }); s.base = null; avisar(`Base da curva salva: ${{ sepva:'Separações + Pendências de Envio', sep:'só Separações', mix:'API + Seenc', api:'só API', seenc:'só Seenc' }[b.dataset.base]}`); }
       catch (e) { if (e instanceof SemSessao) throw e; return avisar(e.message, true); } } else s.base = b.dataset.base;
     carregarRS(); });
   $r.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { s.aba = b.dataset.aba; desenhaRS(); });
@@ -15915,18 +15915,18 @@ const corBlocoRT = b => COR_BLOCO_RT[b] || '#566074';
 const rotBlocoRT = b => +b === 0 ? 'Sem endereço' : `Bloco ${b}`;
 const hhmmRT = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' }) : '–';
 const minRT = iso => { if (!iso) return null; const [h, m] = hhmmRT(iso).split(':').map(Number); return h * 60 + m; };
-// carteira (18/12): vendas a enviar de todas as plataformas subidas (tela Vendas a enviar) ainda não separadas, só na Digos
+// carteira (18/12): vendas a enviar de todas as plataformas subidas (tela Pendências de Envio) ainda não separadas, só na Digos
 function carteiraTxtRS(CI){
   if (!CI) return '—';
   if (CI.fonte === 'nenhuma') return '<span class="info">não usada nesta loja (só a Digos usa as vendas a enviar)</span>';
   if (CI.fonte !== 'mkt') return CI.pedidos ? `${fmtN(CI.pedidos)} pedidos · ${fmtN(Math.round(CI.pares))} pares` : '—';
-  if (!CI.cargas) return '<span class="am">nenhum relatório subido em Logística › Vendas a enviar: a carteira está zerada</span>';
-  // 22/12: deixa claro que vem da tela Vendas a enviar (todas as plataformas subidas), por plataforma, e o que ficou para depois
+  if (!CI.cargas) return '<span class="am">nenhum relatório subido em Logística › Pendências de Envio: a carteira está zerada</span>';
+  // 22/12: deixa claro que vem da tela Pendências de Envio (todas as plataformas subidas), por plataforma, e o que ficou para depois
   const dh = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–', hh = iso => iso ? (Date.now() - new Date(iso)) / 3.6e6 : null;
   const pc = CI.por_canal || {}, rel = CI.relatorios || [];
   const plat = rel.length ? rel.map(r => `${esc(nomeCanalVA(r.canal))} <b>${fmtN(Math.round(pc[r.canal] || 0))}</b> <span class="info">(relatório ${dh(r.gerado_em)}${hh(r.gerado_em) > 6 ? ' <span class="am">+6 h</span>' : ''})</span>`).join(' · ')
     : `${fmtN(Math.round(CI.pares))} pares <span class="info">(relatório ${dh(CI.gerado_em)})</span>`;
-  return `<b>${fmtN(Math.round(CI.pares))} pares</b> em ${fmtN(CI.pedidos)} pedido(s) <b>a enviar</b> (subidos em Vendas a enviar), ainda não separados, com coleta até ${dataBR(CI.ate).slice(0, 5)}${CI.sem_data ? ` ou sem data (${fmtN(Math.round(CI.sem_data))})` : ''}: ${plat}
+  return `<b>${fmtN(Math.round(CI.pares))} pares</b> em ${fmtN(CI.pedidos)} pedido(s) <b>a enviar</b> (subidos em Pendências de Envio), ainda não separados, com coleta até ${dataBR(CI.ate).slice(0, 5)}${CI.sem_data ? ` ou sem data (${fmtN(Math.round(CI.sem_data))})` : ''}: ${plat}
     ${CI.depois?.pares ? ` · <span class="info">${fmtN(Math.round(CI.depois.pares))} par(es) com coleta depois de ${dataBR(CI.ate).slice(0, 5)} ficam para depois (entram quando faltarem ${CI.janela} dias)</span>` : ''}
     ${['meli', 'shopee', 'shein'].filter(c => !rel.some(r => r.canal === c)).length && rel.length ? ` · <span class="am">sem relatório: ${['meli', 'shopee', 'shein'].filter(c => !rel.some(r => r.canal === c)).map(nomeCanalVA).join(', ')}</span>` : ''}`;
 }
@@ -15940,7 +15940,8 @@ const SIT_VA = { zerado:{ o:0, cls:'vel', t:'Sem estoque em nenhuma loja', d:'Ne
   falta:{ o:2, cls:'vel', t:'Saldo insuficiente', d:'Somando todas as lojas ainda não dá a quantidade vendida' },
   justo:{ o:3, cls:'med', t:'Saldo no limite', d:'O saldo físico da loja é exatamente o vendido: qualquer outra venda ou divergência falta' },
   ok:{ o:4, cls:'ok', t:'Tem saldo', d:'A loja tem saldo físico para o que foi vendido' },
-  separado:{ o:5, cls:'nunca', t:'Já separado', d:'O Seenc já separou este pedido (o par saiu do estoque)' } };
+  separado:{ o:5, cls:'nunca', t:'Já separado', d:'O Seenc já separou este pedido (o par saiu do estoque)' },
+  tratado:{ o:6, cls:'ok', t:'Concluído no quadro', d:'A tratativa deste pedido foi concluída no quadro: cancelado, trocado ou par encontrado' } };
 // nomes das contas/depósitos nos relatórios dos marketplaces: VIPEDI = D'Rosa e SAVELLO = Cacal (18/12, Douglas)
 const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL|SAVELLO/.test(x) ? 'CACAL' : /\bD'? ?ROSA\b|VIPEDI/.test(x) ? 'DROSA' : null; };
 // 21/12: o relatório do ML da D'Rosa e da Cacal não traz o nome da conta (o depósito vem como endereço). O que identifica a conta é o
@@ -16042,15 +16043,18 @@ async function apiVA(path, corpo){
       resumo:{ fora:{ 'Full (fora da conta)':549, 'Devoluções, trocas e reclamações':190 } } }] };
 }
 // agrupa por loja × SKU (só o que o Seenc ainda não separou) e classifica pelo saldo físico
+// 23/12: pedido com tratativa CONCLUÍDA no quadro (cancelado, trocado ou par encontrado) sai das pendências da lista por SKU
+const tratConcluidaVA = (R, i) => { const t = (R.tratativas || []).find(z => z.status === 'concluido' && z.resultado && chaveTV(z.canal, z.loja, z.pedido, z.sku) === chaveTV(i.canal, i.loja, i.pedido, i.sku)); return t || null; };
 function linhasVA(R){
   const G = new Map();
-  for (const i of R.itens) { const k = `${i.loja}|${i.sku}`, g = G.get(k) || G.set(k, { loja:i.loja, sku:i.sku, qtd:0, sep:0, peds:new Set(), formas:new Set(), coleta:null, itens:[] }).get(k);
+  for (const i of R.itens) { const k = `${i.loja}|${i.sku}`, g = G.get(k) || G.set(k, { loja:i.loja, sku:i.sku, qtd:0, sep:0, trat:0, peds:new Set(), formas:new Set(), coleta:null, itens:[] }).get(k);
     g.itens.push(i); if (i.separado_em) { g.sep += i.qtd; continue; }
+    if (tratConcluidaVA(R, i)) { g.trat += i.qtd; continue; }
     g.qtd += i.qtd; g.peds.add(i.pacote || i.pedido); g.formas.add(formaVA(i.canal, i.forma)); if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; if (!i.coleta_dia) g.coleta = g.coleta && g.coleta < R.hoje ? g.coleta : R.hoje; }
   return [...G.values()].map(g => { const E = R.estoque[g.sku] || {}, f = E[g.loja]?.fisico || 0, area = E[g.loja]?.area || 0;
     const outras = Object.entries(E).filter(([l, v]) => l !== g.loja && v.fisico > 0).map(([l, v]) => ({ loja:l, q:v.fisico })).sort((a, b) => b.q - a.q), o = outras.reduce((t, x) => t + x.q, 0);
     const ff = faltasDeVA(R, g.loja, g.sku);   // falta física vale para o pedido lançado; a situação do SKU segue o saldo do Seenc
-    const sit = !g.qtd ? 'separado' : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
+    const sit = !g.qtd ? (g.trat ? 'tratado' : 'separado') : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
     return { ...g, fisico:f, area, outras, sit, faltas:ff }; })
     .sort((a, b) => SIT_VA[a.sit].o - SIT_VA[b.sit].o || String(a.coleta || '9').localeCompare(String(b.coleta || '9')) || b.qtd - a.qtd);
 }
@@ -16083,7 +16087,7 @@ function extraVA(R, x, ncol){
     ${x.faltas?.length ? `<div class="va-ffl"><b>⚠ Falta física lançada</b>${x.faltas.map(f => `<span>Pedido ${esc(f.pedido)} · ${fmtN(f.qtd)} un. · ${esc(String(f.por || '').split('@')[0])} ${dhVA(f.em)}${f.obs ? ` · ${esc(f.obs)}` : ''}${ed ? ` <button class="btn" data-rmf="${f.id}" title="O par apareceu / foi engano: volta a valer o saldo do Seenc">Remover</button>` : ''}</span>`).join('')}
       <span class="info">Vale pedir o inventário do endereço: o Seenc está com saldo que não existe.</span></div>` : ''}
     <div class="va-pl"><b>Pedidos</b>${x.itens.filter(i => !i.separado_em).map(i => { const tt = (R.tratativas || []).find(z => z.loja === i.loja && z.pedido === i.pedido && z.sku === i.sku && (z.canal || 'meli') === (i.canal || 'meli')), et = ETAPAS_TV.find(e => e.id === (tt?.status || 'aguardando'));
-      return `<span>${esc(`${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`)} <em style="color:${et.cor}">${et.id === 'concluido' ? (tt.resultado === 'cancelado' ? 'cancelado' : 'trocado') : et.rot}</em></span>`; }).join('')}</div>
+      return `<span>${esc(`${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`)} <em style="color:${et.cor}">${et.id === 'concluido' ? ({ cancelado:'cancelado', trocado:'trocado', achado:'par encontrado' }[tt.resultado] || 'concluído') : et.rot}</em></span>`; }).join('')}</div>
     <label class="va-j">Justificativa ${ed ? `<input data-just="${x.loja}|${esc(x.sku)}" value="${esc(j?.texto || '')}" maxlength="500" placeholder="Ex.: fornecedor sem previsão; oferecer troca de cor ao cliente">` : `<b>${esc(j?.texto || '—')}</b>`}
       <span class="va-jst info">${j ? `${esc(String(j.por || '').split('@')[0])} · ${dhVA(j.em)}` : ''}</span></label>
     ${sug}</div></td></tr>`;
@@ -16278,7 +16282,7 @@ const CSS_TV = `.va-modo{display:inline-flex;border:1px solid #c9cfda;border-rad
 function telaVendasAbertas(){
   if (!document.getElementById('css-va')) { const st = document.createElement('style'); st.id = 'css-va'; st.textContent = CSS_VA + CSS_TV; document.head.appendChild(st); }
   const s = state.va ||= { loja:'todas', filtro:'prob', busca:'' };
-  $app.innerHTML = `<div class="barra"><h2>Vendas a enviar</h2><span style="flex:1"></span>
+  $app.innerHTML = `<div class="barra"><h2>Pendências de Envio</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
       ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
       ${pode('vendas_abertas', 'editar') ? '<button class="btn" id="va-falta" title="O Seenc mostra saldo, mas o par não está na prateleira: lança o pedido para o Comercial tratar (com sugestões de troca)">⚠ Lançar falta física</button><button class="btn pri" id="va-up">⇧ Subir relatórios</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
@@ -16337,7 +16341,7 @@ const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opc
   .map((o, k) => [o, k]).sort((a, b) => naoAchouVA(a[0]) - naoAchouVA(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 8); };
 // linhas que a tabela mostra (cartão escolhido + busca): o resumo do Comercial usa exatamente as mesmas
 const visiveisVA = (s, L) => { const busca = semAcento(s.busca || '').toUpperCase();
-  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
+  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : s.filtro === 'tratado' ? x.trat > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
 // 22/12: a busca da lista e do quadro aceita o n.º do pedido (ou do pacote), além do SKU
 const pedidoBateVA = (x, busca) => { const d = busca.replace(/\D/g, ''); if (d.length < 4) return false;
   return [...(x.peds || [])].some(p => String(p).includes(d)) || (x.itens || []).some(i => String(i.pedido || '').includes(d) || String(i.pacote || '').includes(d)); };
@@ -16412,7 +16416,7 @@ function desenhaVendasAbertas(){
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
       ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, `SKU(s) · ${qtdPedVA(['transferir'])} · a outra loja tem o par`)}${tile('justo', 'Saldo no limite', cnt.justo || 0, `SKU(s) · ${qtdPedVA(['justo'])} · físico = vendido`)}
-      ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}</div>
+      ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}${tile('tratado', 'Concluídos no quadro', L.reduce((t, x) => t + x.trat, 0), 'unidades: cancelado, trocado ou par encontrado')}</div>
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU ou nº do pedido" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
       <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
@@ -16454,7 +16458,7 @@ function desenhaVendasAbertas(){
       catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } finally { inp.disabled = false; } };
     inp.onchange = salvar; inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); }; });
   const ib = $c.querySelector('#va-b'); ib.oninput = () => { s.busca = ib.value; clearTimeout(s.tb); s.tb = setTimeout(() => { desenhaVendasAbertas(); const n = document.getElementById('va-b'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
-  ligaExp($c, 'va', () => ({ nome:`vendas_a_enviar_${s.loja}_${hojeBRT()}`, titulo:'Vendas a enviar (Mercado Livre · Coleta e Flex)', sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · ${SIT_VA[s.filtro]?.t || (s.filtro === 'prob' ? 'Precisam de ação' : 'Todos')}`,
+  ligaExp($c, 'va', () => ({ nome:`vendas_a_enviar_${s.loja}_${hojeBRT()}`, titulo:'Pendências de Envio', sub:`${s.loja === 'todas' ? 'Todas as lojas' : nomeLoja(s.loja)} · ${SIT_VA[s.filtro]?.t || (s.filtro === 'prob' ? 'Precisam de ação' : 'Todos')}`,
     cab:['Situação', 'Loja', 'Plataforma', 'SKU', 'A enviar', 'Já separado', 'Nº do pedido', '1ª coleta', 'Envio', 'Físico na loja', 'Na área', 'Outras lojas', 'Justificativa', 'Sugestão de troca'], num:[4, 5, 9, 10],
     larg:[1.1, 0.6, 0.8, 1.6, 0.5, 0.5, 1.8, 0.6, 0.6, 0.6, 0.5, 1.1, 1.6, 2.2],
     linhas:V.map(x => [SIT_VA[x.sit].t, nomeLoja(x.loja), 'Mercado Livre', x.sku, x.qtd, x.sep, x.itens.filter(i => !i.separado_em).map(i => i.pedido).join(', '), x.coleta ? dataBR(x.coleta) : '',
@@ -16803,7 +16807,7 @@ const MENU = [
       { view:'cross', titulo:'Gestão - CROSS', tela:'cross' },
       { view:'abandono', titulo:'Abandono de pedidos', tela:'abandono' },
       { view:'ressuprimento', titulo:'Ressuprimento - Cross', tela:'ressuprimento' },
-      { view:'vendasabertas', titulo:'Vendas a enviar', tela:'vendas_abertas', telas:['vendas_abertas', 'vendas_trat'] },
+      { view:'vendasabertas', titulo:'Pendências de Envio', tela:'vendas_abertas', telas:['vendas_abertas', 'vendas_trat'] },
       { view:'estoque', titulo:'Gestão - Estoque', tela:'estoque' },
       { view:'transf', titulo:'Gestão - Transferências', tela:'transf' },
       { view:'ean', titulo:'Pesquisa EAN', tela:'pesq_ean' },
