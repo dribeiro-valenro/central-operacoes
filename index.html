@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261227-b';
+const VERSAO_PORTAL = '20261227-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13411,7 +13411,7 @@ const CSS_EST = `
   .es-top .velho{color:#a11d1d;font-weight:700}
   .es-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:10px}
   .es-k{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px} .es-k span{display:block;font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
-  button.es-k{text-align:left;font:inherit;cursor:pointer} button.es-k:hover{border-color:#02285a} .es-k b{display:block;font-size:22px;color:#02285a;margin:1px 0} .es-k small{color:var(--mute);font-size:12px} .es-k.alerta b{color:#a11d1d}
+  button.es-k{text-align:left;font:inherit;cursor:pointer} .es-k .es-kp{display:block;font-style:normal;font-weight:700;font-size:13px;color:#02285a;margin:0 0 2px} button.es-k:hover{border-color:#02285a} .es-k b{display:block;font-size:22px;color:#02285a;margin:1px 0} .es-k small{color:var(--mute);font-size:12px} .es-k.alerta b{color:#a11d1d}
   .es-bl{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
   .es-bl button{flex:0 0 auto;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px;color:#3c4a5e;min-width:118px}
   .es-bl button b{display:block;font-size:15px;color:#02285a} .es-bl button.on{border-color:#02285a;box-shadow:inset 0 0 0 1px #02285a;background:#f3f6fb}
@@ -13588,8 +13588,11 @@ function enderecosEST(D){
 function renderEST(){
   const $c = document.getElementById('es'), D = state.estDados, s = state.est; if (!$c || !D) return;
   const E = enderecosEST(D), PRall = prediosEST(E), PR = PRall.filter(x => !x.inativo), inat = PRall.length - PR.length;
-  const invN = n => PR.filter(x => x.inv && diasEST(x.inv.em) <= n).length, inv10 = invN(10), inv20 = invN(20), inv30 = invN(30), mais30 = PR.filter(x => x.inv && diasEST(x.inv.em) > 30).length;
-  const nunca = PR.filter(x => !x.inv).length, neg = E.filter(x => x.neg).length;
+  // 27/12: cada cartão mostra também os pares que estão nesses prédios (saldo atual do Seenc)
+  const parDe = L => L.reduce((t, x) => t + (Number(x.pares) || 0), 0);
+  const invL = n => PR.filter(x => x.inv && diasEST(x.inv.em) <= n), m30L = PR.filter(x => x.inv && diasEST(x.inv.em) > 30), nuL = PR.filter(x => !x.inv);
+  const inv10 = invL(10).length, inv20 = invL(20).length, inv30 = invL(30).length, mais30 = m30L.length, nunca = nuL.length, neg = E.filter(x => x.neg).length;
+  const parTot = parDe(PR), parTxt = L => { const p = parDe(L); return `<em class="es-kp">${fmtN(p)} pares · ${pct(p, parTot)}%</em>`; };
   const pares = D.totais.reduce((t, x) => t + (Number(x.pares) || 0), 0), skus = D.totais.reduce((t, x) => t + (Number(x.skus) || 0), 0);
   const horas = em => (Date.now() - new Date(em)) / 3.6e6;
   const blocos = [...new Set(E.map(x => x.bloco))].sort((a, b) => (a === '' ? 999 : +a) - (b === '' ? 999 : +b));
@@ -13604,10 +13607,10 @@ function renderEST(){
       <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min), em "Inventários + estoque (robô)" para trazer também as contagens de hoje (10 a 20 min), ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
-      <div class="es-k"><span>Prédios ativos</span><b>${fmtN(PR.length)}</b><small>${fmtN(PR.filter(x => x.pares).length)} com saldo · ${fmtN(PR.filter(x => !x.pares).length)} vazio(s) · ${fmtN(blocos.length)} bloco(s)${inat ? ` · <b>${fmtN(inat)} inativo(s)</b> fora do %` : ''}</small></div>
-      ${[[10, inv10], [20, inv20], [30, inv30]].map(([n, v]) => `<button class="es-k lk" data-kinv="${n}" title="Ver na guia Endereços"><span>Inventariados em ${n} dias</span><b>${fmtN(v)}</b><small>${pct(v, PR.length)}% de ${fmtN(PR.length)} prédios${n === 30 ? ` ${baseInvEST(D)}` : ''}</small></button>`).join('')}
-      <button class="es-k lk ${mais30 ? 'alerta' : ''}" data-kinv="m30i" title="Ver na guia Endereços"><span>Inventário há mais de 30 dias</span><b>${fmtN(mais30)}</b><small>${pct(mais30, PR.length)}% · já inventariados, mas há +30 dias</small></button>
-      <button class="es-k lk ${nunca ? 'alerta' : ''}" data-kinv="nunca" title="Ver na guia Endereços"><span>Nunca inventariados</span><b>${fmtN(nunca)}</b><small>${pct(nunca, PR.length)}% · sem ficha registrada no portal</small></button>
+      <div class="es-k"><span>Prédios ativos</span><b>${fmtN(PR.length)}</b><em class="es-kp">${fmtN(parTot)} pares</em><small>${fmtN(PR.filter(x => x.pares).length)} com saldo · ${fmtN(PR.filter(x => !x.pares).length)} vazio(s) · ${fmtN(blocos.length)} bloco(s)${inat ? ` · <b>${fmtN(inat)} inativo(s)</b> fora do %` : ''}</small></div>
+      ${[[10, inv10], [20, inv20], [30, inv30]].map(([n, v]) => `<button class="es-k lk" data-kinv="${n}" title="Ver na guia Endereços"><span>Inventariados em ${n} dias</span><b>${fmtN(v)}</b>${parTxt(invL(n))}<small>${pct(v, PR.length)}% de ${fmtN(PR.length)} prédios${n === 30 ? ` ${baseInvEST(D)}` : ''}</small></button>`).join('')}
+      <button class="es-k lk ${mais30 ? 'alerta' : ''}" data-kinv="m30i" title="Ver na guia Endereços"><span>Inventário há mais de 30 dias</span><b>${fmtN(mais30)}</b>${parTxt(m30L)}<small>${pct(mais30, PR.length)}% · já inventariados, mas há +30 dias</small></button>
+      <button class="es-k lk ${nunca ? 'alerta' : ''}" data-kinv="nunca" title="Ver na guia Endereços"><span>Nunca inventariados</span><b>${fmtN(nunca)}</b>${parTxt(nuL)}<small>${pct(nunca, PR.length)}% · sem ficha registrada no portal</small></button>
       ${neg ? `<div class="es-k alerta"><span>Saldo negativo</span><b>${fmtN(neg)}</b><small>endereço(s) com SKU negativo: corrigir no Seenc</small></div>` : ''}</div>
     <div class="es-bl">${blocos.map(b => { const L = PR.filter(x => x.bloco === b), p = L.reduce((t, x) => t + x.pares, 0), c = L.filter(x => x.inv && diasEST(x.inv.em) <= 30).length;
       return `<button data-bl="${b}" class="${s.bloco === b && s.aba === 'enderecos' ? 'on' : ''}" title="${pct(c, L.length)}% inventariado em 30 dias">${b === '' ? 'Sem bloco' : `Bloco ${b}`}<b>${fmtN(p)} pares</b>${fmtN(L.length)} prédio(s) · ${pct(c, L.length)}% inv.<span class="cob"><i style="width:${pct(c, L.length)}%"></i></span></button>`; }).join('')}</div>
