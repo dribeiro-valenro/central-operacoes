@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261223-e';
+const VERSAO_PORTAL = '20261227-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13411,7 +13411,7 @@ const CSS_EST = `
   .es-top .velho{color:#a11d1d;font-weight:700}
   .es-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:10px}
   .es-k{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px} .es-k span{display:block;font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
-  .es-k b{display:block;font-size:22px;color:#02285a;margin:1px 0} .es-k small{color:var(--mute);font-size:12px} .es-k.alerta b{color:#a11d1d}
+  button.es-k{text-align:left;font:inherit;cursor:pointer} button.es-k:hover{border-color:#02285a} .es-k b{display:block;font-size:22px;color:#02285a;margin:1px 0} .es-k small{color:var(--mute);font-size:12px} .es-k.alerta b{color:#a11d1d}
   .es-bl{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
   .es-bl button{flex:0 0 auto;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px;color:#3c4a5e;min-width:118px}
   .es-bl button b{display:block;font-size:15px;color:#02285a} .es-bl button.on{border-color:#02285a;box-shadow:inset 0 0 0 1px #02285a;background:#f3f6fb}
@@ -13576,16 +13576,20 @@ async function carregarEST(){
   catch (e) { if (e instanceof SemSessao) throw e; const c = document.getElementById('es'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
 }
 // endereços (um endereço físico pode ter mais de uma loja)
+// 27/12: prédio INATIVO no cadastro do Seenc (todos os endereços inativos): aparece, mas fica fora do % de inventário
+const inativoEST = (D, x) => { const I = D.predios_inativos || []; if (!I.length) return false; const p = String(x.pos).replace(/-A\d+$/, ''); return x.lojas.some(l => I.includes(`${l}|${p}`)); };
 function enderecosEST(D){
   const M = new Map();
   for (const e of D.enderecos) { const x = M.get(e.pos) || { pos:e.pos, lojas:[], pares:0, skus:0, neg:0, ...partesPosPk(e.pos) }; x.lojas.push(e.loja); x.pares += Number(e.pares) || 0; x.skus += Number(e.skus) || 0; x.neg += Number(e.negativos) || 0; M.set(e.pos, x); }
   // vale o inventário mais recente do endereço ou do prédio inteiro (prédio inventariado vazio é registrado sem andar)
   const invDe = pos => { const a = D.inventarios[pos], b = D.inventarios[String(pos).replace(/-A\d+$/, '')]; return !a ? b || null : !b || a.em >= b.em ? a : b; };
-  return [...M.values()].map(x => ({ ...x, inv:invDe(x.pos) })).sort((a, b) => cmpEnd(a.pos, b.pos));
+  return [...M.values()].map(x => ({ ...x, inv:invDe(x.pos), inativo:inativoEST(D, x) })).sort((a, b) => cmpEnd(a.pos, b.pos));
 }
 function renderEST(){
   const $c = document.getElementById('es'), D = state.estDados, s = state.est; if (!$c || !D) return;
-  const E = enderecosEST(D), PR = prediosEST(E), inv30 = PR.filter(x => x.inv && diasEST(x.inv.em) <= 30).length, nunca = PR.filter(x => !x.inv).length, neg = E.filter(x => x.neg).length;
+  const E = enderecosEST(D), PRall = prediosEST(E), PR = PRall.filter(x => !x.inativo), inat = PRall.length - PR.length;
+  const invN = n => PR.filter(x => x.inv && diasEST(x.inv.em) <= n).length, inv10 = invN(10), inv20 = invN(20), inv30 = invN(30), mais30 = PR.filter(x => x.inv && diasEST(x.inv.em) > 30).length;
+  const nunca = PR.filter(x => !x.inv).length, neg = E.filter(x => x.neg).length;
   const pares = D.totais.reduce((t, x) => t + (Number(x.pares) || 0), 0), skus = D.totais.reduce((t, x) => t + (Number(x.skus) || 0), 0);
   const horas = em => (Date.now() - new Date(em)) / 3.6e6;
   const blocos = [...new Set(E.map(x => x.bloco))].sort((a, b) => (a === '' ? 999 : +a) - (b === '' ? 999 : +b));
@@ -13600,9 +13604,10 @@ function renderEST(){
       <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min), em "Inventários + estoque (robô)" para trazer também as contagens de hoje (10 a 20 min), ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
       <div class="es-k"><span>Pares em estoque</span><b>${fmtN(pares)}</b><small>${fmtN(skus)} SKU(s)${D.lojas.length > 1 ? ' (somando as lojas)' : ''}</small></div>
-      <div class="es-k"><span>Prédios</span><b>${fmtN(PR.length)}</b><small>${fmtN(PR.filter(x => x.pares).length)} com saldo · ${fmtN(PR.filter(x => !x.pares).length)} vazio(s) · ${fmtN(blocos.length)} bloco(s)</small></div>
-      <div class="es-k"><span>Inventariados em 30 dias</span><b>${fmtN(inv30)}</b><small>${pct(inv30, PR.length)}% de ${fmtN(PR.length)} prédios ${baseInvEST(D)}</small></div>
-      <div class="es-k ${nunca ? 'alerta' : ''}"><span>Nunca inventariados</span><b>${fmtN(nunca)}</b><small>sem ficha registrada no portal</small></div>
+      <div class="es-k"><span>Prédios ativos</span><b>${fmtN(PR.length)}</b><small>${fmtN(PR.filter(x => x.pares).length)} com saldo · ${fmtN(PR.filter(x => !x.pares).length)} vazio(s) · ${fmtN(blocos.length)} bloco(s)${inat ? ` · <b>${fmtN(inat)} inativo(s)</b> fora do %` : ''}</small></div>
+      ${[[10, inv10], [20, inv20], [30, inv30]].map(([n, v]) => `<button class="es-k lk" data-kinv="${n}" title="Ver na guia Endereços"><span>Inventariados em ${n} dias</span><b>${fmtN(v)}</b><small>${pct(v, PR.length)}% de ${fmtN(PR.length)} prédios${n === 30 ? ` ${baseInvEST(D)}` : ''}</small></button>`).join('')}
+      <button class="es-k lk ${mais30 ? 'alerta' : ''}" data-kinv="m30i" title="Ver na guia Endereços"><span>Inventário há mais de 30 dias</span><b>${fmtN(mais30)}</b><small>${pct(mais30, PR.length)}% · já inventariados, mas há +30 dias</small></button>
+      <button class="es-k lk ${nunca ? 'alerta' : ''}" data-kinv="nunca" title="Ver na guia Endereços"><span>Nunca inventariados</span><b>${fmtN(nunca)}</b><small>${pct(nunca, PR.length)}% · sem ficha registrada no portal</small></button>
       ${neg ? `<div class="es-k alerta"><span>Saldo negativo</span><b>${fmtN(neg)}</b><small>endereço(s) com SKU negativo: corrigir no Seenc</small></div>` : ''}</div>
     <div class="es-bl">${blocos.map(b => { const L = PR.filter(x => x.bloco === b), p = L.reduce((t, x) => t + x.pares, 0), c = L.filter(x => x.inv && diasEST(x.inv.em) <= 30).length;
       return `<button data-bl="${b}" class="${s.bloco === b && s.aba === 'enderecos' ? 'on' : ''}" title="${pct(c, L.length)}% inventariado em 30 dias">${b === '' ? 'Sem bloco' : `Bloco ${b}`}<b>${fmtN(p)} pares</b>${fmtN(L.length)} prédio(s) · ${pct(c, L.length)}% inv.<span class="cob"><i style="width:${pct(c, L.length)}%"></i></span></button>`; }).join('')}</div>
@@ -13617,6 +13622,7 @@ function renderEST(){
   marcaRoboUI();
   $c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.bloco = s.bloco === b.dataset.bl ? '' : b.dataset.bl; s.rua = ''; renderEST(); });
   $c.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { s.aba = b.dataset.ab; renderEST(); });
+  $c.querySelectorAll('[data-kinv]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.nivel = 'predio'; s.inv = b.dataset.kinv; s.sitEnd = ''; renderEST(); });
   if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
   barraSelEST();
 }
@@ -13762,13 +13768,16 @@ async function arquivoEstoqueEST(){
   inp.click();
 }
 function filtroInvEST(x, f){ const d = x.inv ? diasEST(x.inv.em) : null;
-  return !f || (f === 'nunca' && !x.inv) || (f === '30' && x.inv && d <= 30) || (f === 'm30' && (!x.inv || d > 30)) || (f === 'm90' && (!x.inv || d > 90)); }
+  return !f || (f === 'nunca' && !x.inv) || (['10', '20', '30'].includes(f) && x.inv && d <= +f) || (f === 'm30' && (!x.inv || d > 30)) || (f === 'm30i' && x.inv && d > 30) || (f === 'm90' && (!x.inv || d > 90)); }
+// 27/12: saldo (com saldo / vazios) e situação no cadastro (ativos / inativos)
+const filtroSaldoEST = (x, f) => !f || (f === 'vazio' ? !x.pares : x.pares > 0);
+const filtroSitEST = (x, f) => f === 'todos' || (f === 'inativo' ? x.inativo : !x.inativo);
 // junta os andares de cada prédio; o inventário do prédio é o mais antigo dos andares (nenhum se algum andar nunca foi)
 function prediosEST(E){
   const M = new Map();
   for (const x of E) { const k = predioEST(x.pos), g = M.get(k) || { pos:k, posicoes:[], lojas:[], pares:0, skus:0, neg:0, invs:[], ...partesPosPk(k) };
-    g.posicoes.push(x.pos); x.lojas.forEach(l => { if (!g.lojas.includes(l)) g.lojas.push(l); }); g.pares += x.pares; g.skus += x.skus; g.neg += x.neg; g.invs.push(x.inv); M.set(k, g); }
-  return [...M.values()].map(g => ({ ...g, inv:g.invs.some(i => !i) ? null : g.invs.reduce((a, i) => !a || i.em < a.em ? i : a, null), parcial:g.invs.some(i => i) && g.invs.some(i => !i) })).sort((a, b) => cmpEnd(a.pos, b.pos));
+    g.posicoes.push(x.pos); x.lojas.forEach(l => { if (!g.lojas.includes(l)) g.lojas.push(l); }); g.pares += x.pares; g.skus += x.skus; g.neg += x.neg; g.invs.push(x.inv); g.inativos = (g.inativos || 0) + (x.inativo ? 1 : 0); M.set(k, g); }
+  return [...M.values()].map(g => ({ ...g, inativo:g.inativos === g.posicoes.length, inv:g.invs.some(i => !i) ? null : g.invs.reduce((a, i) => !a || i.em < a.em ? i : a, null), parcial:g.invs.some(i => i) && g.invs.some(i => !i) })).sort((a, b) => cmpEnd(a.pos, b.pos));
 }
 function corpoEnderecosEST(E){
   const s = state.est, $b = document.getElementById('es-corpo'); s.nivel ||= 'predio';
@@ -13776,23 +13785,26 @@ function corpoEnderecosEST(E){
   const ruas = [...new Set(B.filter(x => !s.bloco || x.bloco === s.bloco).map(x => x.rua))].sort((a, b) => +a - +b);
   if (s.rua && !ruas.includes(s.rua)) s.rua = '';
   const f = semAcento(s.filtro || '').toUpperCase();
-  const L = B.filter(x => (!s.bloco || x.bloco === s.bloco) && (!s.rua || x.rua === s.rua) && filtroInvEST(x, s.inv) && (!f || x.pos.includes(f)));
+  const L = B.filter(x => (!s.bloco || x.bloco === s.bloco) && (!s.rua || x.rua === s.rua) && filtroInvEST(x, s.inv) && filtroSaldoEST(x, s.saldoEnd) && filtroSitEST(x, s.sitEnd || 'ativo') && (!f || x.pos.includes(f)));
+  const nInat = B.filter(x => x.inativo).length;
   const posDe = x => x.posicoes || [x.pos], marcado = x => posDe(x).every(p => s.sel.has(p));
   const lim = 1500, todosSel = L.length && L.every(marcado);
   $b.innerHTML = `<div class="es-f">
       <span class="is-chips">${[['predio', 'Por prédio'], ['endereco', 'Por andar']].map(([k, t]) => `<button class="is-chip ${s.nivel === k ? 'on' : ''}" data-nv="${k}">${t}</button>`).join('')}</span>
       <select id="es-bloco"><option value="">Todos os blocos</option>${[...new Set(E.map(x => x.bloco))].sort((a, b) => +a - +b).map(b => `<option value="${b}" ${s.bloco === b ? 'selected' : ''}>${b === '' ? 'Sem bloco' : `Bloco ${b}`}</option>`).join('')}</select>
       <select id="es-rua"><option value="">Todas as ruas</option>${ruas.map(r => `<option value="${r}" ${s.rua === r ? 'selected' : ''}>${r === '' ? 'Sem rua' : `Rua ${r}`}</option>`).join('')}</select>
-      <select id="es-inv">${[['', 'Inventário: todos'], ['nunca', 'Nunca inventariados'], ['m30', 'Sem inventário há +30 dias'], ['m90', 'Sem inventário há +90 dias'], ['30', 'Inventariados em 30 dias']].map(([k, t]) => `<option value="${k}" ${s.inv === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="es-saldo">${[['', 'Saldo: todos'], ['com', 'Com saldo'], ['vazio', 'Vazios']].map(([k, t]) => `<option value="${k}" ${(s.saldoEnd || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="es-sit">${[['ativo', 'Ativos'], ['inativo', `Inativos (${fmtN(nInat)})`], ['todos', 'Ativos e inativos']].map(([k, t]) => `<option value="${k}" ${(s.sitEnd || 'ativo') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="es-inv">${[['', 'Inventário: todos'], ['10', 'Inventariados em 10 dias'], ['20', 'Inventariados em 20 dias'], ['30', 'Inventariados em 30 dias'], ['m30i', 'Inventariados há +30 dias'], ['nunca', 'Nunca inventariados'], ['m30', 'Sem inventário há +30 dias (inclui nunca)'], ['m90', 'Sem inventário há +90 dias']].map(([k, t]) => `<option value="${k}" ${s.inv === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <input id="es-filtro" placeholder="Filtrar (ex.: RUA3-P5)" value="${esc(s.filtro || '')}" style="width:180px">
       <span class="info">${fmtN(L.length)} ${porPredio ? 'prédio(s)' : 'endereço(s)'} · ${fmtN(L.reduce((t, x) => t + x.pares, 0))} pares</span><span style="flex:1"></span>${botoesExp('esn')}</div>
     ${L.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th><input type="checkbox" id="es-todos" ${todosSel ? 'checked' : ''} title="Selecionar tudo o que está no filtro"></th><th>${porPredio ? 'Prédio' : 'Endereço'}</th><th>Local</th>${porPredio ? '<th class="n">Andares</th>' : ''}<th>Loja</th><th class="n">SKUs</th><th class="n">Pares</th><th>Último inventário</th></tr></thead><tbody>
-      ${L.slice(0, lim).map((x, k) => `<tr class="lk" data-i="${k}"><td><input type="checkbox" data-ck="${k}" ${marcado(x) ? 'checked' : ''}></td><td class="end"><b>${esc(curtoEnd(x.pos))}</b></td><td>${esc(descEnd(x.pos))}</td>
+      ${L.slice(0, lim).map((x, k) => `<tr class="lk" data-i="${k}"><td><input type="checkbox" data-ck="${k}" ${marcado(x) ? 'checked' : ''}></td><td class="end"><b>${esc(curtoEnd(x.pos))}</b>${x.inativo ? ' <span class="es-inv nunca" title="Inativo no cadastro de endereços do Seenc: fora do % de inventário">inativo</span>' : !x.pares ? ' <span class="es-inv nunca" title="Sem saldo no Seenc">vazio</span>' : ''}</td><td>${esc(descEnd(x.pos))}</td>
         ${porPredio ? `<td class="n">${x.posicoes.length}</td>` : ''}<td>${x.lojas.map(tagLoja).join(' ')}</td><td class="n">${fmtN(x.skus)}</td><td class="n ${x.neg ? 'es-neg' : ''}">${fmtN(x.pares)}${x.neg ? ' ⚠' : ''}</td>
         <td>${tagInvEST(x.inv)}${x.parcial ? ' <span class="es-inv med" title="Algum andar já tem inventário, outro não">parcial</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div>${L.length > lim ? `<div class="info">Mostrando ${lim} de ${fmtN(L.length)}: filtre por bloco ou rua.</div>` : ''}` : '<div class="vazio" style="padding:16px">Nada neste filtro.</div>'}`;
   const re = () => corpoEnderecosEST(E);
-  ligaExp($b, 'esn', () => { const INV = { nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '30':'inventariados em 30 dias' };
+  ligaExp($b, 'esn', () => { const INV = { nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '10':'inventariados em 10 dias', '20':'inventariados em 20 dias', '30':'inventariados em 30 dias', m30i:'inventariados há +30 dias' };
     const lj = rotLojasEST(), hj = hojeBRT();
     return { nome:`enderecos_${porPredio ? 'predios' : 'andares'}${s.bloco ? '_BL' + s.bloco : ''}${s.rua ? '_RUA' + s.rua : ''}_${hj}`, titulo:`Estoque por ${porPredio ? 'prédio' : 'endereço (andar)'} — ${lj}`,
       sub:[s.bloco ? `Bloco ${s.bloco}` : 'todos os blocos', s.rua ? `Rua ${s.rua}` : '', INV[s.inv] || '', s.filtro ? `filtro "${s.filtro}"` : ''].filter(Boolean).join(' · '),
@@ -13804,6 +13816,8 @@ function corpoEnderecosEST(E){
   $b.querySelector('#es-bloco').onchange = e => { s.bloco = e.target.value; s.rua = ''; renderEST(); };
   $b.querySelector('#es-rua').onchange = e => { s.rua = e.target.value; re(); };
   $b.querySelector('#es-inv').onchange = e => { s.inv = e.target.value; re(); };
+  $b.querySelector('#es-saldo').onchange = e => { s.saldoEnd = e.target.value; re(); };
+  $b.querySelector('#es-sit').onchange = e => { s.sitEnd = e.target.value; re(); };
   const fi = $b.querySelector('#es-filtro'); fi.oninput = () => { s.filtro = fi.value; clearTimeout(s.tf); s.tf = setTimeout(() => { re(); const n = document.getElementById('es-filtro'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
   const td = $b.querySelector('#es-todos'); if (td) td.onchange = () => { L.forEach(x => posDe(x).forEach(p => td.checked ? s.sel.add(p) : s.sel.delete(p))); re(); barraSelEST(); };
   $b.querySelectorAll('[data-ck]').forEach(c => { c.onclick = ev => ev.stopPropagation(); c.onchange = () => { posDe(L[+c.dataset.ck]).forEach(p => c.checked ? s.sel.add(p) : s.sel.delete(p)); barraSelEST(); }; });
@@ -13877,8 +13891,8 @@ function corpoAvaliacaoEST(){
   $b.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { s.avNivel = b.dataset.nv; $b.querySelectorAll('[data-nv]').forEach(x => x.classList.toggle('on', x === b)); re(); });
   $b.querySelector('#av-q').oninput = e => { s.avQ = e.target.value; clearTimeout(s.avT); s.avT = setTimeout(re, 250); };
   ligaExp($b, 'av', () => { const L = linhasAvEST(); return { nome:`avaliacao_produtos_${s.avNivel}_${s.avR?.de}_${s.avR?.ate}`, titulo:`Avaliação de produtos (${s.avNivel === 'pai' ? 'SKU pai' : 'SKU filho'}) — ${rotLojasEST()}`, sub:`${dataBR(s.avR?.de)} a ${dataBR(s.avR?.ate)} · alerta: sem venda há mais de ${s.avX} dias`,
-    cab:['SKU', 'Produto', 'Saldo', 'Entradas', 'Vendas', 'Envio Full', 'Venda/dia', 'Cobertura (dias)', 'Última venda', 'Dias sem venda', 'Alerta'], num:[2, 3, 4, 5, 6, 7, 9], larg:[1.6, 2.4, .6, .7, .6, .7, .7, .8, .9, .8, 1.2],
-    linhas:L.map(x => [x.sku, x.produto, x.saldo, x.entradas, x.vendas, x.full, Math.round(x.vdia * 100) / 100, x.cob == null ? '' : Math.round(x.cob), x.ult ? dataBR(x.ult) : 'sem venda no histórico', x.dsv ?? '', ALERTAS_AV[x.al]?.t || '']) }; });
+    cab:['SKU', 'Produto', 'Saldo', 'Entradas', 'Vendas', 'Envio Full', 'Venda/dia', 'Cobertura (dias)', 'Última venda', 'Dias sem venda', 'Último inventário', 'Alerta'], num:[2, 3, 4, 5, 6, 7, 9], larg:[1.5, 2.2, .6, .7, .6, .7, .7, .8, .9, .8, .9, 1.1],
+    linhas:L.map(x => [x.sku, x.produto, x.saldo, x.entradas, x.vendas, x.full, Math.round(x.vdia * 100) / 100, x.cob == null ? '' : Math.round(x.cob), x.ult ? dataBR(x.ult) : 'sem venda no histórico', x.dsv ?? '', x.ultInv ? dataBR(x.ultInv) : 'sem inventário', ALERTAS_AV[x.al]?.t || '']) }; });
   if (s.avR && s.avR.per === s.avPer && s.avR.loja === s.loja) return desenhaAvaliacaoEST();
   const h = hojeBRT(), de = addDias(h, -(+s.avPer - 1));
   apiEST(`/estoque/avaliacao?loja=${encodeURIComponent(s.loja)}&de=${de}&ate=${h}`).then(r => { s.avR = { ...r, per:s.avPer, loja:s.loja }; if (s.aba === 'avaliacao') desenhaAvaliacaoEST(); })
@@ -13890,9 +13904,11 @@ function linhasAvEST(){
   const s = state.est, R = s.avR; if (!R) return [];
   const dias = Math.max(1, difDiasJS(R.de, R.ate) + 1), X = s.avX, q = semAcento(s.avQ || '').toUpperCase().trim();
   const M = new Map();
-  for (const [sku, , produto, saldo, entradas, vendas, full, ult, , ultEnt, priEnt] of R.skus) {
+  for (const [sku, , produto, saldo, entradas, vendas, full, ult, , ultEnt, priEnt, ultInv] of R.skus) {
     const k = s.avNivel === 'pai' ? partesSkuEST(sku).pai : sku;
-    const x = M.get(k) || M.set(k, { sku:k, produto:'', saldo:0, entradas:0, vendas:0, full:0, ult:null, ultEnt:null, priEnt:null, filhos:0 }).get(k);
+    const x = M.get(k) || M.set(k, { sku:k, produto:'', saldo:0, entradas:0, vendas:0, full:0, ult:null, ultEnt:null, priEnt:null, filhos:0, ultInv:undefined }).get(k);
+    // 27/12: último inventário no Seenc. No SKU pai vale o da variação contada há MAIS tempo (nunca contada = sem inventário)
+    x.ultInv = x.ultInv === undefined ? (ultInv || null) : (!x.ultInv || !ultInv ? null : (ultInv < x.ultInv ? ultInv : x.ultInv));
     x.produto ||= produto; x.saldo += saldo; x.entradas += entradas; x.vendas += vendas; x.full += full; x.filhos++;
     if (ult && (!x.ult || ult > x.ult)) x.ult = ult; if (ultEnt && (!x.ultEnt || ultEnt > x.ultEnt)) x.ultEnt = ultEnt; if (priEnt && (!x.priEnt || priEnt < x.priEnt)) x.priEnt = priEnt;
   }
@@ -13923,11 +13939,12 @@ function desenhaAvaliacaoEST(){
       <div class="av-ag">${ag.map(x => `<div><span>${x.t}</span><i style="width:${(x.p / maxAg * 100).toFixed(1)}%;background:${x.t.startsWith('mais') ? '#c62828' : x.t.startsWith('61') ? '#c48a00' : '#0b4fa8'}"></i><b>${fmtN(x.p)}</b></div>`).join('')}</div></div>
     <div class="is-chips" style="margin-bottom:8px">${chip('', 'Todos', L.length)}${chip('parado', ALERTAS_AV.parado.t, cnt.parado)}${chip('ruptura', ALERTAS_AV.ruptura.t, cnt.ruptura)}${chip('zerado', ALERTAS_AV.zerado.t, cnt.zerado)}${chip('encalhe', ALERTAS_AV.encalhe.t, cnt.encalhe)}</div>
     <div id="av-det"></div>
-    <div class="es-wrap"><table class="es-tab av-tab"><thead><tr><th>${s.avNivel === 'pai' ? 'SKU pai' : 'SKU'}</th><th>Produto</th><th class="n">Saldo</th><th class="n">Entradas</th><th class="n">Vendas</th><th class="n">Envio Full</th><th class="n">Venda/dia</th><th class="n">Cobertura</th><th>Última venda</th><th class="n">Dias sem venda</th><th>Alerta</th></tr></thead><tbody>
+    <div class="es-wrap"><table class="es-tab av-tab"><thead><tr><th>${s.avNivel === 'pai' ? 'SKU pai' : 'SKU'}</th><th>Produto</th><th class="n">Saldo</th><th class="n">Entradas</th><th class="n">Vendas</th><th class="n">Envio Full</th><th class="n">Venda/dia</th><th class="n">Cobertura</th><th>Última venda</th><th class="n">Dias sem venda</th><th>Último inventário</th><th>Alerta</th></tr></thead><tbody>
       ${F.slice(0, 600).map(x => `<tr class="lk" data-av="${esc(x.sku)}"><td><b>${esc(x.sku)}</b>${s.avNivel === 'pai' ? ` <span class="info">${x.filhos} var.</span>` : ''}</td><td>${esc((x.produto || '').slice(0, 44))}</td>
         <td class="n"><b>${fmtN(x.saldo)}</b></td><td class="n">${fmtN(x.entradas)}</td><td class="n">${fmtN(x.vendas)}</td><td class="n">${x.full ? fmtN(x.full) : '–'}</td><td class="n">${x.vdia ? x.vdia.toLocaleString('pt-BR', { maximumFractionDigits:1 }) : '–'}</td>
         <td class="n">${x.cob == null ? '–' : x.cob > 999 ? '999+' : `${fmtN(Math.round(x.cob))} d`}</td><td>${x.ult ? dataBR(x.ult) : '<span class="info">sem venda no histórico</span>'}</td><td class="n">${x.ult ? fmtN(x.dsv) : `>${fmtN(x.dsv)}`}</td>
-        <td>${ALERTAS_AV[x.al].t ? `<span class="av-al" style="--c:${ALERTAS_AV[x.al].c}" title="${esc(ALERTAS_AV[x.al].d)}">${ALERTAS_AV[x.al].t}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="vazio">Nada neste filtro.</td></tr>'}
+        <td>${x.ultInv ? `${dataBR(x.ultInv)} <span class="info">(${fmtN(difDiasJS(x.ultInv, R.hoje))} d)</span>` : `<span class="info">${R.skus.length && R.skus[0].length > 11 ? 'sem inventário no Seenc' : '–'}</span>`}</td>
+        <td>${ALERTAS_AV[x.al].t ? `<span class="av-al" style="--c:${ALERTAS_AV[x.al].c}" title="${esc(ALERTAS_AV[x.al].d)}">${ALERTAS_AV[x.al].t}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="vazio">Nada neste filtro.</td></tr>'}
     </tbody></table></div>${F.length > 600 ? `<div class="info">Mostrando 600 de ${fmtN(F.length)}. Baixe em Excel para ver todos.</div>` : ''}
     <div class="info" style="margin-top:8px">Vendas = separações de venda no Seenc (Cross e sem canal) no período; Envio Full = separações para o Full (saem do estoque mas não são venda). Entradas = alocações no Seenc (só dos usuários ativos na lista do robô). Cobertura = saldo ÷ venda média por dia. Histórico de separação desde ${R.dados_desde ? dataBR(R.dados_desde) : '–'}. Clique numa linha para ver a curva.</div>`;
   $c.querySelectorAll('[data-af]').forEach(b => b.onclick = () => { s.avF = b.dataset.af; desenhaAvaliacaoEST(); });
@@ -14148,10 +14165,17 @@ function imprimirEtiquetasInvEST(W, H, tit, sub, folhas){
 }
 async function corpoInventariosEST(){
   const s = state.est, $b = document.getElementById('es-corpo'); s.ide ||= addDias(hojeBRT(), -30); s.iate ||= hojeBRT();
-  $b.innerHTML = `<div class="es-f"><label class="info">Inventário de <input type="date" id="iv-de" value="${s.ide}"></label><label class="info">até <input type="date" id="iv-ate" value="${s.iate}"></label>
+  // 27/12: atalhos de período (10/20/30 dias e mais de 30) e filtro de prédio vazio / inativo
+  const hj = hojeBRT(), RG = { '10':[addDias(hj, -10), hj], '20':[addDias(hj, -20), hj], '30':[addDias(hj, -30), hj], 'm30':['2026-01-01', addDias(hj, -31)] };
+  const rgAt = Object.keys(RG).find(k => RG[k][0] === s.ide && RG[k][1] === s.iate) || '';
+  $b.innerHTML = `<div class="es-f"><span class="is-chips">${[['10', '10 dias'], ['20', '20 dias'], ['30', '30 dias'], ['m30', 'Mais de 30 dias']].map(([k, r]) => `<button class="is-chip ${rgAt === k ? 'on' : ''}" data-ivr="${k}">${r}</button>`).join('')}</span>
+      <label class="info">Inventário de <input type="date" id="iv-de" value="${s.ide}"></label><label class="info">até <input type="date" id="iv-ate" value="${s.iate}"></label>
+      <select id="iv-pv">${[['', 'Prédios: todos'], ['vazio', 'Só prédios vazios agora'], ['com', 'Só prédios com saldo'], ['inativo', 'Só prédios inativos']].map(([k, r]) => `<option value="${k}" ${(s.ipv || '') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <select id="iv-bl"></select><select id="iv-pes"></select><input id="iv-f" placeholder="Filtrar endereço (ex.: RUA3-P5)" value="${esc(s.ifl || '')}" style="width:190px">${botoesExp('iv')}<span style="flex:1"></span>${pode('estoque', 'editar') ? '<button class="btn" id="iv-imp" title="Cria as fichas dos prédios/andares contados e finalizados no Seenc no período (o robô já faz isso sozinho a cada carga). Não duplica o que já está registrado.">🤖 Importar do Seenc</button>' : ''}<button class="btn" id="iv-etq" title="Cartões para plastificar e escrever a data e o nome com canetão (Bloco 4)">🏷 Etiquetas reutilizáveis</button></div><div id="iv"><div class="carregando">Carregando…</div></div>`;
   const ir = () => { s.ide = $b.querySelector('#iv-de').value || s.ide; s.iate = $b.querySelector('#iv-ate').value || s.iate; corpoInventariosEST(); };
-  $b.querySelector('#iv-de').onchange = ir; $b.querySelector('#iv-ate').onchange = ir; $b.querySelector('#iv-etq').onclick = etiquetasInvEST;
+  $b.querySelector('#iv-de').onchange = ir; $b.querySelector('#iv-ate').onchange = ir;
+  $b.querySelectorAll('[data-ivr]').forEach(x => x.onclick = () => { [s.ide, s.iate] = RG[x.dataset.ivr]; corpoInventariosEST(); });
+  $b.querySelector('#iv-pv').onchange = e => { s.ipv = e.target.value; desenhaInventariosEST(); }; $b.querySelector('#iv-etq').onclick = etiquetasInvEST;
   const bi = $b.querySelector('#iv-imp'); if (bi) bi.onclick = async () => { bi.disabled = true; bi.textContent = 'Importando…';
     try { const r = await apiEST('/estoque/inventario/importar-seenc', { de:s.ide, ate:s.iate });
       avisar(r.importados ? `${fmtN(r.importados)} endereço(s) importado(s) do Seenc · ${fmtN(r.ja_tinha)} já estavam registrados` : `Nada novo: ${fmtN(r.ja_tinha)} contagem(ns) do Seenc já estavam registradas`); corpoInventariosEST(); }
@@ -14184,7 +14208,11 @@ function desenhaInventariosEST(){
   const LS = lojasSelEST(), daLoja = x => !s.loja || s.loja === 'todas' || (x.dono ? LS.includes(x.dono) : (x.lojas || []).some(l => LS.includes(l)));
   const SC = R.seenc || {}, scSt = x => SC[x.id]?.st;
   const passaSC = x => !s.isc || (s.isc === 'div' ? ['pessoa', 'data', 'pendente'].includes(scSt(x)) : scSt(x) === s.isc);
-  const L0 = R.linhas.filter(x => daLoja(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
+  // prédio vazio / com saldo / inativo AGORA (estoque atual da tela), pelo prédio do endereço inventariado
+  const PRn = new Map(); if (s.ipv && state.estDados) for (const x of prediosEST(enderecosEST(state.estDados))) PRn.set(x.pos, x);
+  const passaPV = x => { if (!s.ipv) return true; const p = PRn.get(String(x.pos).replace(/-A\d+$/, '')); if (!p) return s.ipv === 'vazio';
+    return s.ipv === 'vazio' ? !p.pares && !p.inativo : s.ipv === 'com' ? p.pares > 0 : p.inativo; };
+  const L0 = R.linhas.filter(x => daLoja(x) && passaPV(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
   const L = L0.filter(passaSC), cntSC = {}; L0.forEach(x => { const st = scSt(x) || 'sem_carga'; cntSC[st] = (cntSC[st] || 0) + 1; });
   const soS = (R.so_seenc || []).filter(x => (!s.loja || s.loja === 'todas' || LS.includes(x.loja)) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!f || x.pos.includes(f)));
   // agrupa por lote (uma impressão) — o filtro de endereço/bloco mostra só as linhas que batem
