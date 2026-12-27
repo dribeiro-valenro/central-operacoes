@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261227-d';
+const VERSAO_PORTAL = '20261227-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13603,6 +13603,7 @@ function renderEST(){
         ${andando ? `<span class="es-inv med" title="Busca pela API em etapas; até terminar vale o estoque anterior">atualizando ${a.total ? `${fmtN(a.linhas)} de ${fmtN(a.total)}` : `${fmtN(a.linhas)} linhas`}</span>` : a?.status === 'erro' ? `<span class="es-inv vel" title="${esc(a.erro || '')}">última busca com erro</span>` : a?.erro_api ? `<span class="es-inv med" title="${esc(a.erro_api.erro || '')}">API falhou em ${quando(a.erro_api.em)} (passe o mouse)</span>` : ''}</span>`; }).join('')}
       <span style="flex:1"></span>
       ${ed ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="es-robo" title="Pede ao robô do Seenc o estoque por posição das 3 lojas (leva uns 2 a 5 min). A tela se atualiza sozinha quando o estoque novo chegar.">${s.roboEm && s.roboTipo === 'estoque' ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque (robô)'}</button><button class="btn" id="es-robo-inv" title="Pede ao robô os inventários feitos hoje no Seenc (viram fichas aqui sozinhos) e, logo depois, o estoque das 3 lojas. Leva uns 10 a 20 min.">${s.roboEm && s.roboTipo === 'inventario' ? `🤖 Robô buscando inventários… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Inventários + estoque (robô)'}</button><button class="btn pri" id="es-arq" title="CSV &quot;Estoque alocado por posição&quot; do Seenc: substitui o estoque da loja na hora">⇪ Estoque do Seenc</button>${pode('estoque', 'editar') ? `<button class="btn" id="es-robo-end" title="Pede ao robô os endereços cadastrados no Seenc (Cadastros › Endereços de estoque) das 3 lojas: base do % de inventário. Leva uns 5 a 10 min.">${s.roboEm && s.roboTipo === 'enderecos' ? `🤖 Robô buscando endereços… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Endereços cadastrados (robô)'}</button><button class="btn" id="es-arq-end" title="Arquivo da exportação de Endereços de estoque do Seenc (armazém Padrão nas 3 lojas)">⇪ Endereços do Seenc</button>` : ''}</span>` : ''}
+      ${invSeencTxtEST(D)}
       ${cadTxtEST(D)}
       <span class="info" style="flex-basis:100%">O robô do Seenc atualiza o estoque sozinho por volta das 6h e das 12h. Depois de um ajuste ou inventário, clique em "Atualizar estoque (robô)" (2 a 5 min), em "Inventários + estoque (robô)" para trazer também as contagens de hoje (10 a 20 min), ou suba o arquivo "Estoque alocado por posição" para valer na hora.</span></div>
     <div class="es-kpis">
@@ -13636,6 +13637,12 @@ function baseInvEST(D){
   if (!sem.length) return '(cadastro do Seenc, ativos)';
   if (!com.length) return '(com saldo + croqui do layout)';
   return `(${com.map(nomeLoja).join(', ')}: cadastro do Seenc · ${sem.map(nomeLoja).join(', ')}: saldo + croqui)`;
+}
+// 27/12: data da última carga dos inventários do Seenc pelo robô (o que entra em "Importar do Seenc" e na conferência)
+function invSeencTxtEST(D){
+  const C = D.inv_seenc, horas = em => (Date.now() - new Date(em)) / 3.6e6; if (!C) return '';
+  return `<span class="info" style="flex-basis:100%"><b>Inventários do Seenc (robô):</b> ${D.lojas.map(l => { const c = C.find(x => x.loja === l);
+    return `${tagLoja(l)} ${c ? `<span class="${horas(c.em) > 24 ? 'velho' : ''}" title="Contagens de inventário do Seenc trazidas pelo robô (até ${dataBR(c.ate)})">${quando(c.em)}${horas(c.em) > 24 ? ' (desatualizado)' : ''}</span>` : '<span class="velho">nunca trazido</span>'}`; }).join(' &nbsp; ')}</span>`;
 }
 function cadTxtEST(D){
   const C = D.cadastro || [], h = em => (Date.now() - new Date(em)) / 864e5;
