@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261227-c';
+const VERSAO_PORTAL = '20261227-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -11919,7 +11919,7 @@ const COL_PK = {
 const numPk = v => { const n = Number(String(v ?? '').trim().replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const chaveSkuPk = s => String(s || '').trim().toUpperCase();
 const partesPosPk = p => { const s = String(p || '').toUpperCase(), g = re => (s.match(re) || [])[1] || '';
-  return { ar:g(/AR(\d+)/), bloco:g(/BL(\d+)/), rua:g(/RUA(\d+)/), predio:g(/-P(\d+)/), andar:g(/-A(\d+)/) }; };
+  return { ar:g(/AR(\d+)/), bloco:g(/BL(\d+)/), rua:g(/RUA(\d+)/), predio:g(/-P(\d+)/), andar:g(/-AP?(\d+)/) }; };
 // marketplace pelo canal; sem canal, pelo prefixo da conta (MLB_, SHO_, SHN_...)
 const MKT_PREF_PK = { MLB:'Mercado Livre', SHO:'Shopee', SHN:'Shein', MGL:'Magalu', AMZ:'Amazon', TKT:'TikTok Shop' };
 const mktPk = (canal, conta) => canal || MKT_PREF_PK[String(conta || '').toUpperCase().split(/[_\s-]/)[0]] || (conta ? String(conta) : '(sem marketplace)');
@@ -13577,12 +13577,12 @@ async function carregarEST(){
 }
 // endereços (um endereço físico pode ter mais de uma loja)
 // 27/12: prédio INATIVO no cadastro do Seenc (todos os endereços inativos): aparece, mas fica fora do % de inventário
-const inativoEST = (D, x) => { const I = D.predios_inativos || []; if (!I.length) return false; const p = String(x.pos).replace(/-A\d+$/, ''); return x.lojas.some(l => I.includes(`${l}|${p}`)); };
+const inativoEST = (D, x) => { const I = D.predios_inativos || []; if (!I.length) return false; const p = String(x.pos).replace(/-AP?\d+$/, ''); return x.lojas.some(l => I.includes(`${l}|${p}`)); };
 function enderecosEST(D){
   const M = new Map();
   for (const e of D.enderecos) { const x = M.get(e.pos) || { pos:e.pos, lojas:[], pares:0, skus:0, neg:0, ...partesPosPk(e.pos) }; x.lojas.push(e.loja); x.pares += Number(e.pares) || 0; x.skus += Number(e.skus) || 0; x.neg += Number(e.negativos) || 0; M.set(e.pos, x); }
   // vale o inventário mais recente do endereço ou do prédio inteiro (prédio inventariado vazio é registrado sem andar)
-  const invDe = pos => { const a = D.inventarios[pos], b = D.inventarios[String(pos).replace(/-A\d+$/, '')]; return !a ? b || null : !b || a.em >= b.em ? a : b; };
+  const invDe = pos => { const a = D.inventarios[pos], b = D.inventarios[String(pos).replace(/-AP?\d+$/, '')]; return !a ? b || null : !b || a.em >= b.em ? a : b; };
   return [...M.values()].map(x => ({ ...x, inv:invDe(x.pos), inativo:inativoEST(D, x) })).sort((a, b) => cmpEnd(a.pos, b.pos));
 }
 function renderEST(){
@@ -13662,7 +13662,7 @@ function arquivoEnderecosEST(){
     try { await libExp('xlsx'); const wb = XLSX.read(await f.arrayBuffer(), { type:'array', raw:true }); L = lerEnderecosEST(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' }));
       const at = L.filter(x => !/inativ/i.test(x.status)), ar = {}; L.forEach(x => { const m = x.endereco.match(/^AR(\d+)/); if (m) ar[m[1]] = (ar[m[1]] || 0) + 1; });
       const arM = Object.entries(ar).sort((a, b) => b[1] - a[1])[0]?.[0]; if (arM === '2') q('#ee-lj').value = 'DIGOS';
-      q('#ee-prev').innerHTML = `<span><b>${fmtN(L.length)}</b> endereço(s) · <b>${fmtN(at.length)}</b> ativo(s) · ${fmtN(new Set(at.map(x => x.endereco.replace(/-A\d+$/, ''))).size)} prédio(s) · armazém AR${esc(arM || '?')}</span>`; q('#ee-ok').disabled = !L.length; }
+      q('#ee-prev').innerHTML = `<span><b>${fmtN(L.length)}</b> endereço(s) · <b>${fmtN(at.length)}</b> ativo(s) · ${fmtN(new Set(at.map(x => x.endereco.replace(/-AP?\d+$/, ''))).size)} prédio(s) · armazém AR${esc(arM || '?')}</span>`; q('#ee-ok').disabled = !L.length; }
     catch (er) { L = null; q('#ee-prev').innerHTML = `<div class="erro">${esc(er.message)}</div>`; } };
   q('#ee-ok').onclick = async () => { const b = q('#ee-ok'); b.disabled = true; b.textContent = 'Enviando…';
     try { const r = await apiEST('/estoque/cadastro-enderecos', { cnpj_id:q('#ee-lj').value, arquivo:nome, linhas:L });
@@ -13731,7 +13731,7 @@ async function roboEstoqueEST(b, tipo = 'estoque'){
   } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
 }
 // prédio = endereço sem o andar (a folha vai na frente do prédio/palete); BL0-R0-P0 e afins ficam como estão
-const predioEST = p => String(p || '').replace(/-A\d+$/, '');
+const predioEST = p => String(p || '').replace(/-AP?\d+$/, '');
 // ---------- atualizar o estoque: API Weesu (em etapas) ou arquivo do Seenc ----------
 function escolherLojaEST(titulo, txt){
   return new Promise(ok => { const l0 = umaLojaEST(), opc = lojasSelEST(); if (l0) return ok(l0);
@@ -14213,7 +14213,7 @@ function desenhaInventariosEST(){
   const passaSC = x => !s.isc || (s.isc === 'div' ? ['pessoa', 'data', 'pendente'].includes(scSt(x)) : scSt(x) === s.isc);
   // prédio vazio / com saldo / inativo AGORA (estoque atual da tela), pelo prédio do endereço inventariado
   const PRn = new Map(); if (s.ipv && state.estDados) for (const x of prediosEST(enderecosEST(state.estDados))) PRn.set(x.pos, x);
-  const passaPV = x => { if (!s.ipv) return true; const p = PRn.get(String(x.pos).replace(/-A\d+$/, '')); if (!p) return s.ipv === 'vazio';
+  const passaPV = x => { if (!s.ipv) return true; const p = PRn.get(String(x.pos).replace(/-AP?\d+$/, '')); if (!p) return s.ipv === 'vazio';
     return s.ipv === 'vazio' ? !p.pares && !p.inativo : s.ipv === 'com' ? p.pares > 0 : p.inativo; };
   const L0 = R.linhas.filter(x => daLoja(x) && passaPV(x) && (!s.ibl || partesPosPk(x.pos).bloco === s.ibl) && (!s.ipes || (x.inventariado_por || '(sem nome)') === s.ipes) && (!f || x.pos.includes(f)));
   const L = L0.filter(passaSC), cntSC = {}; L0.forEach(x => { const st = scSt(x) || 'sem_carga'; cntSC[st] = (cntSC[st] || 0) + 1; });
@@ -14584,7 +14584,7 @@ function planoReorgEST(Z, fases, alvo = 0.9, ordem){
   const addP = (k, l) => { const pai = paiEST(l.sku); if (!Z.MOD.get(pai)) return; const A = PC.get(pai) || PC.set(pai, new Map()).get(pai), S = A.get(k) || A.set(k, new Map()).get(k);
     const ch = `${l.sku}|${l.pos}`, it = S.get(ch) || S.set(ch, { sku:l.sku, produto:l.produto, pos:l.pos, q:0 }).get(ch); it.q += l.q; };
   // endereço de destino: o mesmo andar de onde o SKU sai (Bloco 4: A1/A2/A3), no prédio novo
-  const paraEnd = (k, i) => { if (ehFora(k)) return k.slice(2); const P0 = Z.P.get(k), a = (String(i.pos || '').match(/-A(\d+)$/) || [])[1];
+  const paraEnd = (k, i) => { if (ehFora(k)) return k.slice(2); const P0 = Z.P.get(k), a = (String(i.pos || '').match(/-AP?(\d+)$/) || [])[1];
     if (a && Z.nAnd > 1 && /RUA\d+-P\d+/.test(i.pos) && new RegExp(`(^|-)BL${Z.M.bloco_num || Z.M.bloco}-`).test(i.pos)) return i.pos.replace(/RUA\d+-P\d+/, `RUA${P0.rua}-P${P0.predio}`);
     return endReal(k); };
   Z.pos.forEach(p => p.linhas.forEach(l => { if (l.q > 0) addP(p.key, l); }));
