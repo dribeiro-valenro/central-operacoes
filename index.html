@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-s';
+const VERSAO_PORTAL = '20261228-t';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16213,6 +16213,18 @@ function selTrocaTV(R, c, ops0){
     ${!sg ? '<div class="info">Sem cadastro do modelo: não dá para listar as variações (suba o cadastro de produtos na Pesquisa EAN).</div>' : nada ? `<div class="info">Nenhuma variação do modelo ${esc(sg.pai)} com saldo em nenhuma loja.</div>` : ''}</div>`;
 }
 const quemTV = (por, em) => por ? `${esc(String(por).split('@')[0])} · ${dhVA(em)}` : '';
+// 28/12: o pedido já foi separado no Seenc ou bipado na Conferência Extra? Em "a cancelar" (ou cancelado) é alerta: o pacote não pode sair.
+function saidaTV(R, c){
+  const ped = [c.pedido, c.pacote].filter(Boolean);
+  const it = (R.itens || []).find(i => i.loja === c.loja && (i.canal || 'meli') === (c.canal || 'meli') && i.sku === c.sku && (ped.includes(i.pedido) || (i.pacote && ped.includes(i.pacote))));
+  const b = (R.conferidos_cx || []).find(x => x.loja === c.loja && (x.canal || 'meli') === (c.canal || 'meli') && ped.includes(x.pedido));
+  const sep = it?.separado_em; if (!sep && !b) return '';
+  const txt = [sep ? `separado no Seenc ${dhVA(sep)}` : '', b ? `conferido na Conferência Extra ${dhVA(b.em)} (${esc(String(b.por).split('@')[0])})` : ''].filter(Boolean).join(' · ');
+  const canc = c.etapa === 'cancelar' || c.t?.resultado === 'cancelado';
+  if (canc) return `<div class="tv-ff" style="background:#c62828;color:#fff">⛔ ATENÇÃO: ${txt}. Este pedido é para CANCELAR: tire o pacote do lote antes da coleta.</div>`;
+  if (['validar', 'aguardando'].includes(c.etapa)) return `<div class="tv-ff" style="background:#fff4d6;color:#5c3b00">📦 Já ${txt}: o par foi achado? Atualize o cartão (Achei o par).</div>`;
+  return `<div class="tv-plat">📦 ${txt}</div>`;
+}
 function cartaoTV(R, c){
   // 23/12: trocar/cancelar só quem APROVA (vendas_trat "gerir", ex.: Ana); confirmar o cancelamento e zerar continuam com "editar"
   const com = pode('vendas_trat', 'editar'), aprova = pode('vendas_trat', 'gerir'), log = pode('vendas_abertas', 'editar'), t = c.t, j = justVA(R, c.loja, c.sku), hoje = R.hoje;
@@ -16266,6 +16278,7 @@ function cartaoTV(R, c){
     ${c.venda ? `<div class="tv-pl">Pedido feito em <b>${new Date(c.venda).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo', day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' }).replace(',', ' às')}</b></div>` : ''}
     <div class="tv-sku"><b class="end">${esc(c.sku)}</b> · ${fmtN(c.qtd || 0)} un. · coleta <b class="${urg ? 'vel' : ''}">${c.coleta ? dataBR(c.coleta).slice(0, 5) : 'hoje'}</b>${c.fora ? ' <span class="info" title="Não está mais no último relatório do marketplace">(fora do relatório)</span>' : ''}</div>
     ${c.falta ? `<div class="tv-ff">⚠ Falta física: o Seenc mostra saldo, mas o par não está na prateleira</div>` : ''}
+    ${saidaTV(R, c)}
     ${j?.texto ? `<div class="tv-just">💬 ${esc(j.texto)}</div>` : ''}${corpo}</div>`;
 }
 // 22/12: aba "Zerar estoque": um SKU por loja, com o que falta zerar em cada sistema. Seenc só quando foi falta física lançada à mão
