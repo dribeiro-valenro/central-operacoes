@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-r';
+const VERSAO_PORTAL = '20261228-s';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16325,7 +16325,8 @@ function quadroVA(R){
   // 22/12: filtro da coleta (data de envio). Sem data = hoje; coleta já passada conta como hoje (atrasada).
   const hj = hojeBRT(), dc = c => c.coleta && c.coleta > hj ? c.coleta : hj, fq = state.va.coletaQ || '', deQ = state.va.coletaDe || '';
   const C = cartoesTV(R).filter(c => (!bq || [c.sku, c.t?.sku_troca].some(v => String(v || '').toUpperCase().includes(bq))
-    || (dq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))))
+    || (bq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').toUpperCase().includes(bq)))   // 28/12: Shopee/Shein têm letras no nº do pedido
+    || (dq.length >= 4 && dq === bq.replace(/[^0-9]/g, '') && /^\d+$/.test(bq) && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))))
     && (fq !== 'hoje' || dc(c) === hj) && (fq !== 'futuras' || dc(c) > hj) && (!deQ || dc(c) >= deQ));
   return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: a <b>Logística</b> confere a prateleira primeiro; confirmada a falta, o <b>Comercial</b> decide cancelar ou trocar. Troca ou par achado vão para a <b>Logística</b> transferir (se for o caso), separar no Seenc e dar o OK. Coleta até amanhã fica em vermelho.</div>
     <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id); if (e.id === 'concluido') X.sort((a, b) => String(b.t?.concluido_em || '').localeCompare(String(a.t?.concluido_em || '')));   // 28/12: o que acabou de concluir fica no topo
@@ -16446,8 +16447,8 @@ const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opc
 const visiveisVA = (s, L) => { const busca = semAcento(s.busca || '').toUpperCase();
   return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : s.filtro === 'tratado' ? x.trat > 0 : s.filtro === 'comercial' ? x.com > 0 : s.filtro === 'decidido' ? x.dec > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
 // 22/12: a busca da lista e do quadro aceita o n.º do pedido (ou do pacote), além do SKU
-const pedidoBateVA = (x, busca) => { const d = busca.replace(/\D/g, ''); if (d.length < 4) return false;
-  return [...(x.peds || [])].some(p => String(p).includes(d)) || (x.itens || []).some(i => String(i.pedido || '').includes(d) || String(i.pacote || '').includes(d)); };
+const pedidoBateVA = (x, busca) => { const d = String(busca || '').toUpperCase().replace(/\s+/g, ''); if (d.length < 4) return false;   // 28/12: aceita letras (Shopee/Shein)
+  return [...(x.peds || [])].some(p => String(p).toUpperCase().includes(d)) || (x.itens || []).some(i => String(i.pedido || '').toUpperCase().includes(d) || String(i.pacote || '').toUpperCase().includes(d)); };
 const justVA = (R, loja, sku) => (R.justificativas || []).find(j => j.loja === loja && j.sku === sku);
 // resumo para o comercial: uma linha por pedido dos SKUs sem estoque (e com saldo insuficiente), com justificativa e sugestões de troca
 async function resumoComercialVA(b){
