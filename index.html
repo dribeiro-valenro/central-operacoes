@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-i';
+const VERSAO_PORTAL = '20261228-j';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16855,7 +16855,8 @@ function desenhaCX(){
     prob:() => prob.length ? `<table class="cx-t"><tr><th>Hora</th><th>Código</th><th>Pedido</th><th>Problema</th><th>Quem</th><th></th></tr>${prob.slice().reverse().map(b => { const [c, t] = ROT_CX[b.resultado] || ['av', b.resultado];
         return `<tr><td>${horaBR(b.em)}</td><td class="m">${esc(b.envio || b.codigo)}</td><td class="m">${esc(b.pedido || '')}</td><td><span class="cx-tag ${c}">${esc(t)}</span> ${esc(b.detalhe || '')}</td><td>${esc(String(b.por).split('@')[0])}</td><td>${ed ? `<button class="btn" data-cxdf="${b.id}" style="padding:1px 7px;font-size:12px">resolvido</button>` : ''}</td></tr>`; }).join('')}</table>` : '<div class="info">Nenhum problema bipado.</div>',
     nao:() => M.naoEnviar.length ? `<div class="info" style="margin-bottom:6px">O Comercial decidiu <b>cancelar</b>, mas o pedido ainda está no relatório a enviar da plataforma: o pacote não pode sair. Cobre o cancelamento na plataforma.</div><table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.naoEnviar.map(linhaG).join('')}</table>` : '<div class="info">Nenhum pedido para segurar.</div>' };
-  el.innerHTML = `${!rel ? `<div class="va-def"><b>Sem relatório de ${esc(nomeCanalVA(s.canal))} da ${esc(nomeLoja(s.loja))}.</b> Suba o relatório a enviar em "⇧ Subir relatório".</div>`
+  const semEnvio = R.itens.length && !R.itens.some(i => i.envio);   // relatório subido antes de 28/12 15h (sem o número do envio)
+  el.innerHTML = `${semEnvio ? `<div class="va-def" style="background:#fde7e7;border-color:#c62828;color:#8a1111"><b>Este relatório foi subido numa versão antiga da Central e não tem o número do envio das etiquetas: nenhum bipe vai bater.</b> Recarregue a página (para pegar a versão nova) e suba o relatório de novo em "⇧ Subir relatório".</div>` : ''}${!rel ? `<div class="va-def"><b>Sem relatório de ${esc(nomeCanalVA(s.canal))} da ${esc(nomeLoja(s.loja))}.</b> Suba o relatório a enviar em "⇧ Subir relatório".</div>`
       : `<div class="cx-rel ${h > 1 ? 'vel' : ''}">Relatório ${esc(nomeCanalVA(s.canal))} · ${esc(nomeLoja(s.loja))} gerado em <b>${dhVA(rel.gerado_em || rel.enviado_em)}</b>${h > 1 ? ` · há ${h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} dia(s)`}: cancelamentos depois disso não aparecem. Suba um novo antes de fechar a conferência.` : ''}</div>`}
     ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
     ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small></div>` : ''}
@@ -16877,6 +16878,7 @@ function desenhaCX(){
   if (inp) { if (foco) inp.focus();
     inp.onkeydown = async e => { if (e.key !== 'Enter') return; e.preventDefault(); const cod = inp.value.trim(); inp.value = ''; if (!cod) return;
       const r = classificaCX(M, cod, R);
+      if (semEnvio && r.res === 'fora') { s.ult = { cls:'er', tit:'Relatório sem o número do envio', codigo:cod, det:'Recarregue a página e suba o relatório de novo. Este bipe não foi gravado.' }; somCX('er'); desenhaCX(); return; }
       s.ult = { ...r, codigo:r.envio || cod }; somCX(r.cls === 'ok' ? 'ok' : r.cls);
       try { const x = await apiCX('/cross-conferencia/bipe', { loja:s.loja, canal:s.canal, codigo:cod, envio:r.envio, pedido:r.pedido, resultado:r.res, detalhe:r.detalhe || null });
         if (x.repetido) { s.ult = { ...s.ult, cls:'av', tit:'Já bipado', det:`por ${String(x.ja.por).split('@')[0]} às ${horaBR(x.ja.em)}: pacote em dobro?` }; somCX('av'); }
