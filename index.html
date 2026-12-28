@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-e';
+const VERSAO_PORTAL = '20261228-f';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16057,8 +16057,8 @@ function lerMeliVA(wb, nomeArq){
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
   if (path === '/robo/disparar') return { ok:true, nome:'estoque + separações de hoje (ressuprimento)' };
-  if (path === '/vendas-abertas/tratativa') { const st = { confirmar:'aguardando', achou:'separar', trocar:'separar', cancelar:'cancelar', cancelado:'concluido', separado:'concluido', devolver:'aguardando', voltar:'aguardando' }[corpo.acao];
-    return { ok:true, tratativa:{ ...corpo, id:Date.now(), status:st, zerar:!!corpo.zerar, resultado: corpo.acao === 'cancelado' ? 'cancelado' : corpo.acao === 'separado' ? (corpo.achado ? 'achado' : 'trocado') : null, validado_por: ['confirmar', 'achou'].includes(corpo.acao) ? 'demonstracao' : undefined, validado_em:new Date().toISOString(), sku_troca: corpo.acao === 'achou' ? null : corpo.sku_troca || undefined, endereco:corpo.endereco || undefined,
+  if (path === '/vendas-abertas/tratativa') { const st = { confirmar:'aguardando', achou:'separar', trocar:'separar', cancelar:'cancelar', cancelado:'concluido', separado:'concluido', devolver:'aguardando', voltar:'aguardando', reabrir:'separar' }[corpo.acao];
+    return { ok:true, tratativa:{ ...corpo, id:Date.now(), status:st, zerar:!!corpo.zerar, resultado: corpo.acao === 'cancelado' ? 'cancelado' : corpo.acao === 'separado' ? (corpo.achado ? 'achado' : 'trocado') : null, validado_por: ['confirmar', 'achou'].includes(corpo.acao) ? 'demonstracao' : undefined, validado_em:new Date().toISOString(), sku_troca: ['achou', 'reabrir'].includes(corpo.acao) ? null : corpo.sku_troca || undefined, endereco:corpo.endereco || undefined,
       obs:corpo.obs, decidido_por:'demonstracao', decidido_em:new Date().toISOString(), separado_por: corpo.acao === 'separado' ? 'demonstracao' : null, separado_em:new Date().toISOString(), concluido_por:'demonstracao', concluido_em:new Date().toISOString(),
       motivo_devolucao:corpo.motivo || null, devolvido_por:'demonstracao', devolvido_em:new Date().toISOString(), coleta_dia:corpo.coleta_dia } }; }
   if (path.startsWith('/vendas-abertas/sugestoes')) { const sku = new URLSearchParams(path.split('?')[1]).get('sku'), pre = sku.replace(/-[^-]+-[^-]+$/, '');
@@ -16242,7 +16242,8 @@ function cartaoTV(R, c){
           <input class="tv-mot" placeholder="Motivo da devolução (obrigatório para devolver)" maxlength="300">` : com ? '<div class="tv-bts"><button class="btn" data-tv="voltar">↩ Voltar</button></div>' : ''}`}
       ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque: acompanhe na aba Zerar estoque.</div>' : ''}`;
   } else {
-    corpo = `<div class="tv-dec">${t.resultado === 'achado' ? `✓ <b>Par encontrado pela Logística</b>${t.obs ? ` · ${esc(t.obs)}` : ''}` : t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`
+    const reab = t.resultado === 'achado' && t.concluido_por !== 'Seenc' && !t.separado_em && log;   // 28/12: achado concluído sem separar → volta para Separar
+    corpo = (reab ? `<div class="tv-bts" style="margin:0 0 4px"><button class="btn" data-tv="reabrir" title="Ainda falta transferir ou separar no Seenc: volta para Separar · Logística" style="padding:2px 8px;font-size:12px">↩ Voltar para Separar</button></div>` : '') + `<div class="tv-dec">${t.resultado === 'achado' ? `✓ <b>Par encontrado pela Logística</b>${t.obs ? ` · ${esc(t.obs)}` : ''}` : t.resultado === 'cancelado' ? '✕ <b>Pedido cancelado</b>' : `⇄ <b>Trocado</b> por <span class="end">${esc(t.sku_troca || '')}</span>`}<small>${t.resultado === 'trocado' ? `separado ${quemTV(t.separado_por, t.separado_em)}` : quemTV(t.concluido_por, t.concluido_em)}</small></div>`
       + (c.faltaZerar ? `${zerarTV(R, c)}<div class="info">Falta zerar o estoque: dá para marcar aqui ou na aba Zerar estoque.</div>` : '');
   }
   return `<div class="tv-card ${urg && c.etapa !== 'concluido' ? 'urg' : ''}" data-k="${esc(c.k)}">
@@ -16337,7 +16338,7 @@ function ligaQuadroVA($c){
     try { const r = await apiVA('/vendas-abertas/tratativa', corpo);
       const ant = (s.R.tratativas || []).find(t => chaveTV(t.canal, t.loja, t.pedido, t.sku) === c.k);
       s.R.tratativas = (s.R.tratativas || []).filter(t => t !== ant).concat([{ ...(ant || {}), ...Object.fromEntries(Object.entries(r.tratativa).filter(([, v]) => v !== undefined)) }]);
-      avisar({ confirmar:'Falta confirmada: foi para a fila do Comercial', achou:'Par encontrado: foi para Separar · Logística. Transfira (se for o caso), separe no Seenc e dê o OK', trocar:'Troca enviada para a Logística separar', cancelar:'Marcado para cancelar no marketplace', cancelado:'Cancelamento confirmado', separado: corpo.achado ? 'Separado: concluído' : 'Troca separada: concluído', devolver:'Devolvido ao Comercial', voltar:'Voltou para o Comercial decidir' }[acao]);
+      avisar({ confirmar:'Falta confirmada: foi para a fila do Comercial', achou:'Par encontrado: foi para Separar · Logística. Transfira (se for o caso), separe no Seenc e dê o OK', trocar:'Troca enviada para a Logística separar', cancelar:'Marcado para cancelar no marketplace', cancelado:'Cancelamento confirmado', reabrir:'Voltou para Separar · Logística', separado: corpo.achado ? 'Separado: concluído' : 'Troca separada: concluído', devolver:'Devolvido ao Comercial', voltar:'Voltou para o Comercial decidir' }[acao]);
       desenhaVendasAbertas();
       // 28/12: o cartão muda de coluna; mostra para onde foi (rola até ele e pisca)
       const novo = document.querySelector(`.tv-card[data-k="${CSS.escape(c.k)}"]`); if (novo) { novo.scrollIntoView({ behavior:'smooth', block:'center', inline:'nearest' }); novo.classList.add('tv-flash'); setTimeout(() => novo.classList.remove('tv-flash'), 2600); } }
