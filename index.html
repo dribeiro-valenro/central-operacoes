@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-j';
+const VERSAO_PORTAL = '20261228-k';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16861,10 +16861,10 @@ function desenhaCX(){
     ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
     ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small></div>` : ''}
     <div class="cx-ks">
-      <button class="cx-k ${s.aba === 'falta' ? 'on' : ''} ${M.faltando.length ? 'er' : 'ok'}" data-cxa="falta"><span>Faltando</span><b>${fmtN(M.faltando.length)}</b><small>de ${fmtN(M.esperados.length)} pacote(s) da coleta de hoje</small></button>
+      <button class="cx-k ${s.aba === 'falta' ? 'on' : ''} ${M.faltando.length ? 'er' : 'ok'}" data-cxa="falta"><span>Faltando</span><b>${fmtN(M.faltando.length)}</b><small>de ${fmtN(M.esperados.length)} a enviar hoje${M.naoEnviar.length ? ` (o relatório tem ${fmtN(M.esperados.length + M.naoEnviar.filter(g => !g.coleta || g.coleta <= R.hoje).length)}: ${fmtN(M.naoEnviar.length)} em Não enviar)` : ''}</small></button>
       <button class="cx-k ok ${s.aba === 'conf' ? 'on' : ''}" data-cxa="conf"><span>Conferidos</span><b>${fmtN(M.conferidos.length)}</b><div class="cx-bar"><i style="width:${pct}%"></i></div><small>${pct}%</small></button>
       <button class="cx-k ${prob.length ? 'er' : ''} ${s.aba === 'prob' ? 'on' : ''}" data-cxa="prob"><span>Problemas bipados</span><b>${fmtN(prob.length)}</b><small>cancelado, outra loja, fora do relatório…</small></button>
-      <button class="cx-k ${M.naoEnviar.length ? 'er' : ''} ${s.aba === 'nao' ? 'on' : ''}" data-cxa="nao"><span>Não enviar</span><b>${fmtN(M.naoEnviar.length)}</b><small>Comercial decidiu cancelar</small></button>
+      <button class="cx-k ${M.naoEnviar.length ? 'er' : ''} ${s.aba === 'nao' ? 'on' : ''}" data-cxa="nao"><span>Não enviar</span><b>${fmtN(M.naoEnviar.length)}</b><small>Comercial decidiu cancelar e ainda está a enviar na plataforma</small></button>
     </div>
     ${s.aba === 'falta' && M.faltando.length ? '<div class="es-f" style="justify-content:flex-end;margin-bottom:6px"><button class="btn" id="cx-xls">⤓ Excel dos faltantes</button></div>' : ''}
     ${tab[s.aba]()}`;
