@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-p';
+const VERSAO_PORTAL = '20261228-q';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16038,7 +16038,7 @@ function lerMeliVA(wb, nomeArq){
   // 21/12: o ML escreve a hora do relatório (cabeçalho e nome do arquivo) 1 h atrás do horário de Brasília (fuso UTC-4 da plataforma;
   // as datas das vendas dentro do arquivo já vêm certas). Somo 1 h — se isso cair no futuro, o arquivo já veio no horário de Brasília e fica como está.
   if (gerado) { const c = +new Date(gerado) + 3.6e6; if (c <= Date.now() + 5 * 60e3) gerado = new Date(c).toISOString(); }
-  const itens = [], fora = {}, lojas = {}, cancelados = [], conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
+  const itens = [], fora = {}, lojas = {}, cancelados = [], vistos = [], conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
   let pk = null;   // pacote em aberto: a linha do pacote traz a forma de entrega; os itens (Pacote = Sim) vêm logo abaixo sem ela
   for (const r of R.slice(hh + 1)) {
     const ped = String(r[C.ped] || '').trim(); if (!ped) continue;
@@ -16052,13 +16052,15 @@ function lerMeliVA(wb, nomeArq){
     const forma = /full/.test(fm) ? 'full' : /flex/.test(fm) ? 'flex' : /coleta/.test(fm) ? 'coleta' : null;
     if (forma === 'full') { conta('Full (fora da conta)', q || 1); continue; }
     if (/cancel/.test(e) && forma && forma !== 'full') cancelados.push({ envio:env || (filho ? pk.env : '') || null, pedido: filho ? pk.ped : ped });   // 28/12: Conferência Extra
+    if (!PENDENTE_VA.test(e) && forma !== 'full') { const cat = /cancel/.test(e) ? 'cancelado' : /entreg|caminho|transito|enviad/.test(e) ? 'enviado' : 'outro';   // 28/12: prova para a baixa pela plataforma
+      vistos.push({ pedido:ped, cat }); if (filho) vistos.push({ pedido:pk.ped, cat }); }
     if (!PENDENTE_VA.test(e)) { conta(/devol|reclama|troca|media/.test(e) ? 'Devoluções, trocas e reclamações' : /entreg|caminho|transito|enviad/.test(e) ? 'Já enviadas / entregues' : /cancel/.test(e) ? 'Canceladas' : `Outro status: ${est || '(vazio)'}`, q || 1); continue; }
     if (!forma) { conta(`Forma de envio não reconhecida: ${fm0 || '(vazio)'}`, q || 1); continue; }
     const trocaMl = /troca solicitada/.test(e);   // 28/12: troca do ML: a etiqueta é um envio NOVO, que não vem no relatório (o pacote-pai traz o envio antigo)
     itens.push({ pedido:ped, pacote: filho && !trocaMl ? pk.ped : null, envio: trocaMl ? null : env || (filho ? pk.env : '') || null, venda_em:dataMeliVA(r[C.data]), sku:sku.toUpperCase(), qtd:q, forma, situacao:est || pk?.est || '', coleta_dia:coletaMeliVA(est || pk?.est, gerado) });
   }
   const loja = lojaDoArquivoMlVA(nomeArq) || Object.entries(lojas).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  return { itens, fora, loja, gerado_em:gerado, cancelados, incompleto };
+  return { itens, fora, loja, gerado_em:gerado, cancelados, incompleto, vistos };
 }
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
@@ -16160,7 +16162,7 @@ function extraVA(R, x, ncol){
 const ETAPAS_TV = [
   { id:'validar', rot:'Validar falta · Logística', cor:'#6b3fa0', d:'A Logística confere na prateleira se o par realmente não existe (o estoque do Seenc ainda está em ajuste)' },
   { id:'aguardando', rot:'Aguardando o Comercial', cor:'#c62828', d:'Decidir: cancelar o pedido ou trocar por outra opção' },
-  { id:'cancelar', rot:'✕ Cancelar · Comercial', cor:'#a35f00', d:'Cancelar na plataforma e marcar aqui; zerar o estoque no OMIE e no marketplace' },
+  { id:'cancelar', rot:'✕ A cancelar na plataforma · Comercial', cor:'#a35f00', d:'Decidido cancelar, mas ainda pendente na plataforma: cancelar lá e marcar aqui; zerar o estoque no OMIE e no marketplace' },
   { id:'separar', rot:'⇄ Separar · Logística', cor:'#0b4fa8', d:'Troca decidida pelo Comercial ou par achado pela Logística: transferir (se for o caso), separar no Seenc e dar o OK' },
   { id:'concluido', rot:'Concluído (15 dias)', cor:'#1a7a3e', d:'Cancelado ou trocado, com o estoque zerado' } ];
 // 28/12: "Achei o par" não encerra: vai para Separar · Logística sem SKU de troca (transferir, se for o caso, e separar no Seenc)
@@ -16231,7 +16233,7 @@ function cartaoTV(R, c){
         <div class="tv-bts"><button class="btn" data-tv="achou" title="O par existe: sai do Comercial e vai para Separar · Logística">✓ Achei o par</button></div></details>` : ''}`;
   } else if (c.etapa === 'cancelar') {
     const feito = t.status === 'concluido';
-    corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
+    corpo = `<div class="tv-dec" style="color:#a11d1d"><b>⚠ À cancelar na plataforma</b> (${esc(nomeCanalVA(c.canal))}): o pedido ainda está ativo lá</div><div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
       ${feito ? `<div class="tv-ok">✓ Cancelado na plataforma <small>${quemTV(t.concluido_por, t.concluido_em)}</small></div>`
         : com ? `<div class="info">Fecha sozinho se o Seenc mostrar o pedido como Cancelado ou se ele sair do relatório da plataforma.</div><div class="tv-bts"><button class="btn pri" data-tv="cancelado">✓ Cancelado na plataforma</button><button class="btn" data-tv="voltar">↩ Voltar</button></div>` : '<div class="info">Aguardando o Comercial cancelar na plataforma.</div>'}
       ${t.zerar || c.falta ? zerarTV(R, c) : ''}${feito && c.faltaZerar ? '<div class="info">Falta zerar o estoque: acompanhe na aba Zerar estoque.</div>' : ''}`;
@@ -16853,7 +16855,7 @@ function desenhaCX(){
   const prob = R.bipes.filter(b => b.resultado !== 'ok'), pct = M.esperados.length ? Math.round(100 * M.conferidos.length / M.esperados.length) : 0;
   const foco = document.activeElement?.id === 'cx-in' || !document.activeElement || document.activeElement === document.body;
   const linhaG = g => `<tr><td class="m">${esc(g.envio || '–')}</td><td class="m">${esc([...g.pedidos].join(' / '))}</td><td>${esc(g.skus.join(' · '))}</td><td>${esc(g.situacao || '')}${g.coleta ? ` · coleta ${dataBR(g.coleta).slice(0, 5)}` : ''}</td>
-    <td>${g.trocaMl ? '<span class="cx-tag av" title="A etiqueta tem um envio novo, que não vem no Excel: bipe e escolha a troca">Troca do ML: envio novo</span> ' : ''}${g.cancelar ? '<span class="cx-tag er">Comercial: cancelar</span>' : g.troca ? `<span class="cx-tag av">Troca: ${esc(g.troca.sku_troca)}</span>` : g.aberta ? '<span class="cx-tag av">Falta em aberto</span>' : ''}</td></tr>`;
+    <td>${g.trocaMl ? '<span class="cx-tag av" title="A etiqueta tem um envio novo, que não vem no Excel: bipe e escolha a troca">Troca do ML: envio novo</span> ' : ''}${g.cancelar ? '<span class="cx-tag er">À cancelar na plataforma</span>' : g.troca ? `<span class="cx-tag av">Troca: ${esc(g.troca.sku_troca)}</span>` : g.aberta ? '<span class="cx-tag av">Falta em aberto</span>' : ''}</td></tr>`;
   const tab = {
     falta:() => M.faltando.length ? `<table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.faltando.map(linhaG).join('')}</table>` : '<div class="info">Nada faltando 🎉</div>',
     conf:() => { const B = R.bipes.filter(b => b.resultado === 'ok').slice().reverse();
@@ -16875,7 +16877,7 @@ function desenhaCX(){
       <button class="cx-k ${s.aba === 'falta' ? 'on' : ''} ${M.faltando.length ? 'er' : 'ok'}" data-cxa="falta"><span>Faltando</span><b>${fmtN(M.faltando.length)}</b><small>de ${fmtN(M.esperados.length)} a enviar hoje${M.naoEnviar.length ? ` (o relatório tem ${fmtN(M.esperados.length + M.naoEnviar.filter(g => !g.coleta || g.coleta <= R.hoje).length)}: ${fmtN(M.naoEnviar.length)} em Não enviar)` : ''}</small></button>
       <button class="cx-k ok ${s.aba === 'conf' ? 'on' : ''}" data-cxa="conf"><span>Conferidos</span><b>${fmtN(M.conferidos.length)}</b><div class="cx-bar"><i style="width:${pct}%"></i></div><small>${pct}%</small></button>
       <button class="cx-k ${prob.length ? 'er' : ''} ${s.aba === 'prob' ? 'on' : ''}" data-cxa="prob"><span>Problemas bipados</span><b>${fmtN(prob.length)}</b><small>cancelado, outra loja, fora do relatório…</small></button>
-      <button class="cx-k ${M.naoEnviar.length ? 'er' : ''} ${s.aba === 'nao' ? 'on' : ''}" data-cxa="nao"><span>Não enviar</span><b>${fmtN(M.naoEnviar.length)}</b><small>Comercial decidiu cancelar e ainda está a enviar na plataforma</small></button>
+      <button class="cx-k ${M.naoEnviar.length ? 'er' : ''} ${s.aba === 'nao' ? 'on' : ''}" data-cxa="nao"><span>Não enviar · à cancelar na plataforma</span><b>${fmtN(M.naoEnviar.length)}</b><small>Comercial decidiu cancelar e ainda está a enviar na plataforma</small></button>
     </div>
     ${s.aba === 'falta' && M.faltando.length ? '<div class="es-f" style="justify-content:flex-end;margin-bottom:6px"><button class="btn" id="cx-xls">⤓ Excel dos faltantes</button></div>' : ''}
     ${tab[s.aba]()}`;
@@ -16921,10 +16923,11 @@ function subirRelatorioVA(depois){
   q('#va-x').onclick = fechar;
   const grupos = () => { const G = new Map();
     lidos.forEach((l, k) => { if (l.erro) return; const loja = l.loja_fixa ? 'DIGOS' : (q(`[data-lj="${k}"]`)?.value || ''); if (!loja) return;
-      const ch = `${l.canal}|${loja}`; if (!G.has(ch)) G.set(ch, { canal:l.canal, loja, arqs:[], itens:new Map(), fora:{}, ger:[], rep:0, canc:new Map() });
+      const ch = `${l.canal}|${loja}`; if (!G.has(ch)) G.set(ch, { canal:l.canal, loja, arqs:[], itens:new Map(), fora:{}, ger:[], rep:0, canc:new Map(), vis:new Map() });
       const g = G.get(ch); g.arqs.push(l.nome); if (l.gerado_em) g.ger.push(+new Date(l.gerado_em));
       for (const [k2, n] of Object.entries(l.fora)) g.fora[k2] = (g.fora[k2] || 0) + n;
       for (const c of l.cancelados || []) g.canc.set(c.envio || c.pedido, c);
+      for (const v of l.vistos || []) if (!g.vis.has(v.pedido) || v.cat === 'cancelado') g.vis.set(v.pedido, v);
       for (const it of l.itens) { const c = `${it.pedido}|${it.sku}`, ja = g.itens.get(c); if (ja) { g.rep++; if (it.qtd > ja.qtd) g.itens.set(c, it); } else g.itens.set(c, it); } });
     return [...G.values()]; };
   const resumo = () => {
@@ -16952,7 +16955,7 @@ function subirRelatorioVA(depois){
   q('#va-ok').onclick = async () => { const G = grupos(); if (!G.length) return; const b = q('#va-ok'); b.disabled = true; const ok = [], erros = [];
     for (const [n, g] of G.entries()) { b.textContent = `Enviando ${n + 1}/${G.length}…`;
       try { const r = await apiVA('/vendas-abertas/upload', { canal:g.canal, loja:g.loja, gerado_em: g.ger.length ? new Date(Math.max(...g.ger)).toISOString() : null,
-          arquivo:g.arqs.join(' + ').slice(0, 200), itens:[...g.itens.values()], cancelados:[...g.canc.values()], resumo:{ fora:g.fora, arquivos:g.arqs.length, repetidas:g.rep } });
+          arquivo:g.arqs.join(' + ').slice(0, 200), itens:[...g.itens.values()], cancelados:[...g.canc.values()], vistos:[...g.vis.values()], resumo:{ fora:g.fora, arquivos:g.arqs.length, repetidas:g.rep } });
         ok.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${fmtN(r.unidades)} un`); }
       catch (e) { if (e instanceof SemSessao) throw e; erros.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${e.message}`); } }
     if (ok.length) avisar(`Carregado: ${ok.join(' · ')}`);
