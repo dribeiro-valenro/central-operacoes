@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-k';
+const VERSAO_PORTAL = '20261228-l';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16018,7 +16018,8 @@ function coletaMeliVA(t, ref){
   const r = new Date(ref || Date.now()); let ano = r.getUTCFullYear(); if (mes < r.getUTCMonth() - 2) ano++;
   return `${ano}-${String(mes + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
 }
-const PENDENTE_VA = /^(para entregar|para enviar|pronto para|pronta para|etiqueta|em prepara|aguardando|venda com solicitacao de alteracao)/;
+// 28/12: "Troca solicitada. Pronto para coleta" (troca pedida pelo comprador, o par novo sai na coleta) também é a enviar: o ML conta em "Prontas para enviar"
+const PENDENTE_VA = /^(para entregar|para enviar|pronto para|pronta para|etiqueta|em prepara|aguardando|venda com solicitacao de alteracao)|\bpront[oa] para (coleta|envio|enviar)\b/;
 // lê a planilha do ML. Devolve só o que vai para o servidor + o resumo do que ficou de fora (nada do comprador)
 function lerMeliVA(wb, nomeArq){
   const ws = wb.Sheets[wb.SheetNames[0]], R = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
