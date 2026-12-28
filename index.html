@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-h';
+const VERSAO_PORTAL = '20261228-i';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16027,7 +16027,7 @@ function lerMeliVA(wb, nomeArq){
   if (hh < 0) throw new Error('Não achei o cabeçalho do relatório de vendas do Mercado Livre (coluna "N.º de venda").');
   const cab = R[hh].map(nz), col = (...nomes) => { for (const n of nomes) { const i = cab.indexOf(n); if (i >= 0) return i; } return -1; };
   const C = { ped:cab.findIndex(c => c.includes('de venda') && c.startsWith('n')), data:col('data de venda'), dep:col('deposito'), est:col('estado'), pac:col('pacote de diversos produtos'),
-    uni:col('unidades'), sku:col('sku'), forma:col('forma de entrega'), loja:col('loja oficial') };
+    uni:col('unidades'), sku:col('sku'), forma:col('forma de entrega'), loja:col('loja oficial'), env:col('identificador do envio') };   // 28/12: envio = código de barras da etiqueta
   if (C.sku < 0 || C.est < 0 || C.forma < 0 || C.uni < 0) throw new Error('O arquivo não tem as colunas SKU, Estado, Unidades e Forma de entrega. É o relatório "Vendas" do Mercado Livre?');
   // hora em que o ML gerou ("Status das suas vendas em 18 de dezembro de 2026, às 11:39 hs.") ou, sem ela, a do nome do arquivo
   let gerado = null; for (const r of R.slice(0, hh)) { const t = r.join(' '); if (/status das suas vendas/i.test(t)) { gerado = dataMeliVA(t.replace(/,?\s*[àa]s\s*/i, ' ')); break; } }
@@ -16035,24 +16035,26 @@ function lerMeliVA(wb, nomeArq){
   // 21/12: o ML escreve a hora do relatório (cabeçalho e nome do arquivo) 1 h atrás do horário de Brasília (fuso UTC-4 da plataforma;
   // as datas das vendas dentro do arquivo já vêm certas). Somo 1 h — se isso cair no futuro, o arquivo já veio no horário de Brasília e fica como está.
   if (gerado) { const c = +new Date(gerado) + 3.6e6; if (c <= Date.now() + 5 * 60e3) gerado = new Date(c).toISOString(); }
-  const itens = [], fora = {}, lojas = {}, conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
+  const itens = [], fora = {}, lojas = {}, cancelados = [], conta = (k, n = 1) => { fora[k] = (fora[k] || 0) + n; };
   let pk = null;   // pacote em aberto: a linha do pacote traz a forma de entrega; os itens (Pacote = Sim) vêm logo abaixo sem ela
   for (const r of R.slice(hh + 1)) {
     const ped = String(r[C.ped] || '').trim(); if (!ped) continue;
     const sku = String(r[C.sku] || '').trim(), est = String(r[C.est] || '').trim(), fm0 = String(r[C.forma] || '').trim(), dep = String(r[C.dep] || '').trim() || String(r[C.loja] || '').trim();
     const lj = lojaDoTextoVA(dep); if (lj) lojas[lj] = (lojas[lj] || 0) + 1;
-    if (!sku) { pk = { ped, forma:fm0, est }; continue; }                      // linha do pacote (sem SKU)
+    const env = C.env >= 0 ? String(r[C.env] || '').replace(/\D/g, '') : '';
+    if (!sku) { pk = { ped, forma:fm0, est, env }; continue; }                      // linha do pacote (sem SKU)
     const filho = nz(r[C.pac]) === 'sim' && pk; if (!filho) pk = null;
     const fm = nz(fm0 || (filho ? pk.forma : '')), e = nz(est || (filho ? pk.est : ''));
     const q = Number(String(r[C.uni]).replace(',', '.')) || 0;
     const forma = /full/.test(fm) ? 'full' : /flex/.test(fm) ? 'flex' : /coleta/.test(fm) ? 'coleta' : null;
     if (forma === 'full') { conta('Full (fora da conta)', q || 1); continue; }
+    if (/cancel/.test(e) && forma && forma !== 'full') cancelados.push({ envio:env || (filho ? pk.env : '') || null, pedido: filho ? pk.ped : ped });   // 28/12: Conferência Extra
     if (!PENDENTE_VA.test(e)) { conta(/devol|reclama|troca|media/.test(e) ? 'Devoluções, trocas e reclamações' : /entreg|caminho|transito|enviad/.test(e) ? 'Já enviadas / entregues' : /cancel/.test(e) ? 'Canceladas' : `Outro status: ${est || '(vazio)'}`, q || 1); continue; }
     if (!forma) { conta(`Forma de envio não reconhecida: ${fm0 || '(vazio)'}`, q || 1); continue; }
-    itens.push({ pedido:ped, pacote: filho ? pk.ped : null, venda_em:dataMeliVA(r[C.data]), sku:sku.toUpperCase(), qtd:q, forma, situacao:est || pk?.est || '', coleta_dia:coletaMeliVA(est || pk?.est, gerado) });
+    itens.push({ pedido:ped, pacote: filho ? pk.ped : null, envio: env || (filho ? pk.env : '') || null, venda_em:dataMeliVA(r[C.data]), sku:sku.toUpperCase(), qtd:q, forma, situacao:est || pk?.est || '', coleta_dia:coletaMeliVA(est || pk?.est, gerado) });
   }
   const loja = lojaDoArquivoMlVA(nomeArq) || Object.entries(lojas).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  return { itens, fora, loja, gerado_em:gerado };
+  return { itens, fora, loja, gerado_em:gerado, cancelados };
 }
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
@@ -16741,7 +16743,150 @@ function lerRelatorioVA(wb, nome){
 // upload: lê no navegador, mostra o que entrou e o que ficou de fora, e só então envia (sem dados do comprador).
 // 22/12: vários arquivos de uma vez. Arquivos da mesma plataforma e loja (ex.: ML "hoje" + "próximos dias") viram UMA carga,
 // sem repetir pedido+SKU — cada envio substitui tudo da plataforma/loja, então mandar separado fazia o segundo apagar o primeiro.
-function subirRelatorioVA(){
+/* =================== CONFERÊNCIA EXTRA - CROSS (28/12) ===================
+   Bipar as etiquetas dos pacotes já separados contra o relatório "a enviar" da plataforma (o mesmo de Pendências de Envio),
+   por loja e plataforma: mostra o que falta, o que foi cancelado, o que é de outra loja e o que o Comercial mandou cancelar/trocar
+   e ainda não foi feito na plataforma. Mercado Livre: o código de barras da etiqueta é o "Identificador do envio" do relatório. */
+const CANAIS_CX = [['meli', 'Mercado Livre'], ['shopee', 'Shopee'], ['shein', 'Shein'], ['tiktok', 'TikTok Shop']];
+const CANAIS_CX_OK = ['meli'];   // as outras plataformas entram quando soubermos qual código vem na etiqueta
+const CSS_CX = `.cx-in{width:100%;font:600 26px/1.2 ui-monospace,Consolas,monospace;padding:14px 16px;border:3px solid #02285a;border-radius:10px;box-sizing:border-box}
+.cx-in:focus{outline:none;border-color:#1a7a3e}
+.cx-ult{margin:10px 0;border-radius:10px;padding:14px 16px;font-size:18px;font-weight:700;display:flex;flex-direction:column;gap:4px}
+.cx-ult small{font-size:13px;font-weight:400}.cx-ult.ok{background:#e6f4ea;color:#0d5c2b;border:2px solid #1a7a3e}
+.cx-ult.av{background:#fff4d6;color:#5c3b00;border:2px solid #c77700}.cx-ult.er{background:#fde7e7;color:#8a1111;border:2px solid #c62828}
+.cx-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.cx-k{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:2px}
+.cx-k span{font-size:11px;font-weight:700;text-transform:uppercase;color:#566074}.cx-k b{font-size:26px;color:#02285a}.cx-k.on{outline:2px solid #02285a}
+.cx-k.er b{color:#c62828}.cx-k.av b{color:#c77700}.cx-k.ok b{color:#1a7a3e}
+.cx-bar{height:10px;background:#e8ebf0;border-radius:6px;overflow:hidden}.cx-bar i{display:block;height:100%;background:#1a7a3e}
+.cx-t{width:100%;border-collapse:collapse;font-size:13px;background:#fff}.cx-t th,.cx-t td{border-bottom:1px solid #e8ebf0;padding:5px 7px;text-align:left;vertical-align:top}
+.cx-t th{background:#f3f5f8;font-size:12px}.cx-t td.m{font-family:ui-monospace,Consolas,monospace}
+.cx-tag{display:inline-block;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:700}.cx-tag.er{background:#fde7e7;color:#8a1111}.cx-tag.av{background:#fff4d6;color:#5c3b00}.cx-tag.ok{background:#e6f4ea;color:#0d5c2b}
+.cx-rel{font-size:13px;margin:0 0 8px}.cx-rel.vel{color:#a11d1d;font-weight:700}`;
+const ROT_CX = { ok:['ok', 'Conferido'], cancelado:['er', 'Cancelado na plataforma'], cancelar:['er', 'Comercial mandou cancelar'], outra_loja:['er', 'De outra loja'],
+  fora:['er', 'Fora do relatório'], futura:['av', 'Coleta em outro dia'], repetido:['av', 'Já bipado'], troca:['av', 'Troca'], pendencia:['av', 'Falta em aberto'] };
+function somCX(tipo){ try { const A = somCX.a ||= new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain();
+  o.connect(g); g.connect(A.destination); const ok = tipo === 'ok'; o.type = ok ? 'sine' : 'square'; o.frequency.value = ok ? 1250 : tipo === 'av' ? 520 : 220;
+  g.gain.value = .18; o.start(); o.stop(A.currentTime + (ok ? .12 : tipo === 'av' ? .3 : .7)); } catch {} }
+// o que esperar e como achar cada pacote pelo código bipado
+function montaCX(R, forma){
+  const hoje = R.hoje, G = new Map(), idx = new Map();
+  for (const i of R.itens) { const k = i.envio || i.pacote || i.pedido; let g = G.get(k);
+    if (!g) G.set(k, g = { k, envio:i.envio || null, pedidos:new Set(), skus:[], qtd:0, forma:i.forma, coleta:i.coleta_dia, situacao:i.situacao });
+    g.pedidos.add(i.pedido); if (i.pacote) g.pedidos.add(i.pacote); g.skus.push(`${i.sku}${i.qtd > 1 ? ` ×${i.qtd}` : ''}`); g.qtd += i.qtd;
+    if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; }
+  for (const g of G.values()) { if (g.envio) idx.set(g.envio, g); g.pedidos.forEach(p => idx.set(p, g));
+    const T = R.tratativas.filter(t => g.pedidos.has(t.pedido) || (t.pacote && g.pedidos.has(t.pacote)));
+    g.cancelar = T.find(t => t.status === 'cancelar' || t.resultado === 'cancelado') || null;
+    g.troca = T.find(t => t.sku_troca && (t.status === 'separar' || t.resultado === 'trocado')) || null;
+    g.aberta = T.find(t => ['validar', 'aguardando'].includes(t.status)) || null; }
+  const canc = new Map(); for (const c of R.cancelados) { if (c.envio) canc.set(c.envio, c); if (c.pedido) canc.set(c.pedido, c); }
+  const outras = new Map(); for (const o of R.outras) { for (const k of [o.envio, o.pedido, o.pacote]) if (k && !outras.has(k)) outras.set(k, o); }
+  const ok = new Map(); for (const b of R.bipes) if (b.resultado === 'ok' && b.envio) ok.set(b.envio, b);
+  const daForma = g => forma === 'todas' || g.forma === forma, hojeOu = g => !g.coleta || g.coleta <= hoje;
+  const todos = [...G.values()].filter(daForma), esperados = todos.filter(g => hojeOu(g) && !g.cancelar), naoEnviar = todos.filter(g => g.cancelar);
+  return { G, idx, canc, outras, ok, esperados, naoEnviar, faltando:esperados.filter(g => !ok.has(g.k)), conferidos:esperados.filter(g => ok.has(g.k)) };
+}
+function classificaCX(M, cod, R){
+  let c = String(cod || '').trim(); if (c.startsWith('{')) { try { const j = JSON.parse(c); c = String(j.id || j.shipment_id || j.tracking_number || c); } catch {} }
+  c = c.replace(/\s+/g, '').toUpperCase();
+  const g = M.idx.get(c) || M.idx.get(c.replace(/^0+/, ''));
+  if (g) { const base = { envio:g.k, pedido:[...g.pedidos][0], g };
+    const quem = t => `${t.decidido_por ? t.decidido_por.split('@')[0] : 'Comercial'}${t.decidido_em ? ` · ${dhVA(t.decidido_em)}` : ''}`;
+    if (g.cancelar) return { ...base, res:'cancelar', cls:'er', tit:'NÃO ENVIAR: o Comercial decidiu cancelar', det:`Ainda não foi cancelado na plataforma (${quem(g.cancelar)}). Separe o pacote e avise o Comercial.` };
+    if (g.coleta && g.coleta > R.hoje) return { ...base, res:'futura', cls:'av', tit:`Coleta só em ${dataBR(g.coleta).slice(0, 5)}`, det:'Não é da coleta de hoje: guarde para o dia certo.' };
+    if (g.troca) return { ...base, res:'ok', cls:'av', tit:'Conferido · TROCA', det:`Confira se no pacote está o ${g.troca.sku_troca} (no lugar do ${g.troca.sku}).`, detalhe:`troca: ${g.troca.sku_troca} no lugar de ${g.troca.sku}` };
+    if (g.aberta) return { ...base, res:'ok', cls:'av', tit:'Conferido · falta em aberto', det:`Esse pedido está em Pendências de Envio (${g.aberta.status === 'validar' ? 'validar falta' : 'aguardando o Comercial'}): o par foi achado? Atualize lá.`, detalhe:'falta em aberto em Pendências de Envio' };
+    return { ...base, res:'ok', cls:'ok', tit:'✓ Conferido', det:g.skus.join(' · ') }; }
+  const k = M.canc.get(c); if (k) return { envio:k.envio, pedido:k.pedido, res:'cancelado', cls:'er', tit:'CANCELADO na plataforma', det:'Tire este pacote do lote.' };
+  const o = M.outras.get(c); if (o) return { envio:o.envio, pedido:o.pedido, res: o.cancelado ? 'cancelado' : 'outra_loja', cls:'er', tit: o.cancelado ? `CANCELADO (pedido da ${nomeLoja(o.loja)})` : `É da ${nomeLoja(o.loja)}!`, det: o.cancelado ? 'Tire este pacote do lote.' : 'Pacote de outra loja: separe para a conferência certa.', detalhe:`loja ${o.loja}` };
+  return { envio:c, pedido:null, res:'fora', cls:'er', tit:'Não está no relatório', det:'Já enviado, cancelado depois do relatório, de outra plataforma ou relatório velho. Separe e confira.' };
+}
+async function apiCX(path, corpo){
+  if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  const D = state.cxDemo ||= { bipes:[] };
+  if (path.startsWith('/cross-conferencia?')) { const hoje = isoLocal(new Date().toISOString()).slice(0, 10);
+    const itens = [['48942045656', '2000020338972768', 'PROD-A-PT-37', 'coleta', null], ['48942045657', '2000020338972769', 'PROD-B-BC-38', 'coleta', null],
+      ['48942045658', '2000020338972770', 'PROD-C-ND-39', 'coleta', null], ['48942045659', '2000020338972771', 'PROD-D-PT-36', 'flex', null], ['48942045660', '2000020338972772', 'PROD-E-PT-35', 'coleta', '2099-01-01']]
+      .map(([envio, pedido, sku, forma, coleta_dia]) => ({ envio, pedido, pacote:null, sku, qtd:1, forma, situacao:'Pronto para coleta', coleta_dia }));
+    return { hoje, loja:'DIGOS', canal:'meli', relatorio:{ gerado_em:new Date(Date.now() - 50 * 60e3).toISOString(), enviado_por:'demonstracao' }, itens,
+      cancelados:[{ envio:'48942099999', pedido:'2000020399999999' }], outras:[{ loja:'CACAL', envio:'48900544698', pedido:'2000016000000001' }],
+      tratativas:[{ pedido:'2000020338972770', sku:'PROD-C-ND-39', status:'cancelar', decidido_por:'ana.carolina', decidido_em:new Date().toISOString() }], bipes:D.bipes.slice() }; }
+  if (path === '/cross-conferencia/bipe') { if (corpo.resultado === 'ok' && D.bipes.some(b => b.resultado === 'ok' && b.envio === corpo.envio)) return { repetido:true, ja:{ por:'demonstracao', em:new Date().toISOString() } };
+    const b = { ...corpo, id:Date.now(), por:'demonstracao', em:new Date().toISOString() }; D.bipes.push(b); return { bipe:b }; }
+  if (path === '/cross-conferencia/desfazer') { D.bipes = D.bipes.filter(b => b.id !== corpo.id); return { ok:true }; }
+}
+async function carregarCX(){
+  const s = state.cx; try { s.R = await apiCX(`/cross-conferencia?loja=${s.loja}&canal=${s.canal}`); } catch (e) { if (e instanceof SemSessao) throw e; s.R = null; s.erro = e.message; }
+  if (state.view === 'confcross') desenhaCX();
+}
+function telaConfCross(){
+  if (!document.getElementById('css-cx')) { const st = document.createElement('style'); st.id = 'css-cx'; st.textContent = CSS_CX + (typeof CSS_VA === 'string' ? CSS_VA : ''); document.head.appendChild(st); }
+  const s = state.cx ||= { loja:'DIGOS', canal:'meli', forma:'coleta', aba:'falta', ult:null };
+  const ed = pode('vendas_abertas', 'editar');
+  $app.innerHTML = `<div class="barra"><h2>Conferência Extra - Cross</h2><span style="flex:1"></span>
+      <span class="is-chips">${[['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-cxl="${k}">${t}</button>`).join('')}</span>
+      <span class="is-chips">${CANAIS_CX.map(([k, t]) => { const ok = CANAIS_CX_OK.includes(k) && (k === 'meli' || s.loja === 'DIGOS');
+        return `<button class="is-chip ${s.canal === k ? 'on' : ''}" data-cxc="${k}" ${ok ? '' : 'disabled title="Ainda não: preciso de um exemplo da etiqueta desta plataforma para saber qual código bipar"'}>${t}</button>`; }).join('')}</span>
+      <select id="cx-forma" style="font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:6px">${[['coleta', 'Coleta'], ['flex', 'Flex'], ['todas', 'Coleta + Flex']].map(([k, t]) => `<option value="${k}" ${s.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${ed ? '<button class="btn" id="cx-up">⇧ Subir relatório</button>' : ''}<button class="btn" id="cx-atu">Recarregar</button></div>
+    <div class="info" style="margin:-4px 0 10px">Bipe a etiqueta de cada pacote separado. A tela confere contra o <b>relatório a enviar da plataforma</b> (o mesmo de Pendências de Envio) e contra as <b>tratativas</b>: avisa o que foi cancelado, o que o Comercial mandou cancelar e ainda não cancelou na plataforma, as trocas e os pacotes de outra loja. No fim, a aba <b>Faltando</b> mostra o que não foi bipado.</div>
+    <div id="cx"><div class="carregando">Carregando…</div></div>`;
+  $app.querySelectorAll('[data-cxl]').forEach(b => b.onclick = () => { s.loja = b.dataset.cxl; if (s.loja !== 'DIGOS') s.canal = 'meli'; s.ult = null; s.R = null; telaConfCross(); });
+  $app.querySelectorAll('[data-cxc]').forEach(b => b.onclick = () => { s.canal = b.dataset.cxc; s.ult = null; s.R = null; telaConfCross(); });
+  document.getElementById('cx-forma').onchange = e => { s.forma = e.target.value; desenhaCX(); };
+  document.getElementById('cx-atu').onclick = carregarCX;
+  const up = document.getElementById('cx-up'); if (up) up.onclick = () => subirRelatorioVA(carregarCX);
+  carregarCX();
+  clearInterval(state.timer); state.timer = setInterval(() => { if (state.view === 'confcross' && !document.hidden) carregarCX(); }, 20e3);   // bipes de outras pessoas
+}
+function desenhaCX(){
+  const s = state.cx, el = document.getElementById('cx'); if (!el) return;
+  if (!s.R) { el.innerHTML = `<div class="erro">${esc(s.erro || 'Não consegui carregar.')}</div>`; return; }
+  const R = s.R, M = montaCX(R, s.forma), ed = pode('vendas_abertas', 'editar'), rel = R.relatorio, h = rel ? idadeHVA(rel.gerado_em || rel.enviado_em) : Infinity;
+  const prob = R.bipes.filter(b => b.resultado !== 'ok'), pct = M.esperados.length ? Math.round(100 * M.conferidos.length / M.esperados.length) : 0;
+  const foco = document.activeElement?.id === 'cx-in' || !document.activeElement || document.activeElement === document.body;
+  const linhaG = g => `<tr><td class="m">${esc(g.envio || '–')}</td><td class="m">${esc([...g.pedidos].join(' / '))}</td><td>${esc(g.skus.join(' · '))}</td><td>${esc(g.situacao || '')}${g.coleta ? ` · coleta ${dataBR(g.coleta).slice(0, 5)}` : ''}</td>
+    <td>${g.cancelar ? '<span class="cx-tag er">Comercial: cancelar</span>' : g.troca ? `<span class="cx-tag av">Troca: ${esc(g.troca.sku_troca)}</span>` : g.aberta ? '<span class="cx-tag av">Falta em aberto</span>' : ''}</td></tr>`;
+  const tab = {
+    falta:() => M.faltando.length ? `<table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.faltando.map(linhaG).join('')}</table>` : '<div class="info">Nada faltando 🎉</div>',
+    conf:() => { const B = R.bipes.filter(b => b.resultado === 'ok').slice().reverse();
+      return B.length ? `<table class="cx-t"><tr><th>Hora</th><th>Envio</th><th>Pedido</th><th>Obs.</th><th>Quem</th><th></th></tr>${B.map(b => `<tr><td>${horaBR(b.em)}</td><td class="m">${esc(b.envio || b.codigo)}</td><td class="m">${esc(b.pedido || '')}</td><td>${b.detalhe ? `<span class="cx-tag av">${esc(b.detalhe)}</span>` : ''}</td><td>${esc(String(b.por).split('@')[0])}</td><td>${ed ? `<button class="btn" data-cxdf="${b.id}" style="padding:1px 7px;font-size:12px">desfazer</button>` : ''}</td></tr>`).join('')}</table>` : '<div class="info">Nenhum pacote bipado ainda.</div>'; },
+    prob:() => prob.length ? `<table class="cx-t"><tr><th>Hora</th><th>Código</th><th>Pedido</th><th>Problema</th><th>Quem</th><th></th></tr>${prob.slice().reverse().map(b => { const [c, t] = ROT_CX[b.resultado] || ['av', b.resultado];
+        return `<tr><td>${horaBR(b.em)}</td><td class="m">${esc(b.envio || b.codigo)}</td><td class="m">${esc(b.pedido || '')}</td><td><span class="cx-tag ${c}">${esc(t)}</span> ${esc(b.detalhe || '')}</td><td>${esc(String(b.por).split('@')[0])}</td><td>${ed ? `<button class="btn" data-cxdf="${b.id}" style="padding:1px 7px;font-size:12px">resolvido</button>` : ''}</td></tr>`; }).join('')}</table>` : '<div class="info">Nenhum problema bipado.</div>',
+    nao:() => M.naoEnviar.length ? `<div class="info" style="margin-bottom:6px">O Comercial decidiu <b>cancelar</b>, mas o pedido ainda está no relatório a enviar da plataforma: o pacote não pode sair. Cobre o cancelamento na plataforma.</div><table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.naoEnviar.map(linhaG).join('')}</table>` : '<div class="info">Nenhum pedido para segurar.</div>' };
+  el.innerHTML = `${!rel ? `<div class="va-def"><b>Sem relatório de ${esc(nomeCanalVA(s.canal))} da ${esc(nomeLoja(s.loja))}.</b> Suba o relatório a enviar em "⇧ Subir relatório".</div>`
+      : `<div class="cx-rel ${h > 1 ? 'vel' : ''}">Relatório ${esc(nomeCanalVA(s.canal))} · ${esc(nomeLoja(s.loja))} gerado em <b>${dhVA(rel.gerado_em || rel.enviado_em)}</b>${h > 1 ? ` · há ${h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} dia(s)`}: cancelamentos depois disso não aparecem. Suba um novo antes de fechar a conferência.` : ''}</div>`}
+    ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
+    ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small></div>` : ''}
+    <div class="cx-ks">
+      <button class="cx-k ${s.aba === 'falta' ? 'on' : ''} ${M.faltando.length ? 'er' : 'ok'}" data-cxa="falta"><span>Faltando</span><b>${fmtN(M.faltando.length)}</b><small>de ${fmtN(M.esperados.length)} pacote(s) da coleta de hoje</small></button>
+      <button class="cx-k ok ${s.aba === 'conf' ? 'on' : ''}" data-cxa="conf"><span>Conferidos</span><b>${fmtN(M.conferidos.length)}</b><div class="cx-bar"><i style="width:${pct}%"></i></div><small>${pct}%</small></button>
+      <button class="cx-k ${prob.length ? 'er' : ''} ${s.aba === 'prob' ? 'on' : ''}" data-cxa="prob"><span>Problemas bipados</span><b>${fmtN(prob.length)}</b><small>cancelado, outra loja, fora do relatório…</small></button>
+      <button class="cx-k ${M.naoEnviar.length ? 'er' : ''} ${s.aba === 'nao' ? 'on' : ''}" data-cxa="nao"><span>Não enviar</span><b>${fmtN(M.naoEnviar.length)}</b><small>Comercial decidiu cancelar</small></button>
+    </div>
+    ${s.aba === 'falta' && M.faltando.length ? '<div class="es-f" style="justify-content:flex-end;margin-bottom:6px"><button class="btn" id="cx-xls">⤓ Excel dos faltantes</button></div>' : ''}
+    ${tab[s.aba]()}`;
+  el.querySelectorAll('[data-cxa]').forEach(b => b.onclick = () => { s.aba = b.dataset.cxa; desenhaCX(); });
+  el.querySelectorAll('[data-cxdf]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await apiCX('/cross-conferencia/desfazer', { id:+b.dataset.cxdf }); await carregarCX(); } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
+  const xl = document.getElementById('cx-xls'); if (xl) xl.onclick = () => exportarTabela('xlsx', { nome:`faltantes-${s.loja}-${s.canal}-${R.hoje}`, titulo:`Conferência Extra - Cross · faltantes · ${nomeLoja(s.loja)} · ${nomeCanalVA(s.canal)}`,
+    sub:`${s.forma} · relatório ${rel ? dhVA(rel.gerado_em || rel.enviado_em) : '–'}`, cab:['Envio (etiqueta)', 'Pedido', 'SKU', 'Situação', 'Coleta', 'Obs.'],
+    linhas:M.faltando.map(g => [g.envio || '', [...g.pedidos].join(' / '), g.skus.join(' · '), g.situacao || '', g.coleta || 'hoje', g.troca ? `troca: ${g.troca.sku_troca}` : g.aberta ? 'falta em aberto' : '']) }, xl);
+  const inp = document.getElementById('cx-in');
+  if (inp) { if (foco) inp.focus();
+    inp.onkeydown = async e => { if (e.key !== 'Enter') return; e.preventDefault(); const cod = inp.value.trim(); inp.value = ''; if (!cod) return;
+      const r = classificaCX(M, cod, R);
+      s.ult = { ...r, codigo:r.envio || cod }; somCX(r.cls === 'ok' ? 'ok' : r.cls);
+      try { const x = await apiCX('/cross-conferencia/bipe', { loja:s.loja, canal:s.canal, codigo:cod, envio:r.envio, pedido:r.pedido, resultado:r.res, detalhe:r.detalhe || null });
+        if (x.repetido) { s.ult = { ...s.ult, cls:'av', tit:'Já bipado', det:`por ${String(x.ja.por).split('@')[0]} às ${horaBR(x.ja.em)}: pacote em dobro?` }; somCX('av'); }
+        if (x.bipe) R.bipes.push(x.bipe); else if (x.repetido) R.bipes.push({ id:Date.now(), resultado:'repetido', envio:r.envio, codigo:cod, pedido:r.pedido, detalhe:`já bipado por ${x.ja.por}`, por:state.usuario?.login || '', em:new Date().toISOString() }); }
+      catch (er) { if (er instanceof SemSessao) throw er; s.ult = { ...s.ult, cls:'er', tit:'Não gravou', det:er.message }; somCX('er'); }
+      desenhaCX(); }; }
+}
+
+function subirRelatorioVA(depois){
+  const recarrega = typeof depois === 'function' ? depois : carregarVendasAbertas;
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
   dlg.innerHTML = `<div class="painel" style="width:min(680px,100%)"><h3 style="margin:0 0 6px">⇧ Relatórios de pedidos a enviar</h3>
     <div class="info"><b>Mercado Livre:</b> Vendas › Baixar arquivo Excel de vendas, uma conta por vez (VIPEDI = D'Rosa, SAVELLO = Cacal).<br><b>Shopee</b> (só Digos): Meus pedidos › A enviar › Exportar. <b>Shein</b> (só Digos): Pedidos › Exportar pedidos. <b>TikTok Shop</b> (só Digos): Pedidos › Para enviar › Exportar.<br>
@@ -16754,9 +16899,10 @@ function subirRelatorioVA(){
   q('#va-x').onclick = fechar;
   const grupos = () => { const G = new Map();
     lidos.forEach((l, k) => { if (l.erro) return; const loja = l.loja_fixa ? 'DIGOS' : (q(`[data-lj="${k}"]`)?.value || ''); if (!loja) return;
-      const ch = `${l.canal}|${loja}`; if (!G.has(ch)) G.set(ch, { canal:l.canal, loja, arqs:[], itens:new Map(), fora:{}, ger:[], rep:0 });
+      const ch = `${l.canal}|${loja}`; if (!G.has(ch)) G.set(ch, { canal:l.canal, loja, arqs:[], itens:new Map(), fora:{}, ger:[], rep:0, canc:new Map() });
       const g = G.get(ch); g.arqs.push(l.nome); if (l.gerado_em) g.ger.push(+new Date(l.gerado_em));
       for (const [k2, n] of Object.entries(l.fora)) g.fora[k2] = (g.fora[k2] || 0) + n;
+      for (const c of l.cancelados || []) g.canc.set(c.envio || c.pedido, c);
       for (const it of l.itens) { const c = `${it.pedido}|${it.sku}`, ja = g.itens.get(c); if (ja) { g.rep++; if (it.qtd > ja.qtd) g.itens.set(c, it); } else g.itens.set(c, it); } });
     return [...G.values()]; };
   const resumo = () => {
@@ -16783,12 +16929,12 @@ function subirRelatorioVA(){
   q('#va-ok').onclick = async () => { const G = grupos(); if (!G.length) return; const b = q('#va-ok'); b.disabled = true; const ok = [], erros = [];
     for (const [n, g] of G.entries()) { b.textContent = `Enviando ${n + 1}/${G.length}…`;
       try { const r = await apiVA('/vendas-abertas/upload', { canal:g.canal, loja:g.loja, gerado_em: g.ger.length ? new Date(Math.max(...g.ger)).toISOString() : null,
-          arquivo:g.arqs.join(' + ').slice(0, 200), itens:[...g.itens.values()], resumo:{ fora:g.fora, arquivos:g.arqs.length, repetidas:g.rep } });
+          arquivo:g.arqs.join(' + ').slice(0, 200), itens:[...g.itens.values()], cancelados:[...g.canc.values()], resumo:{ fora:g.fora, arquivos:g.arqs.length, repetidas:g.rep } });
         ok.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${fmtN(r.unidades)} un`); }
       catch (e) { if (e instanceof SemSessao) throw e; erros.push(`${nomeCanalVA(g.canal)} · ${nomeLoja(g.loja)}: ${e.message}`); } }
     if (ok.length) avisar(`Carregado: ${ok.join(' · ')}`);
-    if (erros.length) { avisar(erros.join(' | '), true); b.disabled = false; b.textContent = 'Enviar'; carregarVendasAbertas(); return; }
-    fechar(); carregarVendasAbertas(); };
+    if (erros.length) { avisar(erros.join(' | '), true); b.disabled = false; b.textContent = 'Enviar'; recarrega(); return; }
+    fechar(); recarrega(); };
 }
 const CSS_VA = `.va-rels{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-bottom:10px}
 .va-rel{background:#fff;border:1px solid #dde2ea;border-left:4px solid #1a7a3e;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13px}
@@ -16956,6 +17102,7 @@ const MENU = [
       { view:'abandono', titulo:'Abandono de pedidos', tela:'abandono' },
       { view:'ressuprimento', titulo:'Ressuprimento - Cross', tela:'ressuprimento' },
       { view:'vendasabertas', titulo:'Pendências de Envio', tela:'vendas_abertas', telas:['vendas_abertas', 'vendas_trat'] },
+      { view:'confcross', titulo:'Conferência Extra - Cross', tela:'vendas_abertas' },
       { view:'estoque', titulo:'Gestão - Estoque', tela:'estoque' },
       { view:'transf', titulo:'Gestão - Transferências', tela:'transf' },
       { view:'ean', titulo:'Pesquisa EAN', tela:'pesq_ean' },
@@ -16994,7 +17141,7 @@ const MENU = [
   ]},
 ];
 // view -> tela de permissão (views sem tela são livres)
-const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', vendasabertas:['vendas_abertas', 'vendas_trat'], estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', ean:'pesq_ean', desempenho:'produtividade', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
+const TELA_DA_VIEW = { separacao:'separacao', ressuprimento:'ressuprimento', confcross:'vendas_abertas', vendasabertas:['vendas_abertas', 'vendas_trat'], estoque:'estoque', insumos:'insumos', vendafunc:['vendafunc', 'vendafunc_fin'], mkt:'mkt', transf:'transf', ean:'pesq_ean', desempenho:'produtividade', seenc:'seenc', picking:'seenc', layout:'layout', alocacao:'alocacao', dimensionamento:'alocacao', consolidado:'produtividade', separados:'produtividade', pessoas:'pessoas', volume:'produtividade', full:'full', cross:'cross', oo:'oo', motoristas:'motoristas', marketplaces:'cross', abandono:'abandono', ponto:'ponto' };
 const NIVEL_MIN_TELA = { oo:'resumo' };   // telas que abrem com nível menor que "ver"
 const podeAbrir = tela => Array.isArray(tela) ? tela.some(podeAbrir) : pode(tela, NIVEL_MIN_TELA[tela] || 'ver');   // lista = basta uma
 const viewLiberada = v => !TELA_DA_VIEW[v] || podeAbrir(TELA_DA_VIEW[v]);
@@ -17071,7 +17218,7 @@ if (telaPequena() || lerPref().oculto) document.body.classList.add('menu-fechado
 const TELA_INICIAL = ['inicio'];
 function irPara(view){
   if (view === 'separacao') view = 'inicio';
-  if (!['inicio', 'vendasabertas', 'ressuprimento', 'estoque', 'transf', 'ean', 'desempenho', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'ritmo', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
+  if (!['inicio', 'vendasabertas', 'confcross', 'ressuprimento', 'estoque', 'transf', 'ean', 'desempenho', 'insumos', 'vendafunc', 'volume', 'pessoas', 'full', 'cross', 'oo', 'motoristas', 'marketplaces', 'abandono', 'ponto', 'testes', 'impressos', 'consolidado', 'ritmo', 'alocacao', 'dimensionamento', 'layout', 'seenc', 'mkt', 'picking'].includes(view) || (view === 'volume' && !DEMO)) view = TELA_INICIAL.find(viewLiberada) || 'nada';   // a Produtividade ("separados") saiu em 16/11/2026
   if (!viewLiberada(view)) view = TELA_INICIAL.find(viewLiberada) || 'nada';
   document.body.classList.remove('gaveta-aberta');
   state.view = view;
@@ -17093,6 +17240,7 @@ function irPara(view){
   if (view === 'consolidado') return telaConsolidado();
   if (view === 'ritmo') return telaRitmo();
   if (view === 'vendasabertas') return telaVendasAbertas();
+  if (view === 'confcross') return telaConfCross();
   if (view === 'alocacao') return telaAlocacao();
   if (view === 'dimensionamento') return telaDimensionamento();
   if (view === 'layout') return telaLayout();
