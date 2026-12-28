@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-g';
+const VERSAO_PORTAL = '20261228-h';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16220,7 +16220,9 @@ function cartaoTV(R, c){
         <input class="tv-obs" placeholder="Observação (opcional): ex.: cliente aceitou por chat" maxlength="500">
         <div class="tv-bts"><button class="btn pri" data-tv="trocar">Trocar</button><button class="btn" data-tv="cancelar">Cancelar pedido</button></div>`
       + (c.sit === 'zerado' ? `<div class="info" style="margin-top:2px">Sem estoque em nenhuma loja: dá para já zerar no OMIE e no marketplace (vale para todos os pedidos do SKU).</div>${zerarTV(R, c)}` : '')
-      : `<div class="info">Aguardando a decisão do Comercial.${ops.length ? ` ${ops.length} opção(ões) de troca.` : ''}</div>${c.sit === 'zerado' ? zerarTV(R, c) : ''}`}`;
+      : `<div class="info">Aguardando a decisão do Comercial.${ops.length ? ` ${ops.length} opção(ões) de troca.` : ''}</div>${c.sit === 'zerado' ? zerarTV(R, c) : ''}`}
+      ${log ? `<details class="tv-achei"><summary>Achou o par? (Logística)</summary><input class="tv-obs tv-obs-ach" placeholder="Onde achou (opcional)" maxlength="500">
+        <div class="tv-bts"><button class="btn" data-tv="achou" title="O par existe: sai do Comercial e vai para Separar · Logística">✓ Achei o par</button></div></details>` : ''}`;
   } else if (c.etapa === 'cancelar') {
     const feito = t.status === 'concluido';
     corpo = `<div class="tv-dec">Decisão: <b>cancelar o pedido</b>${t.obs ? ` · ${esc(t.obs)}` : ''}<small>${quemTV(t.decidido_por, t.decidido_em)}</small></div>
@@ -16328,7 +16330,7 @@ function ligaQuadroVA($c){
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); cb.checked = !cb.checked; cb.disabled = false; } });
   $c.querySelectorAll('.tv-card [data-tv]').forEach(b => b.onclick = async () => {
     const card = b.closest('.tv-card'), c = cartoesTV(filtradoVA(s)).find(z => z.k === card.dataset.k), acao = b.dataset.tv; if (!c) return;
-    const corpo = { acao, canal:c.canal, loja:c.loja, pedido:c.pedido, sku:c.sku, pacote:c.pacote, qtd:c.qtd, forma:c.forma, coleta_dia:c.coleta, obs:card.querySelector('.tv-obs')?.value || null, zerar:c.sit === 'zerado', achado:parAchadoTV(c.t) };
+    const corpo = { acao, canal:c.canal, loja:c.loja, pedido:c.pedido, sku:c.sku, pacote:c.pacote, qtd:c.qtd, forma:c.forma, coleta_dia:c.coleta, obs:(acao === 'achou' && card.querySelector('.tv-obs-ach') ? card.querySelector('.tv-obs-ach').value : card.querySelector('.tv-obs')?.value) || null, zerar:c.sit === 'zerado', achado:parAchadoTV(c.t) };
     if (acao === 'achou' && !confirmaDupla(b, 'Confirmar: achou?')) return;
     if (acao === 'trocar') { const sel = card.querySelector('.tv-sel'), op = sel?.selectedOptions[0];
       corpo.sku_troca = sel?.value === '__outro' ? card.querySelector('.tv-outro')?.value.trim().toUpperCase() : sel?.value; corpo.endereco = sel?.value === '__outro' ? null : op?.dataset.end || null;
@@ -16348,6 +16350,7 @@ function ligaQuadroVA($c){
 const CSS_TV = `.va-modo{display:inline-flex;border:1px solid #c9cfda;border-radius:8px;overflow:hidden;margin:0 0 10px}.va-modo button{border:0;background:#fff;padding:7px 14px;cursor:pointer;font:inherit;font-size:13px}
 .va-modo button+button{border-left:1px solid #c9cfda}.va-modo button.on{background:#02285a;color:#fff}.va-modo b{background:#c62828;color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:4px}
 .tv-quadro{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:10px;overflow-x:auto;align-items:start}
+.tv-achei{margin-top:6px;font-size:12px}.tv-achei summary{cursor:pointer;color:#566074}.tv-achei[open] summary{margin-bottom:4px}
 .tv-plat{display:inline-block;background:#e6f4ea;color:#1a7a3e;border-radius:6px;padding:2px 6px;font-size:11px;font-weight:700;margin-top:4px}.tv-plat small{font-weight:400;color:#566074}
 .tv-card.tv-flash{box-shadow:0 0 0 3px #1a7a3e;transition:box-shadow .3s}
 .tv-col{background:#eef1f6;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:120px}
