@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-o';
+const VERSAO_PORTAL = '20261228-p';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16031,6 +16031,8 @@ function lerMeliVA(wb, nomeArq){
     uni:col('unidades'), sku:col('sku'), forma:col('forma de entrega'), loja:col('loja oficial'), env:col('identificador do envio') };   // 28/12: envio = código de barras da etiqueta
   if (C.sku < 0 || C.est < 0 || C.forma < 0 || C.uni < 0) throw new Error('O arquivo não tem as colunas SKU, Estado, Unidades e Forma de entrega. É o relatório "Vendas" do Mercado Livre?');
   // hora em que o ML gerou ("Status das suas vendas em 18 de dezembro de 2026, às 11:39 hs.") ou, sem ela, a do nome do arquivo
+  // 28/12: o ML às vezes avisa no topo "Não foi possível exibir alguns dados... tente criar o Excel de vendas novamente" (arquivo incompleto)
+  const incompleto = R.slice(0, hh).some(r => /nao foi possivel exibir alguns dados/.test(nz(r.join(' '))));
   let gerado = null; for (const r of R.slice(0, hh)) { const t = r.join(' '); if (/status das suas vendas/i.test(t)) { gerado = dataMeliVA(t.replace(/,?\s*[àa]s\s*/i, ' ')); break; } }
   if (!gerado) { const m = String(nomeArq || '').match(/(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/); if (m) gerado = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00-03:00`).toISOString(); }
   // 21/12: o ML escreve a hora do relatório (cabeçalho e nome do arquivo) 1 h atrás do horário de Brasília (fuso UTC-4 da plataforma;
@@ -16056,7 +16058,7 @@ function lerMeliVA(wb, nomeArq){
     itens.push({ pedido:ped, pacote: filho && !trocaMl ? pk.ped : null, envio: trocaMl ? null : env || (filho ? pk.env : '') || null, venda_em:dataMeliVA(r[C.data]), sku:sku.toUpperCase(), qtd:q, forma, situacao:est || pk?.est || '', coleta_dia:coletaMeliVA(est || pk?.est, gerado) });
   }
   const loja = lojaDoArquivoMlVA(nomeArq) || Object.entries(lojas).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  return { itens, fora, loja, gerado_em:gerado, cancelados };
+  return { itens, fora, loja, gerado_em:gerado, cancelados, incompleto };
 }
 async function apiVA(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
@@ -16851,7 +16853,7 @@ function desenhaCX(){
   const prob = R.bipes.filter(b => b.resultado !== 'ok'), pct = M.esperados.length ? Math.round(100 * M.conferidos.length / M.esperados.length) : 0;
   const foco = document.activeElement?.id === 'cx-in' || !document.activeElement || document.activeElement === document.body;
   const linhaG = g => `<tr><td class="m">${esc(g.envio || '–')}</td><td class="m">${esc([...g.pedidos].join(' / '))}</td><td>${esc(g.skus.join(' · '))}</td><td>${esc(g.situacao || '')}${g.coleta ? ` · coleta ${dataBR(g.coleta).slice(0, 5)}` : ''}</td>
-    <td>${g.cancelar ? '<span class="cx-tag er">Comercial: cancelar</span>' : g.troca ? `<span class="cx-tag av">Troca: ${esc(g.troca.sku_troca)}</span>` : g.aberta ? '<span class="cx-tag av">Falta em aberto</span>' : ''}</td></tr>`;
+    <td>${g.trocaMl ? '<span class="cx-tag av" title="A etiqueta tem um envio novo, que não vem no Excel: bipe e escolha a troca">Troca do ML: envio novo</span> ' : ''}${g.cancelar ? '<span class="cx-tag er">Comercial: cancelar</span>' : g.troca ? `<span class="cx-tag av">Troca: ${esc(g.troca.sku_troca)}</span>` : g.aberta ? '<span class="cx-tag av">Falta em aberto</span>' : ''}</td></tr>`;
   const tab = {
     falta:() => M.faltando.length ? `<table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.faltando.map(linhaG).join('')}</table>` : '<div class="info">Nada faltando 🎉</div>',
     conf:() => { const B = R.bipes.filter(b => b.resultado === 'ok').slice().reverse();
@@ -16866,7 +16868,9 @@ function desenhaCX(){
     ${rel && !semEnvio && !R.cancelados.length && s.canal === 'meli' ? `<div class="va-def" style="background:#fde7e7;border-color:#c62828;color:#8a1111"><b>O relatório não tem nenhuma venda cancelada</b>: provavelmente foi baixado com filtro (ex.: "Prontas para enviar"). Assim a tela não consegue acusar pacote CANCELADO. Baixe o Excel sem filtro.</div>` : ''}
     ${rel && !semEnvio && !R.tem_futuros && s.canal === 'meli' ? `<div class="va-def">O relatório não tem pedidos de <b>próximos dias</b>. Para a tela acusar <b>venda adiantada</b> com a data certa, suba junto o Excel de "Próximos dias" (sem filtro). Sem ele, um pacote de outro dia aparece como "Não está no relatório".</div>` : ''}
     ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
-    ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small></div>` : ''}
+    ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small>
+      ${s.ult.trocas?.length && ed ? `<small style="margin-top:6px"><b>Ou é uma TROCA do Mercado Livre?</b> Na troca, o ML gera uma etiqueta com envio novo, que não vem no Excel. <b>Antes de escolher, abra o envio no ML e confirme que é a troca</b> (o pacote pode estar cancelado):</small>
+        <span style="display:flex;flex-wrap:wrap;gap:6px">${s.ult.trocas.map(g => `<button class="btn" data-cxtr="${esc(g.k)}" style="font-size:13px">Troca · venda ${esc([...g.pedidos][0])} · ${esc(g.skus.join(' · '))}</button>`).join('')}</span>` : ''}</div>` : ''}
     <div class="cx-ks">
       <button class="cx-k ${s.aba === 'falta' ? 'on' : ''} ${M.faltando.length ? 'er' : 'ok'}" data-cxa="falta"><span>Faltando</span><b>${fmtN(M.faltando.length)}</b><small>de ${fmtN(M.esperados.length)} a enviar hoje${M.naoEnviar.length ? ` (o relatório tem ${fmtN(M.esperados.length + M.naoEnviar.filter(g => !g.coleta || g.coleta <= R.hoje).length)}: ${fmtN(M.naoEnviar.length)} em Não enviar)` : ''}</small></button>
       <button class="cx-k ok ${s.aba === 'conf' ? 'on' : ''}" data-cxa="conf"><span>Conferidos</span><b>${fmtN(M.conferidos.length)}</b><div class="cx-bar"><i style="width:${pct}%"></i></div><small>${pct}%</small></button>
@@ -16876,6 +16880,14 @@ function desenhaCX(){
     ${s.aba === 'falta' && M.faltando.length ? '<div class="es-f" style="justify-content:flex-end;margin-bottom:6px"><button class="btn" id="cx-xls">⤓ Excel dos faltantes</button></div>' : ''}
     ${tab[s.aba]()}`;
   el.querySelectorAll('[data-cxa]').forEach(b => b.onclick = () => { s.aba = b.dataset.cxa; desenhaCX(); });
+  // 28/12: troca do ML (envio novo, fora do Excel): só com o relatório completo (com cancelados) e confirmação; o bipe "fora" vira "ok"
+  el.querySelectorAll('[data-cxtr]').forEach(b => b.onclick = async () => { const g = M.G.get(b.dataset.cxtr), u = s.ult; if (!g || !u) return;
+    if (!confirm(`Confirmou no Mercado Livre que o envio ${u.codigo} é a TROCA da venda ${[...g.pedidos][0]} (${g.skus.join(', ')}) e que não está cancelado?`)) return; b.disabled = true;
+    try { const x = await apiCX('/cross-conferencia/bipe', { loja:s.loja, canal:s.canal, codigo:u.codigo, envio:g.k, pedido:[...g.pedidos][0], resultado:'ok', detalhe:`troca ML · etiqueta ${u.codigo}` });
+      if (u.bipeId) await apiCX('/cross-conferencia/desfazer', { id:u.bipeId }).catch(() => {});
+      s.ult = x.repetido ? { cls:'av', tit:'Já bipado', codigo:u.codigo, det:`essa troca já foi conferida por ${String(x.ja.por).split('@')[0]}` } : { cls:'ok', tit:'✓ Conferido · troca do ML', codigo:u.codigo, pedido:[...g.pedidos][0], det:g.skus.join(' · ') };
+      somCX(x.repetido ? 'av' : 'ok'); await carregarCX(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
   el.querySelectorAll('[data-cxdf]').forEach(b => b.onclick = async () => { b.disabled = true;
     try { await apiCX('/cross-conferencia/desfazer', { id:+b.dataset.cxdf }); await carregarCX(); } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
   const xl = document.getElementById('cx-xls'); if (xl) xl.onclick = () => exportarTabela('xlsx', { nome:`faltantes-${s.loja}-${s.canal}-${R.hoje}`, titulo:`Conferência Extra - Cross · faltantes · ${nomeLoja(s.loja)} · ${nomeCanalVA(s.canal)}`,
@@ -16889,6 +16901,7 @@ function desenhaCX(){
       s.ult = { ...r, codigo:r.envio || cod }; somCX(r.cls === 'ok' ? 'ok' : r.cls);
       try { const x = await apiCX('/cross-conferencia/bipe', { loja:s.loja, canal:s.canal, codigo:cod, envio:r.envio, pedido:r.pedido, resultado:r.res, detalhe:r.detalhe || null });
         if (x.repetido) { s.ult = { ...s.ult, cls:'av', tit:'Já bipado', det:`por ${String(x.ja.por).split('@')[0]} às ${horaBR(x.ja.em)}: pacote em dobro?` }; somCX('av'); }
+        if (x.bipe && r.res === 'fora' && R.cancelados.length) { const tr = M.faltando.filter(g => g.trocaMl); if (tr.length) s.ult = { ...s.ult, trocas:tr, bipeId:x.bipe.id }; }
         if (x.bipe) R.bipes.push(x.bipe); else if (x.repetido) R.bipes.push({ id:Date.now(), resultado:'repetido', envio:r.envio, codigo:cod, pedido:r.pedido, detalhe:`já bipado por ${x.ja.por}`, por:state.usuario?.login || '', em:new Date().toISOString() }); }
       catch (er) { if (er instanceof SemSessao) throw er; s.ult = { ...s.ult, cls:'er', tit:'Não gravou', det:er.message }; somCX('er'); }
       desenhaCX(); }; }
@@ -16931,6 +16944,7 @@ function subirRelatorioVA(depois){
         return `<div class="va-arq"><b>${esc(l.nome)}</b>
           <span>${esc(nomeCanalVA(l.canal))} · ${l.loja_fixa ? 'Loja <b>Digos</b>' : `Loja <select data-lj="${k}">${l.loja ? '' : '<option value="">— escolha —</option>'}${['DIGOS', 'DROSA', 'CACAL'].map(x => `<option value="${x}" ${l.loja === x ? 'selected' : ''}>${esc(nomeLoja(x))}</option>`).join('')}</select>`}
             · <b>${fmtN(uni)}</b> un · ${l.sem_hora ? 'sem hora no arquivo (vale a do envio)' : l.gerado_em ? `gerado ${dataBR(isoLocal(l.gerado_em).slice(0, 10))} ${horaBR(l.gerado_em)}${h > 6 && h < Infinity ? ' <b style="color:#a11d1d">· mais de 6 h</b>' : ''}` : 'sem hora'}</span>
+          ${l.incompleto ? '<small style="color:#a11d1d"><b>O Mercado Livre avisou no arquivo: "Não foi possível exibir alguns dados". Pode estar faltando pedido: gere o Excel de novo antes de usar.</b></small>' : ''}
           <small>Fora da conta: ${Object.entries(l.fora).sort((a, b) => b[1] - a[1]).map(([x, n]) => `${esc(x)} ${fmtN(n)}`).join(' · ') || 'nada'}</small></div>`; }).join('')}
       <div class="va-res" id="va-res"></div></div>`;
     dlg.querySelectorAll('[data-lj]').forEach(s => s.onchange = () => { const l = lidos[+s.dataset.lj]; if (l.loja && s.value !== l.loja) avisar(`${l.nome} parece ser da ${nomeLoja(l.loja)}. Confira antes de enviar.`, true); resumo(); });
