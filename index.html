@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-k';
+const VERSAO_PORTAL = '20261228-m';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16018,7 +16018,8 @@ function coletaMeliVA(t, ref){
   const r = new Date(ref || Date.now()); let ano = r.getUTCFullYear(); if (mes < r.getUTCMonth() - 2) ano++;
   return `${ano}-${String(mes + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
 }
-const PENDENTE_VA = /^(para entregar|para enviar|pronto para|pronta para|etiqueta|em prepara|aguardando|venda com solicitacao de alteracao)/;
+// 28/12: "Troca solicitada. Pronto para coleta" (troca pedida pelo comprador, o par novo sai na coleta) também é a enviar: o ML conta em "Prontas para enviar"
+const PENDENTE_VA = /^(para entregar|para enviar|pronto para|pronta para|etiqueta|em prepara|aguardando|venda com solicitacao de alteracao)|\bpront[oa] para (coleta|envio|enviar)\b/;
 // lê a planilha do ML. Devolve só o que vai para o servidor + o resumo do que ficou de fora (nada do comprador)
 function lerMeliVA(wb, nomeArq){
   const ws = wb.Sheets[wb.SheetNames[0]], R = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
@@ -16764,7 +16765,7 @@ const CSS_CX = `.cx-in{width:100%;font:600 26px/1.2 ui-monospace,Consolas,monosp
 .cx-tag{display:inline-block;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:700}.cx-tag.er{background:#fde7e7;color:#8a1111}.cx-tag.av{background:#fff4d6;color:#5c3b00}.cx-tag.ok{background:#e6f4ea;color:#0d5c2b}
 .cx-rel{font-size:13px;margin:0 0 8px}.cx-rel.vel{color:#a11d1d;font-weight:700}`;
 const ROT_CX = { ok:['ok', 'Conferido'], cancelado:['er', 'Cancelado na plataforma'], cancelar:['er', 'Comercial mandou cancelar'], outra_loja:['er', 'De outra loja'],
-  fora:['er', 'Fora do relatório'], futura:['av', 'Coleta em outro dia'], repetido:['av', 'Já bipado'], troca:['av', 'Troca'], pendencia:['av', 'Falta em aberto'] };
+  fora:['er', 'Fora do relatório'], futura:['er', 'Venda adiantada (outro dia)'], repetido:['av', 'Já bipado'], troca:['av', 'Troca'], pendencia:['av', 'Falta em aberto'] };
 function somCX(tipo){ try { const A = somCX.a ||= new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain();
   o.connect(g); g.connect(A.destination); const ok = tipo === 'ok'; o.type = ok ? 'sine' : 'square'; o.frequency.value = ok ? 1250 : tipo === 'av' ? 520 : 220;
   g.gain.value = .18; o.start(); o.stop(A.currentTime + (ok ? .12 : tipo === 'av' ? .3 : .7)); } catch {} }
@@ -16794,13 +16795,13 @@ function classificaCX(M, cod, R){
   if (g) { const base = { envio:g.k, pedido:[...g.pedidos][0], g };
     const quem = t => `${t.decidido_por ? t.decidido_por.split('@')[0] : 'Comercial'}${t.decidido_em ? ` · ${dhVA(t.decidido_em)}` : ''}`;
     if (g.cancelar) return { ...base, res:'cancelar', cls:'er', tit:'NÃO ENVIAR: o Comercial decidiu cancelar', det:`Ainda não foi cancelado na plataforma (${quem(g.cancelar)}). Separe o pacote e avise o Comercial.` };
-    if (g.coleta && g.coleta > R.hoje) return { ...base, res:'futura', cls:'av', tit:`Coleta só em ${dataBR(g.coleta).slice(0, 5)}`, det:'Não é da coleta de hoje: guarde para o dia certo.' };
+    if (g.coleta && g.coleta > R.hoje) return { ...base, res:'futura', cls:'er', tit:`NÃO ENVIAR HOJE: coleta só em ${dataBR(g.coleta).slice(0, 5)}`, det:'Venda adiantada não pode sair. Tire do lote e guarde para o dia da coleta.', detalhe:`coleta ${g.coleta}` };
     if (g.troca) return { ...base, res:'ok', cls:'av', tit:'Conferido · TROCA', det:`Confira se no pacote está o ${g.troca.sku_troca} (no lugar do ${g.troca.sku}).`, detalhe:`troca: ${g.troca.sku_troca} no lugar de ${g.troca.sku}` };
     if (g.aberta) return { ...base, res:'ok', cls:'av', tit:'Conferido · falta em aberto', det:`Esse pedido está em Pendências de Envio (${g.aberta.status === 'validar' ? 'validar falta' : 'aguardando o Comercial'}): o par foi achado? Atualize lá.`, detalhe:'falta em aberto em Pendências de Envio' };
     return { ...base, res:'ok', cls:'ok', tit:'✓ Conferido', det:g.skus.join(' · ') }; }
   const k = M.canc.get(c); if (k) return { envio:k.envio, pedido:k.pedido, res:'cancelado', cls:'er', tit:'CANCELADO na plataforma', det:'Tire este pacote do lote.' };
   const o = M.outras.get(c); if (o) return { envio:o.envio, pedido:o.pedido, res: o.cancelado ? 'cancelado' : 'outra_loja', cls:'er', tit: o.cancelado ? `CANCELADO (pedido da ${nomeLoja(o.loja)})` : `É da ${nomeLoja(o.loja)}!`, det: o.cancelado ? 'Tire este pacote do lote.' : 'Pacote de outra loja: separe para a conferência certa.', detalhe:`loja ${o.loja}` };
-  return { envio:c, pedido:null, res:'fora', cls:'er', tit:'Não está no relatório', det:'Já enviado, cancelado depois do relatório, de outra plataforma ou relatório velho. Separe e confira.' };
+  return { envio:c, pedido:null, res:'fora', cls:'er', tit:'Não está no relatório', det: R.tem_futuros === false ? 'Pode ser de OUTRO DIA de coleta (o relatório de Próximos dias não foi subido), já enviado ou cancelado depois do relatório. Separe e confira.' : 'Já enviado, cancelado depois do relatório, de outra plataforma ou relatório velho. Separe e confira.' };
 }
 async function apiCX(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
@@ -16855,9 +16856,11 @@ function desenhaCX(){
     prob:() => prob.length ? `<table class="cx-t"><tr><th>Hora</th><th>Código</th><th>Pedido</th><th>Problema</th><th>Quem</th><th></th></tr>${prob.slice().reverse().map(b => { const [c, t] = ROT_CX[b.resultado] || ['av', b.resultado];
         return `<tr><td>${horaBR(b.em)}</td><td class="m">${esc(b.envio || b.codigo)}</td><td class="m">${esc(b.pedido || '')}</td><td><span class="cx-tag ${c}">${esc(t)}</span> ${esc(b.detalhe || '')}</td><td>${esc(String(b.por).split('@')[0])}</td><td>${ed ? `<button class="btn" data-cxdf="${b.id}" style="padding:1px 7px;font-size:12px">resolvido</button>` : ''}</td></tr>`; }).join('')}</table>` : '<div class="info">Nenhum problema bipado.</div>',
     nao:() => M.naoEnviar.length ? `<div class="info" style="margin-bottom:6px">O Comercial decidiu <b>cancelar</b>, mas o pedido ainda está no relatório a enviar da plataforma: o pacote não pode sair. Cobre o cancelamento na plataforma.</div><table class="cx-t"><tr><th>Envio (etiqueta)</th><th>Pedido</th><th>SKU</th><th>Situação</th><th></th></tr>${M.naoEnviar.map(linhaG).join('')}</table>` : '<div class="info">Nenhum pedido para segurar.</div>' };
-  const semEnvio = R.itens.length && !R.itens.some(i => i.envio);   // relatório subido antes de 28/12 15h (sem o número do envio)
+  const semEnvio = R.itens.length && !R.itens.some(i => i.envio);
+  R.tem_futuros = R.itens.some(i => i.coleta_dia && i.coleta_dia > R.hoje);   // 28/12: sem o "Próximos dias", venda adiantada cai como fora do relatório   // relatório subido antes de 28/12 15h (sem o número do envio)
   el.innerHTML = `${semEnvio ? `<div class="va-def" style="background:#fde7e7;border-color:#c62828;color:#8a1111"><b>Este relatório foi subido numa versão antiga da Central e não tem o número do envio das etiquetas: nenhum bipe vai bater.</b> Recarregue a página (para pegar a versão nova) e suba o relatório de novo em "⇧ Subir relatório".</div>` : ''}${!rel ? `<div class="va-def"><b>Sem relatório de ${esc(nomeCanalVA(s.canal))} da ${esc(nomeLoja(s.loja))}.</b> Suba o relatório a enviar em "⇧ Subir relatório".</div>`
       : `<div class="cx-rel ${h > 1 ? 'vel' : ''}">Relatório ${esc(nomeCanalVA(s.canal))} · ${esc(nomeLoja(s.loja))} gerado em <b>${dhVA(rel.gerado_em || rel.enviado_em)}</b>${h > 1 ? ` · há ${h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} dia(s)`}: cancelamentos depois disso não aparecem. Suba um novo antes de fechar a conferência.` : ''}</div>`}
+    ${rel && !semEnvio && !R.tem_futuros && s.canal === 'meli' ? `<div class="va-def">O relatório não tem pedidos de <b>próximos dias</b>. Para a tela acusar <b>venda adiantada</b> com a data certa, suba junto o Excel de "Próximos dias" (sem filtro). Sem ele, um pacote de outro dia aparece como "Não está no relatório".</div>` : ''}
     ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
     ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small></div>` : ''}
     <div class="cx-ks">
