@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-d';
+const VERSAO_PORTAL = '20261228-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13692,7 +13692,7 @@ async function roboEnderecosEST(b){
 }
 // 22/12: rodada do robô em andamento (qualquer uma: botão de outra tela, de outra pessoa ou agendada). Enquanto roda, os botões do robô
 // ficam travados com um aviso do que está rodando e desde quando; a tela confere de novo a cada 30 s e destrava quando terminar.
-const BOTOES_ROBO = ['rs-robo', 'es-robo', 'es-robo-inv', 'es-robo-end', 'va-robo'];
+const BOTOES_ROBO = ['rs-robo', 'es-robo', 'es-robo-inv', 'es-robo-end', 'va-robo', 'va-robo-sep'];
 let roboUI = { em:0, v:[], t:null, tinha:false };
 async function marcaRoboUI(forcar = false){
   const bts = () => BOTOES_ROBO.map(i => document.getElementById(i)).filter(Boolean);
@@ -16367,7 +16367,7 @@ function telaVendasAbertas(){
   const s = state.va ||= { loja:'todas', filtro:'prob', busca:'' };
   $app.innerHTML = `<div class="barra"><h2>Pendências de Envio</h2><span style="flex:1"></span>
       <span class="is-chips">${[['todas', 'Todas as lojas'], ['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<button class="is-chip ${s.loja === k ? 'on' : ''}" data-lj="${k}">${t}</button>`).join('')}</span>
-      ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>` : ''}
+      ${pode('vendas_abertas', 'editar') || pode('estoque', 'editar') ? `<button class="btn" id="va-robo" title="Pede ao robô do Seenc o estoque e as separações de hoje das 3 lojas (uns 10 a 20 min). A tela se atualiza sozinha quando chegar.">${s.roboEm ? `🤖 Robô buscando… (pedido às ${horaBR(new Date(s.roboEm).toISOString())})` : '🤖 Atualizar estoque e separações'}</button>${s.roboEm ? '' : `<button class="btn" id="va-robo-sep" title="Só as separações de hoje das 3 lojas (uns 5 a 10 min). Use quando o estoque já foi puxado na última hora: o Seenc só gera o relatório de estoque 1 vez por hora.">🤖 Só separações</button>`}` : ''}
       ${pode('vendas_abertas', 'editar') ? '<button class="btn" id="va-falta" title="O Seenc mostra saldo, mas o par não está na prateleira: lança o pedido para o Comercial tratar (com sugestões de troca)">⚠ Lançar falta física</button><button class="btn pri" id="va-up">⇧ Subir relatórios</button>' : ''}<button class="btn" id="va-atu">Recarregar</button></div>
     <div class="info" style="margin:-4px 0 10px">Vendas <b>a enviar</b> do Mercado Livre (Coleta e Flex), da Shopee (Shopee Express e Entrega Rápida) e da Shein que ainda não saíram (o Full fica de fora), cruzadas com o <b>saldo físico do Seenc</b> de cada loja. Serve para agir antes da coleta: transferir, trocar ou cancelar. Na Digos, essas vendas também entram no Ressuprimento.</div>
     <div id="va"><div class="carregando">Carregando…</div></div>`;
@@ -16376,6 +16376,7 @@ function telaVendasAbertas(){
   const up = document.getElementById('va-up'); if (up) up.onclick = subirRelatorioVA;
   const bf = document.getElementById('va-falta'); if (bf) bf.onclick = lancarFaltaVA;
   const rb = document.getElementById('va-robo'); if (rb) rb.onclick = () => roboVA(rb);
+  const rbs = document.getElementById('va-robo-sep'); if (rbs) rbs.onclick = () => roboVA(rbs, 'separacoes');
   marcaRoboUI();
   carregarVendasAbertas();
 }
@@ -16395,12 +16396,13 @@ function houveSepVA(sepIso, estIso){
 }
 const dhVA = iso => iso ? `${dataBR(isoLocal(iso).slice(0, 10)).slice(0, 5)} ${horaBR(iso)}` : '–';
 // botão do robô: estoque + separações de hoje (rodada do ressuprimento). Confere a cada minuto e redesenha quando chega algo novo (máx. 30 min)
-async function roboVA(b){
-  const s = state.va; if (s.roboEm && Date.now() - s.roboEm < 30 * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
+// 28/12: "Só separações": o Seenc só gera o relatório de estoque 1x por hora; as separações dá para puxar a qualquer momento (uns 5 a 10 min)
+async function roboVA(b, tipo = 'ressuprimento'){
+  const s = state.va, so = tipo === 'separacoes'; if (s.roboEm && Date.now() - s.roboEm < 30 * 60e3) return avisar('O robô já está buscando. A tela se atualiza sozinha quando chegar.');
   b.disabled = true;
-  try { const r = await apiVA('/robo/disparar', { tipo:'ressuprimento' }); setTimeout(() => marcaRoboUI(true), 8e3);
-    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0);
-    avisar(r.pulou ? `Robô ${r.pulou}` : 'Robô disparado: estoque e separações de hoje das 3 lojas chegam em uns 10 a 20 min. A tela se atualiza sozinha.');
+  try { const r = await apiVA('/robo/disparar', { tipo }); setTimeout(() => marcaRoboUI(true), 8e3);
+    s.roboEm = Date.now() - (r.pulou ? 5 * 60e3 : 0); s.roboSo = so;
+    avisar(r.pulou ? `Robô ${r.pulou}` : so ? 'Robô disparado: as separações de hoje das 3 lojas chegam em uns 5 a 10 min. A tela se atualiza sozinha.' : 'Robô disparado: estoque e separações de hoje das 3 lojas chegam em uns 10 a 20 min. A tela se atualiza sozinha.');
     telaVendasAbertas();
     const R0 = s.R || {}, t0 = l => Math.max(+new Date(R0.estoque_em?.[l] || 0), 0), s0 = l => +new Date(R0.separacoes_em?.[l] || 0);
     clearInterval(s.roboT);
@@ -16409,8 +16411,8 @@ async function roboVA(b){
       if (Date.now() - s.roboEm > 30 * 60e3) { clearInterval(s.roboT); s.roboEm = null; telaVendasAbertas(); return avisar('Depois de 30 min o robô ainda não trouxe tudo. Veja o GitHub › robo-seenc › Actions.', true); }
       try { const R = await apiVA(`/vendas-abertas?loja=${s.loja}`), L = R.lojas;
         const novo = L.some(l => +new Date(R.estoque_em?.[l] || 0) > t0(l) || +new Date(R.separacoes_em?.[l] || 0) > s0(l));
-        const tudo = L.every(l => +new Date(R.estoque_em?.[l] || 0) > t0(l) && +new Date(R.separacoes_em?.[l] || 0) > s0(l));
-        if (novo) { s.R = R; if (tudo) { clearInterval(s.roboT); s.roboEm = null; avisar('Estoque e separações atualizados pelo robô'); telaVendasAbertas(); } else desenhaVendasAbertas(); }
+        const tudo = L.every(l => (so || +new Date(R.estoque_em?.[l] || 0) > t0(l)) && +new Date(R.separacoes_em?.[l] || 0) > s0(l));
+        if (novo) { s.R = R; if (tudo) { clearInterval(s.roboT); s.roboEm = null; avisar(so ? 'Separações atualizadas pelo robô' : 'Estoque e separações atualizados pelo robô'); telaVendasAbertas(); } else desenhaVendasAbertas(); }
       } catch (e) { if (e instanceof SemSessao) { clearInterval(s.roboT); throw e; } }
     }, 60e3);
   } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; }
