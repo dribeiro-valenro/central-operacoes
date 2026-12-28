@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-q';
+const VERSAO_PORTAL = '20261228-r';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -15993,6 +15993,7 @@ const SIT_VA = { zerado:{ o:0, cls:'vel', t:'Sem estoque em nenhuma loja', d:'Ne
   ok:{ o:4, cls:'ok', t:'Tem saldo', d:'A loja tem saldo físico para o que foi vendido' },
   separado:{ o:5, cls:'nunca', t:'Já separado', d:'O Seenc já separou este pedido (o par saiu do estoque)' },
   comercial:{ o:0.5, cls:'med', t:'Aguardando o Comercial', d:'Logística já conferiu (falta confirmada ou par de troca encontrado na prateleira): falta o Comercial decidir trocar ou cancelar no quadro' },
+  decidido:{ o:0.7, cls:'med', t:'Em andamento no quadro', d:'Já decidido no quadro: a cancelar na plataforma (Comercial) ou a separar a troca / o par achado (Logística)' },
   tratado:{ o:6, cls:'ok', t:'Concluído no quadro', d:'A tratativa deste pedido foi concluída no quadro: cancelado, trocado ou par encontrado' } };
 // nomes das contas/depósitos nos relatórios dos marketplaces: VIPEDI = D'Rosa e SAVELLO = Cacal (18/12, Douglas)
 const lojaDoTextoVA = t => { const x = semAcento(String(t || '')).toUpperCase(); return /DIGOS/.test(x) ? 'DIGOS' : /CACAL|SAVELLO/.test(x) ? 'CACAL' : /\bD'? ?ROSA\b|VIPEDI/.test(x) ? 'DROSA' : null; };
@@ -16108,17 +16109,20 @@ async function apiVA(path, corpo){
 // agrupa por loja × SKU (só o que o Seenc ainda não separou) e classifica pelo saldo físico
 // 23/12: pedido com tratativa CONCLUÍDA no quadro (cancelado, trocado ou par encontrado) sai das pendências da lista por SKU
 const tratConcluidaVA = (R, i) => { const t = (R.tratativas || []).find(z => z.status === 'concluido' && z.resultado && chaveTV(z.canal, z.loja, z.pedido, z.sku) === chaveTV(i.canal, i.loja, i.pedido, i.sku)); return t || null; };
+const tratAndamentoVA = (R, i) => (R.tratativas || []).find(z => ['cancelar', 'separar'].includes(z.status) && chaveTV(z.canal, z.loja, z.pedido, z.sku) === chaveTV(i.canal, i.loja, i.pedido, i.sku)) || null;
 function linhasVA(R){
   const G = new Map();
   for (const i of R.itens) { const k = `${i.loja}|${i.sku}`, g = G.get(k) || G.set(k, { loja:i.loja, sku:i.sku, qtd:0, sep:0, trat:0, peds:new Set(), formas:new Set(), coleta:null, itens:[] }).get(k);
     g.itens.push(i); if (i.separado_em) { g.sep += i.qtd; continue; }
     if (tratConcluidaVA(R, i)) { g.trat += i.qtd; continue; }
+    // 28/12: já decidido no quadro e em andamento (a cancelar na plataforma / separar a troca ou o par achado): não é mais pendência da lista
+    if (tratAndamentoVA(R, i)) { g.dec = (g.dec || 0) + i.qtd; g.pedsDec = (g.pedsDec || new Set()).add(i.pacote || i.pedido); continue; }
     i._com = aguardaComVA(R, i); if (i._com) { g.com = (g.com || 0) + i.qtd; g.pedsCom = (g.pedsCom || new Set()).add(i.pacote || i.pedido); if (i.coleta_dia && (!g.coletaCom || i.coleta_dia < g.coletaCom)) g.coletaCom = i.coleta_dia; continue; }
     g.qtd += i.qtd; g.peds.add(i.pacote || i.pedido); g.formas.add(formaVA(i.canal, i.forma)); if (i.coleta_dia && (!g.coleta || i.coleta_dia < g.coleta)) g.coleta = i.coleta_dia; if (!i.coleta_dia) g.coleta = g.coleta && g.coleta < R.hoje ? g.coleta : R.hoje; }
   return [...G.values()].map(g => { const E = R.estoque[g.sku] || {}, f = E[g.loja]?.fisico || 0, area = E[g.loja]?.area || 0;
     const outras = Object.entries(E).filter(([l, v]) => l !== g.loja && v.fisico > 0).map(([l, v]) => ({ loja:l, q:v.fisico })).sort((a, b) => b.q - a.q), o = outras.reduce((t, x) => t + x.q, 0);
     const ff = faltasDeVA(R, g.loja, g.sku);   // falta física vale para o pedido lançado; a situação do SKU segue o saldo do Seenc
-    const sit = !g.qtd ? (g.com ? 'comercial' : g.trat ? 'tratado' : 'separado') : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
+    const sit = !g.qtd ? (g.com ? 'comercial' : g.dec ? 'decidido' : g.trat ? 'tratado' : 'separado') : f + o <= 0 ? 'zerado' : f < g.qtd ? (o >= g.qtd - f ? 'transferir' : 'falta') : f === g.qtd ? 'justo' : 'ok';
     return { ...g, fisico:f, area, outras, sit, faltas:ff, zeroEst: f + o <= 0 }; })
     .sort((a, b) => SIT_VA[a.sit].o - SIT_VA[b.sit].o || String(a.coleta || '9').localeCompare(String(b.coleta || '9')) || b.qtd - a.qtd);
 }
@@ -16440,7 +16444,7 @@ const opsVA = (R, sku) => { const A = acimaVA(); return (R.sugestoes?.[sku]?.opc
   .map((o, k) => [o, k]).sort((a, b) => naoAchouVA(a[0]) - naoAchouVA(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 8); };
 // linhas que a tabela mostra (cartão escolhido + busca): o resumo do Comercial usa exatamente as mesmas
 const visiveisVA = (s, L) => { const busca = semAcento(s.busca || '').toUpperCase();
-  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : s.filtro === 'tratado' ? x.trat > 0 : s.filtro === 'comercial' ? x.com > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
+  return L.filter(x => (s.filtro === 'todos' || (s.filtro === 'prob' ? ['zerado', 'falta', 'transferir'].includes(x.sit) : s.filtro === 'separado' ? x.sep > 0 : s.filtro === 'tratado' ? x.trat > 0 : s.filtro === 'comercial' ? x.com > 0 : s.filtro === 'decidido' ? x.dec > 0 : x.sit === s.filtro)) && (!busca || x.sku.includes(busca) || pedidoBateVA(x, busca))); };
 // 22/12: a busca da lista e do quadro aceita o n.º do pedido (ou do pacote), além do SKU
 const pedidoBateVA = (x, busca) => { const d = busca.replace(/\D/g, ''); if (d.length < 4) return false;
   return [...(x.peds || [])].some(p => String(p).includes(d)) || (x.itens || []).some(i => String(i.pedido || '').includes(d) || String(i.pacote || '').includes(d)); };
@@ -16523,6 +16527,7 @@ function desenhaVendasAbertas(){
   $c.innerHTML = `${atu}${modos}<div class="va-rels">${R.lojas.map(cartao).join('')}</div>
     <div class="va-ks">${tile('prob', 'Precisam de ação', prob, `SKU(s) · ${qtdPedVA(['zerado', 'falta', 'transferir'])} · sem estoque, insuficiente ou transferir`)}${tile('zerado', 'Sem estoque em nenhuma loja', cnt.zerado || 0, `SKU(s) · ${qtdPedVA(['zerado'])} · comprar, trocar ou cancelar`)}
       ${tile('comercial', 'Aguardando o Comercial', L.filter(x => x.com).length, `SKU(s) · ${fmtN(L.reduce((t, x) => t + (x.pedsCom?.size || 0), 0))} pedido(s) · ${fmtN(L.reduce((t, x) => t + (x.com || 0), 0))} un. · decidir no quadro`)}
+      ${tile('decidido', 'Em andamento no quadro', L.filter(x => x.dec).length, `SKU(s) · ${fmtN(L.reduce((t, x) => t + (x.pedsDec?.size || 0), 0))} pedido(s) · a cancelar na plataforma ou a separar`)}
       ${tile('transferir', 'Transferir de outra loja', cnt.transferir || 0, `SKU(s) · ${qtdPedVA(['transferir'])} · a outra loja tem o par`)}${tile('justo', 'Saldo no limite', cnt.justo || 0, `SKU(s) · ${qtdPedVA(['justo'])} · físico = vendido`)}
       ${tile('todos', 'A enviar', uni, `unidades · ${fmtN(peds)} pedido(s) · ${fmtN(ab.length)} SKU(s)`)}${tile('separado', 'Já separados', L.reduce((t, x) => t + x.sep, 0), 'unidades que o Seenc já separou')}${tile('tratado', 'Concluídos no quadro', L.reduce((t, x) => t + x.trat, 0), 'unidades: cancelado, trocado ou par encontrado')}</div>
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU ou nº do pedido" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
