@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-b';
+const VERSAO_PORTAL = '20261228-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16305,7 +16305,7 @@ function quadroVA(R){
     || (dq.length >= 4 && [c.pedido, c.pacote].some(v => String(v || '').includes(dq))))
     && (fq !== 'hoje' || dc(c) === hj) && (fq !== 'futuras' || dc(c) > hj) && (!deQ || dc(c) >= deQ));
   return `<div class="info" style="margin:0 0 8px">Pedidos de SKUs <b>sem estoque em nenhuma loja</b>: a <b>Logística</b> confere a prateleira primeiro; confirmada a falta, o <b>Comercial</b> decide cancelar ou trocar; se for troca, a <b>Logística</b> separa e dá o OK. Coleta até amanhã fica em vermelho.</div>
-    <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id);
+    <div class="tv-quadro">${ETAPAS_TV.map(e => { const X = C.filter(c => c.etapa === e.id); if (e.id === 'concluido') X.sort((a, b) => String(b.t?.concluido_em || '').localeCompare(String(a.t?.concluido_em || '')));   // 28/12: o que acabou de concluir fica no topo
       return `<div class="tv-col"><div class="tv-colh" style="--c:${e.cor}" title="${esc(e.d)}"><b>${e.rot}</b><span>${fmtN(X.length)}</span></div>${X.map(c => cartaoTV(R, c)).join('') || '<div class="vazio" style="padding:10px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
 }
 function ligaQuadroVA($c){
@@ -16330,13 +16330,16 @@ function ligaQuadroVA($c){
     try { const r = await apiVA('/vendas-abertas/tratativa', corpo);
       const ant = (s.R.tratativas || []).find(t => chaveTV(t.canal, t.loja, t.pedido, t.sku) === c.k);
       s.R.tratativas = (s.R.tratativas || []).filter(t => t !== ant).concat([{ ...(ant || {}), ...Object.fromEntries(Object.entries(r.tratativa).filter(([, v]) => v !== undefined)) }]);
-      avisar({ confirmar:'Falta confirmada: foi para a fila do Comercial', achou:'Par encontrado: segue a separação normal (vale pedir o ajuste do saldo no Seenc)', trocar:'Troca enviada para a Logística separar', cancelar:'Marcado para cancelar no marketplace', cancelado:'Cancelamento confirmado', separado:'Troca separada: concluído', devolver:'Devolvido ao Comercial', voltar:'Voltou para o Comercial decidir' }[acao]);
-      desenhaVendasAbertas(); }
+      avisar({ confirmar:'Falta confirmada: foi para a fila do Comercial', achou:'Par encontrado: o cartão foi para Concluído (topo da coluna). Segue a separação normal; peça o ajuste do saldo no Seenc', trocar:'Troca enviada para a Logística separar', cancelar:'Marcado para cancelar no marketplace', cancelado:'Cancelamento confirmado', separado:'Troca separada: concluído', devolver:'Devolvido ao Comercial', voltar:'Voltou para o Comercial decidir' }[acao]);
+      desenhaVendasAbertas();
+      // 28/12: o cartão muda de coluna; mostra para onde foi (rola até ele e pisca)
+      const novo = document.querySelector(`.tv-card[data-k="${CSS.escape(c.k)}"]`); if (novo) { novo.scrollIntoView({ behavior:'smooth', block:'center', inline:'nearest' }); novo.classList.add('tv-flash'); setTimeout(() => novo.classList.remove('tv-flash'), 2600); } }
     catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
 }
 const CSS_TV = `.va-modo{display:inline-flex;border:1px solid #c9cfda;border-radius:8px;overflow:hidden;margin:0 0 10px}.va-modo button{border:0;background:#fff;padding:7px 14px;cursor:pointer;font:inherit;font-size:13px}
 .va-modo button+button{border-left:1px solid #c9cfda}.va-modo button.on{background:#02285a;color:#fff}.va-modo b{background:#c62828;color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:4px}
 .tv-quadro{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:10px;overflow-x:auto;align-items:start}
+.tv-card.tv-flash{box-shadow:0 0 0 3px #1a7a3e;transition:box-shadow .3s}
 .tv-col{background:#eef1f6;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:120px}
 .tv-colh{display:flex;justify-content:space-between;align-items:center;border-top:4px solid var(--c);background:#fff;border-radius:6px;padding:6px 8px;font-size:13px}.tv-colh span{background:var(--c);color:#fff;border-radius:9px;padding:0 7px;font-size:12px;font-weight:700}
 .tv-card{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}.tv-card.urg{border-left:4px solid #c62828}
