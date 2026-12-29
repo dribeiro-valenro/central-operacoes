@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-d';
+const VERSAO_PORTAL = '20261229-e';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -17027,6 +17027,9 @@ function montaCX(R, forma){
 }
 function classificaCX(M, cod, R){
   let c = String(cod || '').trim(); if (c.startsWith('{')) { try { const j = JSON.parse(c); c = String(j.id || j.shipment_id || j.tracking_number || c); } catch {} }
+  // 29/12: etiqueta do ML Flex só tem QR Code ({"id":"48961608099",...}). O leitor pode trocar aspas/chaves conforme o teclado (ABNT x US),
+  // então, se não veio só número, pega o primeiro número de 10 a 12 dígitos (o envio vem primeiro no QR)
+  if (!/^[0-9A-Za-z-]+$/.test(c.replace(/\s+/g, ''))) { const m = c.match(/\d{10,12}/); if (m) c = m[0]; }
   c = c.replace(/\s+/g, '').toUpperCase();
   const g = M.idx.get(c) || M.idx.get(c.replace(/^0+/, ''));
   if (g) { const base = { envio:g.k, pedido:[...g.pedidos][0], g };
@@ -17079,6 +17082,27 @@ function telaConfCross(){
   carregarCX();
   clearInterval(state.timer); state.timer = setInterval(() => { if (state.view === 'confcross' && !document.hidden) carregarCX(); }, 20e3);   // bipes de outras pessoas
 }
+// 29/12: leitura pela câmera (Chrome no Android): QR Code do ML Flex e códigos de barras; cada leitura vira um bipe
+async function cameraCX(aoLer){
+  let st = null, ativo = true, ult = '', ultEm = 0;
+  const m = document.createElement('div'); m.className = 'pl-modal';
+  m.innerHTML = `<div class="painel" style="width:min(520px,100%);text-align:center"><h3 style="margin:0 0 8px">📷 Aponte para a etiqueta</h3>
+    <video id="cx-v" playsinline muted style="width:100%;border-radius:10px;background:#000"></video>
+    <div id="cx-vm" class="info" style="margin:8px 0">Lê o QR Code (ML Flex) e o código de barras. Pode ir passando as etiquetas.</div><button class="btn" id="cx-vx">Fechar</button></div>`;
+  document.body.appendChild(m);
+  const fechar = () => { ativo = false; st?.getTracks().forEach(t => t.stop()); m.remove(); document.getElementById('cx-in')?.focus(); };
+  m.querySelector('#cx-vx').onclick = fechar;
+  try {
+    const det = new BarcodeDetector({ formats:['qr_code', 'code_128', 'ean_13', 'code_39', 'itf'] });
+    st = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } });
+    const v = m.querySelector('#cx-v'); v.srcObject = st; await v.play();
+    const loop = async () => { if (!ativo) return;
+      try { const r = await det.detect(v); const cod = r[0]?.rawValue;
+        if (cod && (cod !== ult || Date.now() - ultEm > 4000)) { ult = cod; ultEm = Date.now(); aoLer(cod); m.querySelector('#cx-vm').textContent = `Lido: ${cod.slice(0, 60)}`; } } catch {}
+      setTimeout(loop, 250); };
+    loop();
+  } catch (e) { m.querySelector('#cx-vm').textContent = `Não consegui abrir a câmera: ${e.message}`; }
+}
 function desenhaCX(){
   const s = state.cx, el = document.getElementById('cx'); if (!el) return;
   if (!s.R) { el.innerHTML = `<div class="erro">${esc(s.erro || 'Não consegui carregar.')}</div>`; return; }
@@ -17100,7 +17124,8 @@ function desenhaCX(){
       : `<div class="cx-rel ${h > 1 ? 'vel' : ''}">Relatório ${esc(nomeCanalVA(s.canal))} · ${esc(nomeLoja(s.loja))} gerado em <b>${dhVA(rel.gerado_em || rel.enviado_em)}</b>${h > 1 ? ` · há ${h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} dia(s)`}: cancelamentos depois disso não aparecem. Suba um novo antes de fechar a conferência.` : ''}</div>`}
     ${rel && !semEnvio && !R.cancelados.length && s.canal === 'meli' ? `<div class="va-def" style="background:#fde7e7;border-color:#c62828;color:#8a1111"><b>O relatório não tem nenhuma venda cancelada</b>: provavelmente foi baixado com filtro (ex.: "Prontas para enviar"). Assim a tela não consegue acusar pacote CANCELADO. Baixe o Excel sem filtro.</div>` : ''}
     ${rel && !semEnvio && !R.tem_futuros && s.canal === 'meli' ? `<div class="va-def">O relatório não tem pedidos de <b>próximos dias</b>. Para a tela acusar <b>venda adiantada</b> com a data certa, suba junto o Excel de "Próximos dias" (sem filtro). Sem ele, um pacote de outro dia aparece como "Não está no relatório".</div>` : ''}
-    ${ed ? `<input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">` : ''}
+    ${ed ? `<div style="display:flex;gap:8px;align-items:stretch"><input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">
+      ${'BarcodeDetector' in window ? '<button class="btn" id="cx-cam" title="Ler o código de barras ou o QR Code (ML Flex) com a câmera do celular" style="font-size:20px;padding:0 16px">📷</button>' : ''}</div>` : ''}
     ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small>
       ${s.ult.trocas?.length && ed ? `<small style="margin-top:6px"><b>Ou é uma TROCA do Mercado Livre?</b> Na troca, o ML gera uma etiqueta com envio novo, que não vem no Excel. <b>Antes de escolher, abra o envio no ML e confirme que é a troca</b> (o pacote pode estar cancelado):</small>
         <span style="display:flex;flex-wrap:wrap;gap:6px">${s.ult.trocas.map(g => `<button class="btn" data-cxtr="${esc(g.k)}" style="font-size:13px">Troca · venda ${esc([...g.pedidos][0])} · ${esc(g.skus.join(' · '))}</button>`).join('')}</span>` : ''}</div>` : ''}
@@ -17127,6 +17152,7 @@ function desenhaCX(){
     sub:`${s.forma} · relatório ${rel ? dhVA(rel.gerado_em || rel.enviado_em) : '–'}`, cab:['Envio (etiqueta)', 'Pedido', 'SKU', 'Situação', 'Coleta', 'Obs.'],
     linhas:M.faltando.map(g => [g.envio || '', [...g.pedidos].join(' / '), g.skus.join(' · '), g.situacao || '', g.coleta || 'hoje', g.troca ? `troca: ${g.troca.sku_troca}` : g.aberta ? 'falta em aberto' : '']) }, xl);
   const inp = document.getElementById('cx-in');
+  const cam = document.getElementById('cx-cam'); if (cam && inp) cam.onclick = () => cameraCX(cod => { inp.value = cod; inp.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' })); });
   if (inp) { if (foco) inp.focus();
     inp.onkeydown = async e => { if (e.key !== 'Enter') return; e.preventDefault(); const cod = inp.value.trim(); inp.value = ''; if (!cod) return;
       const r = classificaCX(M, cod, R);
