@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-h';
+const VERSAO_PORTAL = '20261229-i';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16235,7 +16235,10 @@ function lerMeliVA(wb, nomeArq){
     const filho = nz(r[C.pac]) === 'sim' && pk; if (!filho) pk = null;
     const fm = nz(fm0 || (filho ? pk.forma : '')), e = nz(est || (filho ? pk.est : ''));
     const q = Number(String(r[C.uni]).replace(',', '.')) || 0;
-    const forma = /full/.test(fm) ? 'full' : /flex/.test(fm) ? 'flex' : /coleta/.test(fm) ? 'coleta' : null;
+    let forma = /full/.test(fm) ? 'full' : /flex/.test(fm) ? 'flex' : /coleta/.test(fm) ? 'coleta' : null;
+    // 29/12: troca de uma venda que saiu pelo FULL: o pacote-pai diz "Full", mas o par novo da troca sai daqui, na coleta
+    // ("Troca solicitada. Pronto para coleta"). Antes caía como Full e sumia da conta (envios 48958722352 e 48939834954).
+    if (forma === 'full' && /troca solicitada/.test(e) && /pronto para (coleta|envio|enviar)/.test(e)) forma = /flex/.test(nz(fm0)) ? 'flex' : 'coleta';
     if (forma === 'full') { conta('Full (fora da conta)', q || 1); continue; }
     if (/cancel/.test(e) && forma && forma !== 'full') cancelados.push({ envio:env || (filho ? pk.env : '') || null, pedido: filho ? pk.ped : ped });   // 28/12: Conferência Extra
     if (!PENDENTE_VA.test(e) && forma !== 'full') { const cat = /cancel/.test(e) ? 'cancelado' : /entreg|caminho|transito|enviad/.test(e) ? 'enviado' : 'outro';   // 28/12: prova para a baixa pela plataforma
