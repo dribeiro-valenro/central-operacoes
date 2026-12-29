@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-b';
+const VERSAO_PORTAL = '20261229-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13409,6 +13409,7 @@ const CSS_EST = `
   .exp-bts{display:inline-flex;gap:6px;flex-wrap:wrap}
   .es-top{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:10px}
   .es-top .velho{color:#a11d1d;font-weight:700}
+  .es-chip{display:inline-block;background:#eef2f8;border-radius:6px;padding:1px 6px;margin:1px 2px 1px 0;font-size:12px}
   .es-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:10px}
   .es-k{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px} .es-k span{display:block;font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
   button.es-k{text-align:left;font:inherit;cursor:pointer} .es-k .es-kp{display:block;font-style:normal;font-weight:700;font-size:13px;color:#02285a;margin:0 0 2px} button.es-k:hover{border-color:#02285a} .es-k b{display:block;font-size:22px;color:#02285a;margin:1px 0} .es-k small{color:var(--mute);font-size:12px} .es-k.alerta b{color:#a11d1d}
@@ -13510,6 +13511,12 @@ const nomeDemoEST = login => ({ 'ana.lima@valenro':'Ana Lima', 'bruno.costa@vale
 async function apiEST(path, corpo){
   if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
   if (path === '/robo/disparar') return { ok:true, nome:'estoque por posição' };
+  if (path.startsWith('/estoque/corrugados')) { const L = [], h = hojeBRT();   // 29/12: demonstração da Sugestão - Corrugados
+    [['8574-100-23891', 'PT', 'Preto', { 35:14, 36:9, 37:5, 38:3, 39:2 }], ['8574-100-23891', 'BCOFF', 'Branco Off', { 36:4, 37:3 }], ['5435-553-9569', 'CM', 'Caramelo', { 34:6, 35:7, 36:5 }]]
+      .forEach(([pai, c, cor, T], k) => Object.entries(T).forEach(([n, q], j) => { const sku = `${pai}-${c}-${n}`;
+        L.push({ sku, pos:`AR1-BL4-RUA${k + 3}-P${j + 1}-AP2`, q:Math.ceil(q / 2), saidas:0, ult_saida:addDias(h, -60), ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração' });
+        if (q > 1) L.push({ sku, pos:`AR1-BL2-RUA1-P${j + 4}-AP1`, q:Math.floor(q / 2), saidas:0, ult_saida:null, ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração' }); }));
+    return { dias:30, max:0, de:addDias(h, -30), estoque_em:new Date().toISOString(), linhas:L }; }
   if (path.startsWith('/estoque/rastreio')) { const q = new URLSearchParams(path.split('?')[1]), sku = (q.get('sku') || '8571-100-30277-PT').toUpperCase(), h = hojeBRT(), L = [];
     const nomes = ['Vitor Maciel', 'Davi Negreiros', 'Guilherme Porto', 'Nathan Marques'];
     for (let i = 0; i < 24; i++) { const t = ['separacao', 'alocacao', 'movimentacao', 'inventario', 'separacao'][i % 5], d = addDias(h, -Math.floor(i / 3)), sk = sku.split('-').length > 4 ? sku : `${sku}-${34 + i % 5}`;
@@ -13615,7 +13622,7 @@ function renderEST(){
       ${neg ? `<div class="es-k alerta"><span>Saldo negativo</span><b>${fmtN(neg)}</b><small>endereço(s) com SKU negativo: corrigir no Seenc</small></div>` : ''}</div>
     <div class="es-bl">${blocos.map(b => { const L = PR.filter(x => x.bloco === b), p = L.reduce((t, x) => t + x.pares, 0), c = L.filter(x => x.inv && diasEST(x.inv.em) <= 30).length;
       return `<button data-bl="${b}" class="${s.bloco === b && s.aba === 'enderecos' ? 'on' : ''}" title="${pct(c, L.length)}% inventariado em 30 dias">${b === '' ? 'Sem bloco' : `Bloco ${b}`}<b>${fmtN(p)} pares</b>${fmtN(L.length)} prédio(s) · ${pct(c, L.length)}% inv.<span class="cob"><i style="width:${pct(c, L.length)}%"></i></span></button>`; }).join('')}</div>
-    <div class="abas">${[['enderecos', 'Endereços'], ['mapa', '🗺 Mapa do bloco'], ['busca', 'Localizar item'], ['inventarios', 'Inventários'], ['rastreio', '🔎 Rastreio - Movimentações'], ['avaliacao', '📈 Avaliação de produtos']].map(([k, t]) => `<button data-ab="${k}" class="${s.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="abas">${[['enderecos', 'Endereços'], ['mapa', '🗺 Mapa do bloco'], ['busca', 'Localizar item'], ['inventarios', 'Inventários'], ['rastreio', '🔎 Rastreio - Movimentações'], ['avaliacao', '📈 Avaliação de produtos'], ...(pode('inv_solic', 'ver') ? [['invsol', '📋 Solicitação Inventários']] : []), ['corrugados', '📦 Sugestão - Corrugados']].map(([k, t]) => `<button data-ab="${k}" class="${s.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="es-corpo"></div><div id="es-selbar"></div>`;
   $c.querySelector('#es-api')?.addEventListener('click', ev => atualizarApiEST(ev.target));
   $c.querySelector('#es-arq')?.addEventListener('click', () => arquivoEstoqueEST());
@@ -13627,7 +13634,7 @@ function renderEST(){
   $c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.bloco = s.bloco === b.dataset.bl ? '' : b.dataset.bl; s.rua = ''; renderEST(); });
   $c.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { s.aba = b.dataset.ab; renderEST(); });
   $c.querySelectorAll('[data-kinv]').forEach(b => b.onclick = () => { s.aba = 'enderecos'; s.nivel = 'predio'; s.inv = b.dataset.kinv; s.sitEnd = ''; renderEST(); });
-  if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
+  if (s.aba === 'invsol') corpoInvSolEST(); else if (s.aba === 'corrugados') corpoCorrugadosEST(); else if (s.aba === 'busca') corpoBuscaEST(); else if (s.aba === 'rastreio') corpoRastreioEST(); else if (s.aba === 'avaliacao') corpoAvaliacaoEST(); else if (s.aba === 'inventarios') corpoInventariosEST(); else if (s.aba === 'mapa') corpoMapaEST(); else corpoEnderecosEST(E);
   barraSelEST();
 }
 // 22/12: base do % de inventário. Loja com endereços cadastrados (Seenc) = todos os prédios ATIVOS do cadastro (com ou sem saldo);
@@ -13887,6 +13894,178 @@ function desenhaRastreioEST(){
     <div class="info" style="margin-top:8px">Antes → depois = saldo do endereço no Seenc antes e depois da ação (alocação, inventário e origem da movimentação). Separação mostra o que foi bipado; "pediu" aparece quando separou menos que o pedido.</div>`;
 }
 
+// ---------- 29/12 (Douglas): aba Solicitação Inventários (kanban) ----------
+// Pede: líder comercial ou logístico (inv_solic "gerir"). Logística avança Realizado (Seenc) → OMIE → Plataformas ("editar").
+// A validação comercial fecha (gerir). O card mostra se o Seenc já tem inventário dos SKUs depois da solicitação.
+const ETAPAS_INVS = [
+  { id:'solicitado', t:'1. Solicitado / Pendente', cor:'#6d3fb5', prox:'✓ Inventário feito no Seenc', quem:'editar', d:'A Logística faz o inventário no Seenc' },
+  { id:'realizado', t:'2. Realizado (Seenc)', cor:'#0b4fa8', prox:'✓ OMIE validado', quem:'editar', d:'Conferir e ajustar o saldo no OMIE' },
+  { id:'omie', t:'3. Validado OMIE', cor:'#a35f00', prox:'✓ Plataformas validadas', quem:'editar', d:'Ajustar o estoque nas plataformas de venda' },
+  { id:'plataformas', t:'4. Validado Plataformas de Venda', cor:'#c62828', prox:'✓ Validar (Comercial)', quem:'gerir', d:'O Comercial confere e valida' },
+  { id:'comercial', t:'5. Validação Comercial', cor:'#1a7a3e', prox:null, d:'Concluído (últimos 30 dias)' }];
+async function apiINVS(path, corpo){
+  if (!DEMO) return api(path, corpo ? { metodo:'POST', corpo } : {});
+  const D = state.invsDemo ||= { n:3, itens:[
+    { id:1, loja:'DIGOS', sku_pai:'8574-100-23891', skus:null, motivo:'Venda sem estoque na D\u2019Rosa e Digos', status:'solicitado', solicitado_por:'ana.carolina', solicitado_em:new Date(Date.now() - 864e5).toISOString(), historico:[] },
+    { id:2, loja:'DIGOS', sku_pai:'5435-553-9569', skus:['5435-553-9569-PT-36', '5435-553-9569-PT-38'], motivo:'Falta física recorrente', status:'realizado', solicitado_por:'douglas.ribeiro', solicitado_em:new Date(Date.now() - 2 * 864e5).toISOString(), realizado_por:'kelvin.alves', realizado_em:new Date().toISOString(), historico:[] }] };
+  if (path === '/estoque/inv-solicitacoes') { if (!corpo) return { itens:D.itens, seenc:{ 1:{ skus:4, enderecos:6, pares:18, em:new Date().toISOString() } }, nomes:{ '8574-100-23891':'Tênis Casual Feminino', '5435-553-9569':'Sandália Rasteira' }, variacoes:{ '8574-100-23891':12, '5435-553-9569':8 } };
+    const it = { ...corpo, id:++D.n, status:'solicitado', solicitado_por:'demonstracao', solicitado_em:new Date().toISOString(), historico:[] }; D.itens.unshift(it); return { item:it }; }
+  if (path.startsWith('/estoque/inv-solicitacoes/variacoes')) { const pai = '8574-100-23891';
+    return { pai, variacoes:['PT', 'BCOFF'].flatMap(c => [35, 36, 37, 38].map(n => ({ sku:`${pai}-${c}-${n}`, cor:c === 'PT' ? 'Preto' : 'Branco Off', tamanho:String(n) }))) }; }
+  if (path === '/estoque/inv-solicitacoes/etapa') { const it = D.itens.find(x => x.id === corpo.id); it.status = corpo.para; it[`${corpo.para}_por`] = 'demonstracao'; it[`${corpo.para}_em`] = new Date().toISOString(); return { item:it }; }
+}
+function corpoInvSolEST(){
+  const s = state.est, $b = document.getElementById('es-corpo');
+  if (!pode('inv_solic', 'ver')) { $b.innerHTML = '<div class="info">Seu acesso não inclui a Solicitação de inventários (peça em Pessoas e acessos).</div>'; return; }
+  $b.innerHTML = '<div class="carregando">Carregando solicitações…</div>';
+  apiINVS('/estoque/inv-solicitacoes').then(r => { s.invs = r; if (s.aba === 'invsol') desenhaInvSolEST(); })
+    .catch(e => { if (e instanceof SemSessao) throw e; $b.innerHTML = `<div class="erro">${esc(e.message)}</div>`; });
+}
+function desenhaInvSolEST(){
+  const s = state.est, $b = document.getElementById('es-corpo'), R = s.invs; if (!$b || !R) return;
+  if (!document.getElementById('css-va')) { const st = document.createElement('style'); st.id = 'css-va'; st.textContent = CSS_VA + CSS_TV; document.head.appendChild(st); }   // estilo do quadro (kanban)
+  const gerir = pode('inv_solic', 'gerir'), editar = pode('inv_solic', 'editar'), q = semAcento(s.invQ || '').toUpperCase();
+  const quem = (p, em) => p ? `<small>${esc(String(p).split('@')[0])} · ${dhVA(em)}</small>` : '';
+  const L = R.itens.filter(x => x.status !== 'cancelado' && (!q || [x.sku_pai, ...(x.skus || []), R.nomes?.[x.sku_pai] || ''].some(v => semAcento(String(v)).toUpperCase().includes(q))));
+  const cartao = x => { const e = ETAPAS_INVS.findIndex(z => z.id === x.status), et = ETAPAS_INVS[e], ev = R.seenc?.[x.id];
+    const pode1 = et.prox && (et.quem === 'gerir' ? gerir : editar);
+    return `<div class="tv-card" data-iv="${x.id}">
+      <div class="tv-top"><span class="end">#${x.id} · ${esc(x.sku_pai)}</span>${tagLoja(x.loja)}</div>
+      ${R.nomes?.[x.sku_pai] ? `<div class="tv-pl">${esc(R.nomes[x.sku_pai])}</div>` : ''}
+      <div class="tv-sku">${x.skus?.length ? `<b>${fmtN(x.skus.length)} variação(ões):</b> <span class="end" style="font-size:11px">${x.skus.map(esc).join(' · ')}</span>` : `<b>Todas as variações</b>${R.variacoes?.[x.sku_pai] ? ` (${fmtN(R.variacoes[x.sku_pai])})` : ''}`}</div>
+      ${x.motivo ? `<div class="tv-just">💬 ${esc(x.motivo)}</div>` : ''}
+      <div class="tv-pl">Solicitado ${quem(x.solicitado_por, x.solicitado_em)}</div>
+      ${x.realizado_em ? `<div class="tv-pl">✓ Seenc ${quem(x.realizado_por, x.realizado_em)}</div>` : ''}${x.omie_em ? `<div class="tv-pl">✓ OMIE ${quem(x.omie_por, x.omie_em)}</div>` : ''}
+      ${x.plataformas_em ? `<div class="tv-pl">✓ Plataformas ${quem(x.plataformas_por, x.plataformas_em)}</div>` : ''}${x.comercial_em ? `<div class="tv-plat">✓ Validado pelo Comercial ${quem(x.comercial_por, x.comercial_em)}</div>` : ''}
+      ${ev ? `<div class="tv-plat" title="Inventários registrados no Seenc depois da solicitação (o robô de inventários traz)">📋 Seenc: inventário de ${fmtN(ev.skus)} SKU(s) em ${fmtN(ev.enderecos)} endereço(s) · ${fmtN(ev.pares)} par(es) · último ${dhVA(ev.em)}</div>`
+        : x.status === 'solicitado' ? '<div class="info">Ainda sem inventário desses SKUs no Seenc (pelo último robô de inventários).</div>' : ''}
+      <div class="tv-bts">${pode1 ? `<button class="btn pri" data-ivp="${ETAPAS_INVS[e + 1].id}">${et.prox}</button>` : et.prox ? `<span class="info">${et.quem === 'gerir' ? 'Aguardando a validação do Comercial.' : 'Aguardando a Logística.'}</span>` : ''}
+        ${gerir && e > 0 ? `<button class="btn" data-ivp="${ETAPAS_INVS[e - 1].id}" title="Volta uma etapa">↩ Voltar</button>` : ''}${gerir && x.status !== 'comercial' ? '<button class="btn" data-ivp="cancelado" title="Cancela a solicitação">✕</button>' : ''}</div></div>`; };
+  $b.innerHTML = `<div class="es-f">${gerir ? '<button class="btn pri" id="iv-novo">＋ Nova solicitação de inventário</button>' : ''}
+      <input id="iv-q" placeholder="Filtrar SKU ou produto" value="${esc(s.invQ || '')}" style="width:220px"><button class="btn" id="iv-atu">Recarregar</button>
+      <span class="info">Pede: líder comercial ou logístico · Logística avança as etapas 2 a 4 · Comercial valida no fim.</span></div>
+    <div id="iv-form"></div>
+    <div class="tv-quadro" style="grid-template-columns:repeat(5,minmax(230px,1fr))">${ETAPAS_INVS.map(et => { const X = L.filter(x => x.status === et.id);
+      return `<div class="tv-col"><div class="tv-colh" style="border-top:4px solid ${et.cor}" title="${esc(et.d)}">${et.t} <span class="tv-n" style="background:${et.cor}">${X.length}</span></div>
+        <div class="info" style="margin:0 2px 6px">${esc(et.d)}</div>${X.map(cartao).join('') || '<div class="info" style="padding:8px">Nada aqui.</div>'}</div>`; }).join('')}</div>`;
+  const iq = $b.querySelector('#iv-q'); iq.oninput = () => { s.invQ = iq.value; clearTimeout(s.ivt); s.ivt = setTimeout(() => { desenhaInvSolEST(); const n = document.getElementById('iv-q'); n?.focus(); n?.setSelectionRange(99, 99); }, 300); };
+  $b.querySelector('#iv-atu').onclick = corpoInvSolEST;
+  $b.querySelector('#iv-novo')?.addEventListener('click', formInvSolEST);
+  $b.querySelectorAll('[data-ivp]').forEach(b => b.onclick = async () => { const id = +b.closest('[data-iv]').dataset.iv, para = b.dataset.ivp;
+    if (para === 'cancelado' && !confirm('Cancelar esta solicitação de inventário?')) return;
+    const obs = ['cancelado'].includes(para) || ETAPAS_INVS.findIndex(z => z.id === para) < ETAPAS_INVS.findIndex(z => z.id === R.itens.find(x => x.id === id)?.status) ? (prompt('Motivo (opcional):') ?? null) : null;
+    b.disabled = true;
+    try { await apiINVS('/estoque/inv-solicitacoes/etapa', { id, para, obs }); corpoInvSolEST(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } });
+}
+function formInvSolEST(){
+  const $f = document.getElementById('iv-form'); if (!$f) return; const f = state.est.ivForm = { loja:'DIGOS', pai:null, vars:[], sel:new Set() };
+  $f.innerHTML = `<div class="tv-card" style="max-width:820px;margin:8px 0">
+    <div class="es-f"><select id="ivf-loja">${[['DIGOS', 'Digos'], ['DROSA', "D'Rosa"], ['CACAL', 'Cacal']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+      <input id="ivf-q" placeholder="SKU pai ou de uma variação" style="width:240px"><button class="btn" id="ivf-b">Buscar</button></div>
+    <div id="ivf-v" class="info">Digite o SKU pai (ou de qualquer variação) e clique em Buscar.</div>
+    <label class="info" style="display:block;margin-top:6px">Motivo <input id="ivf-m" maxlength="500" style="width:100%" placeholder="Ex.: falta física recorrente; saldo divergente do OMIE"></label>
+    <div class="tv-bts"><button class="btn pri" id="ivf-ok" disabled>Solicitar inventário</button><button class="btn" id="ivf-x">Cancelar</button></div></div>`;
+  const desenhaV = () => { const V = f.vars, tudo = V.length && f.sel.size === V.length;
+    document.getElementById('ivf-v').innerHTML = !f.pai ? '<span class="erro">SKU não encontrado no cadastro de produtos.</span>'
+      : `<b>${esc(f.pai)}</b> · ${fmtN(V.length)} variação(ões) · <label><input type="checkbox" id="ivf-all" ${tudo ? 'checked' : ''}> <b>Todas as variações</b></label>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px">${V.map(v => `<label class="end" style="font-size:12px"><input type="checkbox" data-ivv="${esc(v.sku)}" ${f.sel.has(v.sku) ? 'checked' : ''}> ${esc(v.sku)} <span class="info">${esc(v.cor || '')} ${esc(v.tamanho || '')}</span></label>`).join('')}</div>`;
+    document.getElementById('ivf-ok').disabled = !f.pai || !f.sel.size;
+    document.getElementById('ivf-all')?.addEventListener('change', e => { f.sel = e.target.checked ? new Set(V.map(v => v.sku)) : new Set(); desenhaV(); });
+    document.querySelectorAll('[data-ivv]').forEach(c => c.onchange = () => { c.checked ? f.sel.add(c.dataset.ivv) : f.sel.delete(c.dataset.ivv); desenhaV(); }); };
+  const buscar = async () => { const q = document.getElementById('ivf-q').value.trim(); if (q.length < 3) return avisar('Digite pelo menos 3 caracteres', true);
+    try { const r = await apiINVS(`/estoque/inv-solicitacoes/variacoes?q=${encodeURIComponent(q)}`); f.pai = r.pai; f.vars = r.variacoes || [];
+      const exata = f.vars.find(v => v.sku === q.toUpperCase()); f.sel = new Set(exata ? [exata.sku] : f.vars.map(v => v.sku)); desenhaV(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } };
+  document.getElementById('ivf-b').onclick = buscar; document.getElementById('ivf-q').onkeydown = e => { if (e.key === 'Enter') buscar(); };
+  document.getElementById('ivf-x').onclick = () => { $f.innerHTML = ''; };
+  document.getElementById('ivf-ok').onclick = async ev => { const b = ev.target; b.disabled = true;
+    try { await apiINVS('/estoque/inv-solicitacoes', { loja:document.getElementById('ivf-loja').value, sku_pai:f.pai, skus: f.sel.size === f.vars.length ? null : [...f.sel], motivo:document.getElementById('ivf-m').value });
+      avisar('Inventário solicitado'); corpoInvSolEST(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); b.disabled = false; } };
+  document.getElementById('ivf-q').focus();
+}
+// ---------- 29/12 (Douglas): aba Sugestão - Corrugados ----------
+// Tirar da prateleira (Digos: Bloco 2 e Bloco 4) o que não está vendendo e levar para os paletes do Bloco 1, em caixas de 12 pares.
+// Regras: pouca/nenhuma saída no período · só prateleira · uma caixa = um SKU pai e UMA cor (tamanhos podem misturar, juntando o
+// máximo do mesmo tamanho) · caixa com menos de 8 pares não compensa (fica na prateleira).
+function corpoCorrugadosEST(){
+  const s = state.est, $b = document.getElementById('es-corpo');
+  s.cgDias ||= 30; s.cgMax ??= 0; s.cgNovo ??= true; s.cgBl ||= 'ambos'; s.cgQ ??= '';
+  $b.innerHTML = `<div class="es-f"><label class="info">Saídas (separações Digos) nos últimos <select id="cg-dias">${[15, 30, 45, 60, 90].map(d => `<option value="${d}" ${s.cgDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
+      <label class="info">no máximo <select id="cg-max">${[0, 1, 2, 3, 5].map(d => `<option value="${d}" ${s.cgMax === d ? 'selected' : ''}>${d ? `${d} par(es)` : 'nenhuma saída'}</option>`).join('')}</select></label>
+      <span class="abas-mini">${[['ambos', 'Bloco 2 + 4'], ['BL4', 'Bloco 4'], ['BL2', 'Bloco 2']].map(([k, t]) => `<button data-cgb="${k}" class="${s.cgBl === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+      <label class="info" title="Produto que chegou há pouco ainda não teve tempo de vender"><input type="checkbox" id="cg-novo" ${s.cgNovo ? 'checked' : ''}> ignorar alocados no período</label>
+      <input id="cg-q" placeholder="Filtrar SKU pai, cor ou produto" value="${esc(s.cgQ)}" style="width:200px">${botoesExp('cg')}</div>
+    <div id="cg"><div class="carregando">Calculando as caixas…</div></div>`;
+  $b.querySelector('#cg-dias').onchange = e => { s.cgDias = +e.target.value; s.cgR = null; corpoCorrugadosEST(); };
+  $b.querySelector('#cg-max').onchange = e => { s.cgMax = +e.target.value; s.cgR = null; corpoCorrugadosEST(); };
+  $b.querySelectorAll('[data-cgb]').forEach(b => b.onclick = () => { s.cgBl = b.dataset.cgb; corpoCorrugadosEST(); });
+  $b.querySelector('#cg-novo').onchange = e => { s.cgNovo = e.target.checked; desenhaCorrugadosEST(); };
+  const iq = $b.querySelector('#cg-q'); iq.oninput = () => { s.cgQ = iq.value; clearTimeout(s.cgt); s.cgt = setTimeout(desenhaCorrugadosEST, 250); };
+  ligaExp($b, 'cg', () => { const C = caixasCG().caixas; return { nome:`corrugados_${hojeBRT()}`, titulo:'Sugestão de corrugados (Digos · prateleira → Bloco 1)',
+    sub:`Sem saída acima de ${s.cgMax} par(es) em ${s.cgDias} dias · caixas de 12 (mín. 8) · ${s.cgBl === 'ambos' ? 'Blocos 2 e 4' : s.cgBl}`,
+    cab:['Caixa', 'SKU pai', 'Produto', 'Cor', 'Composição (nº × pares)', 'Pares', 'Tirar de (endereço: pares)', `Saídas ${s.cgDias}d`, 'Última saída'],
+    linhas:C.map(c => [c.n, c.pai, c.nome || '', c.cor || '', c.comp.map(x => `${x.tam} × ${x.q}`).join(' · '), c.total, c.pos.map(p => `${p.pos}: ${p.q}`).join(' · '), c.saidas, c.ult ? dataBR(c.ult) : 'sem registro']) }; });
+  if (s.cgR && s.cgR.dias === s.cgDias && s.cgR.max === s.cgMax) return desenhaCorrugadosEST();
+  apiEST(`/estoque/corrugados?dias=${s.cgDias}&max=${s.cgMax}`).then(r => { s.cgR = r; if (s.aba === 'corrugados') desenhaCorrugadosEST(); })
+    .catch(e => { if (e instanceof SemSessao) throw e; const c = document.getElementById('cg'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; });
+}
+const numTamCG = t => { const n = parseFloat(String(t || '').replace(',', '.').replace(/[^\d.]/g, '')); return isNaN(n) ? 999 : n; };
+function caixasCG(){
+  const s = state.est, R = s.cgR; if (!R) return { caixas:[], sobra:[], semCad:0 };
+  const q = semAcento(s.cgQ || '').toUpperCase(), corte = addDias(hojeBRT(), -s.cgDias);
+  let semCad = 0, novos = 0; const G = new Map();
+  for (const l of R.linhas) {
+    if (s.cgBl !== 'ambos' && !new RegExp(`(^|-)${s.cgBl}-`).test(l.pos)) continue;
+    if (!l.sku_pai || !l.cor) { semCad++; continue; }
+    if (s.cgNovo && l.ult_alocacao && l.ult_alocacao >= corte) { novos++; continue; }
+    const k = `${l.sku_pai}|${l.cor}`; let g = G.get(k);
+    if (!g) G.set(k, g = { pai:l.sku_pai, cor:l.cor, nome:l.nome, skus:new Map() });
+    let v = g.skus.get(l.sku); if (!v) g.skus.set(l.sku, v = { sku:l.sku, tam:l.tamanho, q:0, pos:[], saidas:l.saidas, ult:l.ult_saida });
+    v.q += l.q; v.pos.push({ pos:l.pos, q:l.q });
+  }
+  const caixas = [], sobra = [];
+  for (const g of G.values()) {
+    if (q && ![g.pai, g.cor, g.nome || ''].some(v => semAcento(String(v)).toUpperCase().includes(q))) continue;
+    const V = [...g.skus.values()].sort((a, b) => numTamCG(a.tam) - numTamCG(b.tam));
+    V.forEach(v => { v.resto = v.q; v.pos.sort((a, b) => b.q - a.q); v.posResto = v.pos.map(p => ({ ...p })); });
+    const tira = (v, n) => { const P = []; let f = n; for (const p of v.posResto) { if (!f) break; const t = Math.min(p.q, f); if (t > 0) { P.push({ pos:p.pos, q:t }); p.q -= t; f -= t; } } v.resto -= n; return P; };
+    const nova = itens => { const comp = [], pos = []; let tot = 0, sai = 0, ult = null;
+      for (const [v, n] of itens) { comp.push({ tam:v.tam, sku:v.sku, q:n }); pos.push(...tira(v, n)); tot += n; sai += v.saidas; if (v.ult && (!ult || v.ult > ult)) ult = v.ult; }
+      caixas.push({ pai:g.pai, cor:g.cor, nome:g.nome, comp, total:tot, pos, saidas:sai, ult }); };
+    // 1) caixas cheias de um tamanho só; 2) sobra de um tamanho com 8+ vira caixa própria
+    for (const v of V) { while (v.resto >= 12) nova([[v, 12]]); if (v.resto >= 8) nova([[v, v.resto]]); }
+    // 3) o resto (menos de 8 por tamanho) junta tamanhos vizinhos da mesma cor, até 12; caixa com menos de 8 não compensa
+    let atual = [], soma = 0;
+    const fecha = () => { if (soma >= 8) nova(atual); else atual.forEach(([v, n]) => sobra.push({ pai:g.pai, cor:g.cor, sku:v.sku, tam:v.tam, q:n })); atual = []; soma = 0; };
+    for (const v of V) { let r = v.resto; while (r > 0) { const n = Math.min(r, 12 - soma); atual.push([v, n]); soma += n; r -= n; if (soma === 12) { nova(atual); atual = []; soma = 0; } } }
+    fecha();
+  }
+  caixas.sort((a, b) => a.pai.localeCompare(b.pai) || String(a.cor).localeCompare(String(b.cor)) || b.total - a.total);
+  caixas.forEach((c, i) => { c.n = i + 1; });
+  return { caixas, sobra, semCad, novos };
+}
+function desenhaCorrugadosEST(){
+  const s = state.est, $c = document.getElementById('cg'); if (!$c || !s.cgR) return;
+  const { caixas:C, sobra, semCad, novos } = caixasCG(), pares = C.reduce((t, c) => t + c.total, 0), pais = new Set(C.map(c => c.pai)).size;
+  const posTodas = new Map(); for (const l of s.cgR.linhas) posTodas.set(l.pos, (posTodas.get(l.pos) || 0) + l.q);
+  const usado = new Map(); C.forEach(c => c.pos.forEach(p => usado.set(p.pos, (usado.get(p.pos) || 0) + p.q)));
+  const livres = [...usado].filter(([p, n]) => n >= (posTodas.get(p) || 0)).length;
+  const mono = C.filter(c => c.comp.length === 1).length;
+  $c.innerHTML = `<div class="es-kpis">
+      <div class="es-k"><span>Caixas sugeridas</span><b>${fmtN(C.length)}</b><small>${fmtN(mono)} de um tamanho só · ${fmtN(C.length - mono)} com tamanhos juntos</small></div>
+      <div class="es-k"><span>Pares para o Bloco 1</span><b>${fmtN(pares)}</b><small>${fmtN(pais)} SKU(s) pai</small></div>
+      <div class="es-k"><span>Endereços que esvaziam</span><b>${fmtN(livres)}</b><small>de prateleira (todo o saldo sai para a caixa)</small></div>
+      <div class="es-k"><span>Ficam na prateleira</span><b>${fmtN(sobra.reduce((t, x) => t + x.q, 0))}</b><small>pares que não fecham 8 na mesma cor</small></div></div>
+    <div class="info" style="margin:0 0 8px">Estoque do Seenc da Digos de ${s.cgR.estoque_em ? dhVA(s.cgR.estoque_em) : '–'} · saídas = separações do Seenc desde ${dataBR(s.cgR.de)}${novos ? ` · ${fmtN(novos)} endereço(s) ignorado(s) por alocação recente` : ''}${semCad ? ` · ${fmtN(semCad)} endereço(s) sem cadastro (SKU pai/cor): suba o cadastro na Pesquisa EAN` : ''}.
+      Antes de montar, confira se o comercial não tem ação programada para o produto (promoção, campanha).</div>
+    ${C.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th class="n">Caixa</th><th>SKU pai</th><th>Cor</th><th>Composição (nº × pares)</th><th class="n">Pares</th><th>Tirar de</th><th class="n">Saídas</th><th>Última saída</th></tr></thead><tbody>
+      ${C.slice(0, 1500).map(c => `<tr><td class="n">${c.n}</td><td><b class="end">${esc(c.pai)}</b>${c.nome ? `<div class="info">${esc(c.nome)}</div>` : ''}</td><td>${esc(c.cor)}</td>
+        <td>${c.comp.map(x => `<span class="es-chip" title="${esc(x.sku)}"><b>${esc(x.tam)}</b> × ${fmtN(x.q)}</span>`).join(' ')}</td><td class="n"><b>${fmtN(c.total)}</b></td>
+        <td class="end" style="font-size:12px">${c.pos.map(p => `${esc(p.pos)}: <b>${fmtN(p.q)}</b>`).join('<br>')}</td><td class="n">${fmtN(c.saidas)}</td><td>${c.ult ? dataBR(c.ult) : '<span class="info">sem registro</span>'}</td></tr>`).join('')}
+      </tbody></table></div>${C.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todas.</div>' : ''}` : '<div class="vazio" style="padding:16px">Nenhuma caixa com esses filtros.</div>'}`;
+}
 // ---------- aba Avaliação de produtos (17/12): curva do produto para o comercial (saldo, entradas, saídas, dias sem venda) ----------
 function corpoAvaliacaoEST(){
   const s = state.est, $b = document.getElementById('es-corpo');
