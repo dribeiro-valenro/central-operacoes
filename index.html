@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-c';
+const VERSAO_PORTAL = '20261229-d';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13514,8 +13514,8 @@ async function apiEST(path, corpo){
   if (path.startsWith('/estoque/corrugados')) { const L = [], h = hojeBRT();   // 29/12: demonstração da Sugestão - Corrugados
     [['8574-100-23891', 'PT', 'Preto', { 35:14, 36:9, 37:5, 38:3, 39:2 }], ['8574-100-23891', 'BCOFF', 'Branco Off', { 36:4, 37:3 }], ['5435-553-9569', 'CM', 'Caramelo', { 34:6, 35:7, 36:5 }]]
       .forEach(([pai, c, cor, T], k) => Object.entries(T).forEach(([n, q], j) => { const sku = `${pai}-${c}-${n}`;
-        L.push({ sku, pos:`AR1-BL4-RUA${k + 3}-P${j + 1}-AP2`, q:Math.ceil(q / 2), saidas:0, ult_saida:addDias(h, -60), ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração' });
-        if (q > 1) L.push({ sku, pos:`AR1-BL2-RUA1-P${j + 4}-AP1`, q:Math.floor(q / 2), saidas:0, ult_saida:null, ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração' }); }));
+        L.push({ sku, pos:`AR1-BL4-RUA${k + 3}-P${j + 1}-AP2`, q:Math.ceil(q / 2), saidas:0, ult_saida:addDias(h, -60), ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração', marca:k < 2 ? 'Beira Rio' : 'Moleca' });
+        if (q > 1) L.push({ sku, pos:`AR1-BL2-RUA1-P${j + 4}-AP1`, q:Math.floor(q / 2), saidas:0, ult_saida:null, ult_alocacao:addDias(h, -120), sku_pai:pai, cor, tamanho:n, nome:'Produto de demonstração', marca:k < 2 ? 'Beira Rio' : 'Moleca' }); }));
     return { dias:30, max:0, de:addDias(h, -30), estoque_em:new Date().toISOString(), linhas:L }; }
   if (path.startsWith('/estoque/rastreio')) { const q = new URLSearchParams(path.split('?')[1]), sku = (q.get('sku') || '8571-100-30277-PT').toUpperCase(), h = hojeBRT(), L = [];
     const nomes = ['Vitor Maciel', 'Davi Negreiros', 'Guilherme Porto', 'Nathan Marques'];
@@ -13991,22 +13991,24 @@ function formInvSolEST(){
 // máximo do mesmo tamanho) · caixa com menos de 8 pares não compensa (fica na prateleira).
 function corpoCorrugadosEST(){
   const s = state.est, $b = document.getElementById('es-corpo');
-  s.cgDias ||= 30; s.cgMax ??= 0; s.cgNovo ??= true; s.cgBl ||= 'ambos'; s.cgQ ??= '';
+  s.cgDias ||= 30; s.cgMax ??= 0; s.cgNovo ??= true; s.cgBl ||= 'ambos'; s.cgQ ??= ''; s.cgMarca ??= '';
   $b.innerHTML = `<div class="es-f"><label class="info">Saídas (separações Digos) nos últimos <select id="cg-dias">${[15, 30, 45, 60, 90].map(d => `<option value="${d}" ${s.cgDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
       <label class="info">no máximo <select id="cg-max">${[0, 1, 2, 3, 5].map(d => `<option value="${d}" ${s.cgMax === d ? 'selected' : ''}>${d ? `${d} par(es)` : 'nenhuma saída'}</option>`).join('')}</select></label>
       <span class="abas-mini">${[['ambos', 'Bloco 2 + 4'], ['BL4', 'Bloco 4'], ['BL2', 'Bloco 2']].map(([k, t]) => `<button data-cgb="${k}" class="${s.cgBl === k ? 'on' : ''}">${t}</button>`).join('')}</span>
       <label class="info" title="Produto que chegou há pouco ainda não teve tempo de vender"><input type="checkbox" id="cg-novo" ${s.cgNovo ? 'checked' : ''}> ignorar alocados no período</label>
+      <select id="cg-marca" title="Montar várias caixas da mesma marca"><option value="">Todas as marcas</option></select>
       <input id="cg-q" placeholder="Filtrar SKU pai, cor ou produto" value="${esc(s.cgQ)}" style="width:200px">${botoesExp('cg')}</div>
     <div id="cg"><div class="carregando">Calculando as caixas…</div></div>`;
   $b.querySelector('#cg-dias').onchange = e => { s.cgDias = +e.target.value; s.cgR = null; corpoCorrugadosEST(); };
   $b.querySelector('#cg-max').onchange = e => { s.cgMax = +e.target.value; s.cgR = null; corpoCorrugadosEST(); };
   $b.querySelectorAll('[data-cgb]').forEach(b => b.onclick = () => { s.cgBl = b.dataset.cgb; corpoCorrugadosEST(); });
   $b.querySelector('#cg-novo').onchange = e => { s.cgNovo = e.target.checked; desenhaCorrugadosEST(); };
+  $b.querySelector('#cg-marca').onchange = e => { s.cgMarca = e.target.value; desenhaCorrugadosEST(); };
   const iq = $b.querySelector('#cg-q'); iq.oninput = () => { s.cgQ = iq.value; clearTimeout(s.cgt); s.cgt = setTimeout(desenhaCorrugadosEST, 250); };
   ligaExp($b, 'cg', () => { const C = caixasCG().caixas; return { nome:`corrugados_${hojeBRT()}`, titulo:'Sugestão de corrugados (Digos · prateleira → Bloco 1)',
-    sub:`Sem saída acima de ${s.cgMax} par(es) em ${s.cgDias} dias · caixas de 12 (mín. 8) · ${s.cgBl === 'ambos' ? 'Blocos 2 e 4' : s.cgBl}`,
-    cab:['Caixa', 'SKU pai', 'Produto', 'Cor', 'Composição (nº × pares)', 'Pares', 'Tirar de (endereço: pares)', `Saídas ${s.cgDias}d`, 'Última saída'],
-    linhas:C.map(c => [c.n, c.pai, c.nome || '', c.cor || '', c.comp.map(x => `${x.tam} × ${x.q}`).join(' · '), c.total, c.pos.map(p => `${p.pos}: ${p.q}`).join(' · '), c.saidas, c.ult ? dataBR(c.ult) : 'sem registro']) }; });
+    sub:`${s.cgMarca ? `Marca ${s.cgMarca} · ` : ''}Sem saída acima de ${s.cgMax} par(es) em ${s.cgDias} dias · caixas de 12 (mín. 8) · ${s.cgBl === 'ambos' ? 'Blocos 2 e 4' : s.cgBl}`,
+    cab:['Caixa', 'Marca', 'SKU pai', 'Produto', 'Cor', 'Composição (nº × pares)', 'Pares', 'Tirar de (endereço: pares)', `Saídas ${s.cgDias}d`, 'Última saída'],
+    linhas:C.map(c => [c.n, c.marca || '', c.pai, c.nome || '', c.cor || '', c.comp.map(x => `${x.tam} × ${x.q}`).join(' · '), c.total, c.pos.map(p => `${p.pos}: ${p.q}`).join(' · '), c.saidas, c.ult ? dataBR(c.ult) : 'sem registro']) }; });
   if (s.cgR && s.cgR.dias === s.cgDias && s.cgR.max === s.cgMax) return desenhaCorrugadosEST();
   apiEST(`/estoque/corrugados?dias=${s.cgDias}&max=${s.cgMax}`).then(r => { s.cgR = r; if (s.aba === 'corrugados') desenhaCorrugadosEST(); })
     .catch(e => { if (e instanceof SemSessao) throw e; const c = document.getElementById('cg'); if (c) c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; });
@@ -14018,22 +14020,23 @@ function caixasCG(){
   let semCad = 0, novos = 0; const G = new Map();
   for (const l of R.linhas) {
     if (s.cgBl !== 'ambos' && !new RegExp(`(^|-)${s.cgBl}-`).test(l.pos)) continue;
+    if (s.cgMarca && l.marca !== s.cgMarca) continue;
     if (!l.sku_pai || !l.cor) { semCad++; continue; }
     if (s.cgNovo && l.ult_alocacao && l.ult_alocacao >= corte) { novos++; continue; }
     const k = `${l.sku_pai}|${l.cor}`; let g = G.get(k);
-    if (!g) G.set(k, g = { pai:l.sku_pai, cor:l.cor, nome:l.nome, skus:new Map() });
+    if (!g) G.set(k, g = { pai:l.sku_pai, cor:l.cor, nome:l.nome, marca:l.marca || '', skus:new Map() });
     let v = g.skus.get(l.sku); if (!v) g.skus.set(l.sku, v = { sku:l.sku, tam:l.tamanho, q:0, pos:[], saidas:l.saidas, ult:l.ult_saida });
     v.q += l.q; v.pos.push({ pos:l.pos, q:l.q });
   }
   const caixas = [], sobra = [];
   for (const g of G.values()) {
-    if (q && ![g.pai, g.cor, g.nome || ''].some(v => semAcento(String(v)).toUpperCase().includes(q))) continue;
+    if (q && ![g.pai, g.cor, g.nome || '', g.marca].some(v => semAcento(String(v)).toUpperCase().includes(q))) continue;
     const V = [...g.skus.values()].sort((a, b) => numTamCG(a.tam) - numTamCG(b.tam));
     V.forEach(v => { v.resto = v.q; v.pos.sort((a, b) => b.q - a.q); v.posResto = v.pos.map(p => ({ ...p })); });
     const tira = (v, n) => { const P = []; let f = n; for (const p of v.posResto) { if (!f) break; const t = Math.min(p.q, f); if (t > 0) { P.push({ pos:p.pos, q:t }); p.q -= t; f -= t; } } v.resto -= n; return P; };
     const nova = itens => { const comp = [], pos = []; let tot = 0, sai = 0, ult = null;
       for (const [v, n] of itens) { comp.push({ tam:v.tam, sku:v.sku, q:n }); pos.push(...tira(v, n)); tot += n; sai += v.saidas; if (v.ult && (!ult || v.ult > ult)) ult = v.ult; }
-      caixas.push({ pai:g.pai, cor:g.cor, nome:g.nome, comp, total:tot, pos, saidas:sai, ult }); };
+      caixas.push({ pai:g.pai, cor:g.cor, nome:g.nome, marca:g.marca, comp, total:tot, pos, saidas:sai, ult }); };
     // 1) caixas cheias de um tamanho só; 2) sobra de um tamanho com 8+ vira caixa própria
     for (const v of V) { while (v.resto >= 12) nova([[v, 12]]); if (v.resto >= 8) nova([[v, v.resto]]); }
     // 3) o resto (menos de 8 por tamanho) junta tamanhos vizinhos da mesma cor, até 12; caixa com menos de 8 não compensa
@@ -14042,12 +14045,15 @@ function caixasCG(){
     for (const v of V) { let r = v.resto; while (r > 0) { const n = Math.min(r, 12 - soma); atual.push([v, n]); soma += n; r -= n; if (soma === 12) { nova(atual); atual = []; soma = 0; } } }
     fecha();
   }
-  caixas.sort((a, b) => a.pai.localeCompare(b.pai) || String(a.cor).localeCompare(String(b.cor)) || b.total - a.total);
+  caixas.sort((a, b) => a.marca.localeCompare(b.marca, 'pt-BR') || a.pai.localeCompare(b.pai) || String(a.cor).localeCompare(String(b.cor)) || b.total - a.total);
   caixas.forEach((c, i) => { c.n = i + 1; });
   return { caixas, sobra, semCad, novos };
 }
 function desenhaCorrugadosEST(){
   const s = state.est, $c = document.getElementById('cg'); if (!$c || !s.cgR) return;
+  const $m = document.getElementById('cg-marca');   // 29/12: filtro de marca (caixas da mesma marca juntas)
+  if ($m && $m.options.length <= 1) { const M = [...new Set(s.cgR.linhas.map(l => l.marca).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    $m.innerHTML = `<option value="">Todas as marcas</option>${M.map(m => `<option ${s.cgMarca === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}`; }
   const { caixas:C, sobra, semCad, novos } = caixasCG(), pares = C.reduce((t, c) => t + c.total, 0), pais = new Set(C.map(c => c.pai)).size;
   const posTodas = new Map(); for (const l of s.cgR.linhas) posTodas.set(l.pos, (posTodas.get(l.pos) || 0) + l.q);
   const usado = new Map(); C.forEach(c => c.pos.forEach(p => usado.set(p.pos, (usado.get(p.pos) || 0) + p.q)));
@@ -14055,13 +14061,13 @@ function desenhaCorrugadosEST(){
   const mono = C.filter(c => c.comp.length === 1).length;
   $c.innerHTML = `<div class="es-kpis">
       <div class="es-k"><span>Caixas sugeridas</span><b>${fmtN(C.length)}</b><small>${fmtN(mono)} de um tamanho só · ${fmtN(C.length - mono)} com tamanhos juntos</small></div>
-      <div class="es-k"><span>Pares para o Bloco 1</span><b>${fmtN(pares)}</b><small>${fmtN(pais)} SKU(s) pai</small></div>
+      <div class="es-k"><span>Pares para o Bloco 1</span><b>${fmtN(pares)}</b><small>${fmtN(pais)} SKU(s) pai · ${fmtN(new Set(C.map(c => c.marca)).size)} marca(s)</small></div>
       <div class="es-k"><span>Endereços que esvaziam</span><b>${fmtN(livres)}</b><small>de prateleira (todo o saldo sai para a caixa)</small></div>
       <div class="es-k"><span>Ficam na prateleira</span><b>${fmtN(sobra.reduce((t, x) => t + x.q, 0))}</b><small>pares que não fecham 8 na mesma cor</small></div></div>
     <div class="info" style="margin:0 0 8px">Estoque do Seenc da Digos de ${s.cgR.estoque_em ? dhVA(s.cgR.estoque_em) : '–'} · saídas = separações do Seenc desde ${dataBR(s.cgR.de)}${novos ? ` · ${fmtN(novos)} endereço(s) ignorado(s) por alocação recente` : ''}${semCad ? ` · ${fmtN(semCad)} endereço(s) sem cadastro (SKU pai/cor): suba o cadastro na Pesquisa EAN` : ''}.
       Antes de montar, confira se o comercial não tem ação programada para o produto (promoção, campanha).</div>
-    ${C.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th class="n">Caixa</th><th>SKU pai</th><th>Cor</th><th>Composição (nº × pares)</th><th class="n">Pares</th><th>Tirar de</th><th class="n">Saídas</th><th>Última saída</th></tr></thead><tbody>
-      ${C.slice(0, 1500).map(c => `<tr><td class="n">${c.n}</td><td><b class="end">${esc(c.pai)}</b>${c.nome ? `<div class="info">${esc(c.nome)}</div>` : ''}</td><td>${esc(c.cor)}</td>
+    ${C.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th class="n">Caixa</th><th>Marca</th><th>SKU pai</th><th>Cor</th><th>Composição (nº × pares)</th><th class="n">Pares</th><th>Tirar de</th><th class="n">Saídas</th><th>Última saída</th></tr></thead><tbody>
+      ${C.slice(0, 1500).map(c => `<tr><td class="n">${c.n}</td><td>${esc(c.marca || '–')}</td><td><b class="end">${esc(c.pai)}</b>${c.nome ? `<div class="info">${esc(c.nome)}</div>` : ''}</td><td>${esc(c.cor)}</td>
         <td>${c.comp.map(x => `<span class="es-chip" title="${esc(x.sku)}"><b>${esc(x.tam)}</b> × ${fmtN(x.q)}</span>`).join(' ')}</td><td class="n"><b>${fmtN(c.total)}</b></td>
         <td class="end" style="font-size:12px">${c.pos.map(p => `${esc(p.pos)}: <b>${fmtN(p.q)}</b>`).join('<br>')}</td><td class="n">${fmtN(c.saidas)}</td><td>${c.ult ? dataBR(c.ult) : '<span class="info">sem registro</span>'}</td></tr>`).join('')}
       </tbody></table></div>${C.length > 1500 ? '<div class="info">Mostrando 1.500. Baixe em Excel para ver todas.</div>' : ''}` : '<div class="vazio" style="padding:16px">Nenhuma caixa com esses filtros.</div>'}`;
