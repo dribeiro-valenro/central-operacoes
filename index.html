@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-e';
+const VERSAO_PORTAL = '20261229-f';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -17053,10 +17053,11 @@ async function apiCX(path, corpo){
     itens.push({ envio:null, pedido:'2000020440171260', pacote:null, sku:'PROD-T-AZ-34', qtd:1, forma:'coleta', situacao:'Troca solicitada. Pronto para coleta', coleta_dia:null });
     return { hoje, loja:'DIGOS', canal:'meli', relatorio:{ gerado_em:new Date(Date.now() - 50 * 60e3).toISOString(), enviado_por:'demonstracao' }, itens,
       cancelados:[{ envio:'48942099999', pedido:'2000020399999999' }], outras:[{ loja:'CACAL', envio:'48900544698', pedido:'2000016000000001' }],
-      tratativas:[{ pedido:'2000020338972770', sku:'PROD-C-ND-39', status:'cancelar', decidido_por:'ana.carolina', decidido_em:new Date().toISOString() }], bipes:D.bipes.slice() }; }
+      tratativas:[{ pedido:'2000020338972770', sku:'PROD-C-ND-39', status:'cancelar', decidido_por:'ana.carolina', decidido_em:new Date().toISOString() }], bipes:D.bipes.slice(), reiniciada:D.rein || null }; }
   if (path === '/cross-conferencia/bipe') { if (corpo.resultado === 'ok' && D.bipes.some(b => b.resultado === 'ok' && b.envio === corpo.envio)) return { repetido:true, ja:{ por:'demonstracao', em:new Date().toISOString() } };
     const b = { ...corpo, id:Date.now(), por:'demonstracao', em:new Date().toISOString() }; D.bipes.push(b); return { bipe:b }; }
   if (path === '/cross-conferencia/desfazer') { D.bipes = D.bipes.filter(b => b.id !== corpo.id); return { ok:true }; }
+  if (path === '/cross-conferencia/reiniciar') { const n = D.bipes.length; D.rein = { em:new Date().toISOString(), por:'demonstracao', n }; D.bipes = []; return { ok:true, arquivados:n }; }
 }
 async function carregarCX(){
   const s = state.cx; try { s.R = await apiCX(`/cross-conferencia?loja=${s.loja}&canal=${s.canal}`); } catch (e) { if (e instanceof SemSessao) throw e; s.R = null; s.erro = e.message; }
@@ -17071,13 +17072,18 @@ function telaConfCross(){
       <span class="is-chips">${CANAIS_CX.map(([k, t]) => { const ok = CANAIS_CX_OK.includes(k) && (k === 'meli' || s.loja === 'DIGOS');
         return `<button class="is-chip ${s.canal === k ? 'on' : ''}" data-cxc="${k}" ${ok ? '' : 'disabled title="Ainda não: preciso de um exemplo da etiqueta desta plataforma para saber qual código bipar"'}>${t}</button>`; }).join('')}</span>
       <select id="cx-forma" style="font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:6px">${[['coleta', 'Coleta'], ['flex', 'Flex'], ['todas', 'Coleta + Flex']].map(([k, t]) => `<option value="${k}" ${s.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      ${ed ? '<button class="btn" id="cx-up">⇧ Subir relatório</button>' : ''}<button class="btn" id="cx-atu">Recarregar</button></div>
+      ${ed ? '<button class="btn" id="cx-up">⇧ Subir relatório</button>' : ''}<button class="btn" id="cx-atu">Recarregar</button>${ed ? '<button class="btn" id="cx-rein" title="Zera os bipes de hoje desta loja e plataforma (eles ficam guardados no histórico)">↺ Reiniciar conferência</button>' : ''}</div>
     <div class="info" style="margin:-4px 0 10px">Bipe a etiqueta de cada pacote separado. A tela confere contra o <b>relatório a enviar da plataforma</b> (o mesmo de Pendências de Envio) e contra as <b>tratativas</b>: avisa o que foi cancelado, o que o Comercial mandou cancelar e ainda não cancelou na plataforma, as trocas e os pacotes de outra loja. No fim, a aba <b>Faltando</b> mostra o que não foi bipado.</div>
     <div id="cx"><div class="carregando">Carregando…</div></div>`;
   $app.querySelectorAll('[data-cxl]').forEach(b => b.onclick = () => { s.loja = b.dataset.cxl; if (s.loja !== 'DIGOS') s.canal = 'meli'; s.ult = null; s.R = null; telaConfCross(); });
   $app.querySelectorAll('[data-cxc]').forEach(b => b.onclick = () => { s.canal = b.dataset.cxc; s.ult = null; s.R = null; telaConfCross(); });
   document.getElementById('cx-forma').onchange = e => { s.forma = e.target.value; desenhaCX(); };
   document.getElementById('cx-atu').onclick = carregarCX;
+  const rb = document.getElementById('cx-rein'); if (rb) rb.onclick = async () => { const n = s.R?.bipes?.length || 0;   // 29/12: recomeçar a conferência do dia
+    if (!confirm(`Reiniciar a conferência de hoje da ${nomeLoja(s.loja)} · ${nomeCanalVA(s.canal)}?\n\n${n} bipe(s) saem da contagem (conferidos e problemas) e todos os pacotes voltam para Faltando. Os bipes ficam guardados no histórico.`)) return;
+    rb.disabled = true;
+    try { const r = await apiCX('/cross-conferencia/reiniciar', { loja:s.loja, canal:s.canal }); s.ult = null; avisar(`Conferência reiniciada (${r.arquivados} bipe(s) arquivado(s))`); await carregarCX(); }
+    catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } rb.disabled = false; };
   const up = document.getElementById('cx-up'); if (up) up.onclick = () => subirRelatorioVA(carregarCX);
   carregarCX();
   clearInterval(state.timer); state.timer = setInterval(() => { if (state.view === 'confcross' && !document.hidden) carregarCX(); }, 20e3);   // bipes de outras pessoas
@@ -17124,6 +17130,7 @@ function desenhaCX(){
       : `<div class="cx-rel ${h > 1 ? 'vel' : ''}">Relatório ${esc(nomeCanalVA(s.canal))} · ${esc(nomeLoja(s.loja))} gerado em <b>${dhVA(rel.gerado_em || rel.enviado_em)}</b>${h > 1 ? ` · há ${h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} dia(s)`}: cancelamentos depois disso não aparecem. Suba um novo antes de fechar a conferência.` : ''}</div>`}
     ${rel && !semEnvio && !R.cancelados.length && s.canal === 'meli' ? `<div class="va-def" style="background:#fde7e7;border-color:#c62828;color:#8a1111"><b>O relatório não tem nenhuma venda cancelada</b>: provavelmente foi baixado com filtro (ex.: "Prontas para enviar"). Assim a tela não consegue acusar pacote CANCELADO. Baixe o Excel sem filtro.</div>` : ''}
     ${rel && !semEnvio && !R.tem_futuros && s.canal === 'meli' ? `<div class="va-def">O relatório não tem pedidos de <b>próximos dias</b>. Para a tela acusar <b>venda adiantada</b> com a data certa, suba junto o Excel de "Próximos dias" (sem filtro). Sem ele, um pacote de outro dia aparece como "Não está no relatório".</div>` : ''}
+    ${R.reiniciada ? `<div class="info" style="margin:-2px 0 6px">↺ Conferência reiniciada hoje às ${horaBR(R.reiniciada.em)} por ${esc(String(R.reiniciada.por || '').split('@')[0])} (${fmtN(R.reiniciada.n)} bipe(s) arquivado(s)).</div>` : ''}
     ${ed ? `<div style="display:flex;gap:8px;align-items:stretch"><input class="cx-in" id="cx-in" placeholder="Bipe a etiqueta (ou digite o envio / nº do pedido e Enter)" autocomplete="off" inputmode="numeric">
       ${'BarcodeDetector' in window ? '<button class="btn" id="cx-cam" title="Ler o código de barras ou o QR Code (ML Flex) com a câmera do celular" style="font-size:20px;padding:0 16px">📷</button>' : ''}</div>` : ''}
     ${s.ult ? `<div class="cx-ult ${s.ult.cls}">${esc(s.ult.tit)}<small>${esc(s.ult.codigo)}${s.ult.pedido ? ` · pedido ${esc(s.ult.pedido)}` : ''} · ${esc(s.ult.det || '')}</small>
