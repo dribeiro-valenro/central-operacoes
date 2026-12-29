@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-g';
+const VERSAO_PORTAL = '20261229-h';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -17023,6 +17023,8 @@ function montaCX(R, forma){
   const canc = new Map(); for (const c of R.cancelados) { if (c.envio) canc.set(c.envio, c); if (c.pedido) canc.set(c.pedido, c); }
   const outras = new Map(); for (const o of R.outras) { for (const k of [o.envio, o.pedido, o.pacote]) if (k && !outras.has(k)) outras.set(k, o); }
   const ok = new Map(); for (const b of R.bipes) if (b.resultado === 'ok' && b.envio) ok.set(b.envio, b);
+  // 29/12: troca do ML já ligada à etiqueta nova (envio que não vem no Excel): bipar de novo a mesma etiqueta acha a troca
+  for (const b of R.bipes) { const m = /troca ML · etiqueta (\S+)/.exec(b.detalhe || ''); const g = m && G.get(b.envio); if (g && !idx.has(m[1])) idx.set(m[1], g); }
   const daForma = g => forma === 'todas' || g.forma === forma, hojeOu = g => !g.coleta || g.coleta <= hoje;
   const todos = [...G.values()].filter(daForma), esperados = todos.filter(g => hojeOu(g) && !g.cancelar), naoEnviar = todos.filter(g => g.cancelar);
   return { G, idx, canc, outras, ok, esperados, naoEnviar, faltando:esperados.filter(g => !ok.has(g.k)), conferidos:esperados.filter(g => ok.has(g.k)) };
