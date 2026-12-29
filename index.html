@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-a';
+const VERSAO_PORTAL = '20261229-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16144,6 +16144,7 @@ function endVA(e, o, ed){
 // 29/12 (Douglas): onde está o par, por loja e endereço (Transferir de outra loja). Busca sob demanda e guarda por SKU.
 function enderecosSkuVA(x){
   const s = state.va, L = s.endSku?.get(x.sku);
+  if (!L && s.endErro) return `<div class="va-pl"><b>Onde está</b><span class="info">Não consegui buscar os endereços (${esc(s.endErro)}). Clique em Recarregar para tentar de novo.</span></div>`;
   if (!L) { setTimeout(carregaEnderecosVA, 0); return '<div class="va-pl"><b>Onde está</b><span class="info">Carregando endereços…</span></div>'; }
   const ord = [...new Set(L.map(e => e.loja))].sort((a, b) => (a === x.loja) - (b === x.loja) || a.localeCompare(b));   // outras lojas primeiro
   if (!L.length) return '<div class="va-pl"><b>Onde está</b><span class="info">Nenhum endereço com saldo no último estoque do Seenc.</span></div>';
@@ -16160,7 +16161,7 @@ async function carregaEnderecosVA(){
       const r = DEMO ? { linhas:P.flatMap((k, j) => [{ loja:'DROSA', sku:k, pos:`BL2-RUA${j + 3}-P04-AP2`, q:5 }, { loja:'CACAL', sku:k, pos:'BL1-RUA2-P07-AP1', q:2 }]) }
         : await api(`/vendas-abertas/enderecos?skus=${encodeURIComponent(P.join(','))}`);
       P.forEach(k => s.endSku.set(k, [])); for (const e of r.linhas) s.endSku.get(e.sku)?.push(e); } }
-  catch (e) { if (e instanceof SemSessao) throw e; avisar(`Não consegui buscar os endereços: ${e.message}`, true); }
+  catch (e) { if (e instanceof SemSessao) throw e; s.endErro = e.message; avisar(`Não consegui buscar os endereços: ${e.message}`, true); }   // sem repetir em loop
   s.endCarregando = false; if (document.querySelector('.va-tab')) desenhaVendasAbertas();
 }
 function extraVA(R, x, ncol){
@@ -16436,6 +16437,7 @@ function telaVendasAbertas(){
   carregarVendasAbertas();
 }
 async function carregarVendasAbertas(){
+  if (state.va) state.va.endErro = null;   // 29/12: Recarregar tenta de novo os endereços
   const s = state.va, $c = document.getElementById('va'); if (!$c) return;
   try { s.R = await apiVA(`/vendas-abertas?loja=${s.loja}`); if (state.view === 'vendasabertas') desenhaVendasAbertas(); }
   catch (e) { if (e instanceof SemSessao) throw e; $c.innerHTML = `<div class="erro">${esc(e.message)}</div>`; }
