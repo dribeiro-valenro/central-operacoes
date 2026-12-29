@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261228-t';
+const VERSAO_PORTAL = '20261229-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16128,9 +16128,9 @@ function linhasVA(R){
 }
 // botão ▸ da linha: abre justificativa e sugestões (só nos casos sem estoque / insuficiente); mostra se já tem justificativa e quantas sugestões
 function botaoVA(R, x){
-  if (!['zerado', 'falta', 'comercial'].includes(x.sit) && !x.faltas?.length) return '';
+  if (!['zerado', 'falta', 'comercial', 'transferir'].includes(x.sit) && !x.faltas?.length) return '';
   const k = `${x.loja}|${x.sku}`, ab = state.va.abertos.has(k), j = justVA(R, x.loja, x.sku), n = opsVA(R, x.sku).length;
-  return `<button class="va-tg ${ab ? 'on' : ''}" data-tg="${esc(k)}" title="${ab ? 'Fechar' : 'Abrir'} justificativa${x.zeroEst ? ' e sugestões de troca' : ''}">${ab ? '▾' : '▸'}</button>
+  return `<button class="va-tg ${ab ? 'on' : ''}" data-tg="${esc(k)}" title="${ab ? 'Fechar' : 'Abrir'} ${x.sit === 'transferir' ? 'endereços onde o par está' : `justificativa${x.zeroEst ? ' e sugestões de troca' : ''}`}">${ab ? '▾' : '+'}</button>
     <div class="va-ind">${j ? '<span title="Tem justificativa">💬</span>' : ''}${x.zeroEst && n ? `<span title="${n} sugestão(ões) de troca">${n}</span>` : ''}</div>`;
 }
 // endereço sugerido + conferência física (o estoque ainda está em inventário: alguém vai até o endereço e marca se o par está lá)
@@ -16141,6 +16141,28 @@ function endVA(e, o, ed){
   return `<div class="va-end ${e.bl4 ? 'bl4' : ''} ${c?.existe === false ? 'riscado' : ''}">${bt}${esc(nomeLoja(e.loja))} · <span class="end">${esc(curtoEnd(e.pos))}</span> · ${fmtN(e.q)}${e.bl4 ? ' <i>BL4</i>' : ''} ${st}</div>`;
 }
 // aberto: justificativa (vai no resumo) e, nos sem estoque, as sugestões de troca com onde buscar (Bloco 4 primeiro)
+// 29/12 (Douglas): onde está o par, por loja e endereço (Transferir de outra loja). Busca sob demanda e guarda por SKU.
+function enderecosSkuVA(x){
+  const s = state.va, L = s.endSku?.get(x.sku);
+  if (!L) { setTimeout(carregaEnderecosVA, 0); return '<div class="va-pl"><b>Onde está</b><span class="info">Carregando endereços…</span></div>'; }
+  const ord = [...new Set(L.map(e => e.loja))].sort((a, b) => (a === x.loja) - (b === x.loja) || a.localeCompare(b));   // outras lojas primeiro
+  if (!L.length) return '<div class="va-pl"><b>Onde está</b><span class="info">Nenhum endereço com saldo no último estoque do Seenc.</span></div>';
+  return `<div class="va-pl"><b>Onde está</b> <span class="info">último estoque do Seenc · ${fmtN(x.qtd)} un. a enviar pela ${esc(nomeLoja(x.loja))}</span>
+    <table class="va-sugt" style="margin-top:4px"><thead><tr><th>Loja</th><th>Endereço</th><th class="n">Saldo</th></tr></thead><tbody>
+    ${ord.map(l => L.filter(e => e.loja === l).map((e, i) => `<tr><td>${i ? '' : `${tagLoja(l)}${l === x.loja ? ' <span class="info">(a própria loja)</span>' : ''}`}</td><td class="end"><b>${esc(e.pos)}</b></td><td class="n">${fmtN(e.q)}</td></tr>`).join('')).join('')}
+    </tbody></table></div>`;
+}
+async function carregaEnderecosVA(){
+  const s = state.va; s.endSku ||= new Map(); if (s.endCarregando) return;
+  const skus = [...new Set([...s.abertos].map(k => k.split('|').slice(1).join('|')))].filter(k => !s.endSku.has(k)); if (!skus.length) return;
+  s.endCarregando = true;
+  try { for (let i = 0; i < skus.length; i += 150) { const P = skus.slice(i, i + 150);
+      const r = DEMO ? { linhas:P.flatMap((k, j) => [{ loja:'DROSA', sku:k, pos:`BL2-RUA${j + 3}-P04-AP2`, q:5 }, { loja:'CACAL', sku:k, pos:'BL1-RUA2-P07-AP1', q:2 }]) }
+        : await api(`/vendas-abertas/enderecos?skus=${encodeURIComponent(P.join(','))}`);
+      P.forEach(k => s.endSku.set(k, [])); for (const e of r.linhas) s.endSku.get(e.sku)?.push(e); } }
+  catch (e) { if (e instanceof SemSessao) throw e; avisar(`Não consegui buscar os endereços: ${e.message}`, true); }
+  s.endCarregando = false; if (document.querySelector('.va-tab')) desenhaVendasAbertas();
+}
 function extraVA(R, x, ncol){
   const j = justVA(R, x.loja, x.sku), sg = R.sugestoes?.[x.sku], ed = pode('vendas_abertas', 'editar'), ops = opsVA(R, x.sku);
   const peds = x.itens.filter(i => !i.separado_em).map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${formaVA(i.canal, i.forma)} · ${i.coleta_dia ? dataBR(i.coleta_dia).slice(0, 5) : 'hoje'}`);
@@ -16152,6 +16174,7 @@ function extraVA(R, x, ncol){
         <td>${(o.enderecos || []).map(e => endVA(e, o, ed)).join('') || esc(sugTxtVA(o, x.loja))}</td>
         <td class="n">${fmtN(o.total)}</td></tr>`).join('')}</tbody></table>`;
   return `<tr class="va-ex"><td></td><td colspan="${ncol - 1}"><div class="va-exd">
+    ${x.sit === 'transferir' || x.outras?.length ? enderecosSkuVA(x) : ''}
     ${x.faltas?.length ? `<div class="va-ffl"><b>⚠ Falta física lançada</b>${x.faltas.map(f => `<span>Pedido ${esc(f.pedido)} · ${fmtN(f.qtd)} un. · ${esc(String(f.por || '').split('@')[0])} ${dhVA(f.em)}${f.obs ? ` · ${esc(f.obs)}` : ''}${ed ? ` <button class="btn" data-rmf="${f.id}" title="O par apareceu / foi engano: volta a valer o saldo do Seenc">Remover</button>` : ''}</span>`).join('')}
       <span class="info">Vale pedir o inventário do endereço: o Seenc está com saldo que não existe.</span></div>` : ''}
     <div class="va-pl"><b>Pedidos</b>${x.itens.filter(i => !i.separado_em).map(i => { const tt = (R.tratativas || []).find(z => z.loja === i.loja && z.pedido === i.pedido && z.sku === i.sku && (z.canal || 'meli') === (i.canal || 'meli')), et = ETAPAS_TV.find(e => e.id === (tt?.status || 'aguardando'));
@@ -16547,7 +16570,7 @@ function desenhaVendasAbertas(){
     <div class="es-f" style="margin:8px 0"><input id="va-b" placeholder="Buscar SKU ou nº do pedido" value="${esc(s.busca || '')}" style="width:220px;padding:6px 8px">
       <select id="va-canal" title="Plataforma"><option value="todos">Todas as plataformas</option>${canais.map(c => `<option value="${esc(c)}" ${s.canal === c ? 'selected' : ''}>${esc(nomeCanalVA(c))}</option>`).join('')}</select>
       <span class="va-seg" title="Sugestão de troca com 1 número acima. O preferível é o mesmo número em outra cor."><span>Sugerir 1 nº acima</span><button data-acima="0" class="${acimaVA() ? '' : 'on'}">Não</button><button data-acima="1" class="${acimaVA() ? 'on' : ''}">Sim</button></span>
-      <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta / Shopee Express'], ['flex', 'Flex / Entrega Rápida']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
+      <select id="va-forma" title="Forma de envio">${[['todas', 'Todos os envios'], ['coleta', 'Coleta / Shopee Express'], ['flex', 'Flex / Entrega Rápida']].map(([k, r]) => `<option value="${k}" ${(s.forma || 'todas') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>${botoesExp('va')}${V.some(x => botaoVA(R, x)) ? `<button class="btn" id="va-abrir" title="Abre (ou fecha) todas as linhas da lista com os endereços / detalhes">${V.filter(x => botaoVA(R, x)).every(x => s.abertos.has(x.loja + '|' + x.sku)) ? '− Fechar todas' : '+ Abrir todas'}</button>` : ''}<button class="btn" id="va-res" title="PDF com uma linha por pedido sem estoque ou com saldo insuficiente: plataforma, envio, nº do pedido, justificativa e sugestões de troca">📄 Resumo para o Comercial (PDF)</button></div>
     ${V.length ? `<div class="es-wrap"><table class="es-tab va-tab"><thead><tr><th style="width:34px"></th><th>Situação</th><th>Loja</th><th>Plataforma</th><th>SKU</th><th class="n">A enviar</th><th>Nº do pedido</th><th>1ª coleta</th><th>Envio</th><th class="n">Físico na loja</th>${R.lojas.includes('DIGOS') ? '<th class="n" title="Digos: quanto já está na área de ressuprimento (Bloco 4)">Na área</th>' : ''}<th>Outras lojas</th></tr></thead>
       ${V.slice(0, 1500).map(x => `<tbody class="va-g ${s.abertos.has(x.loja + '|' + x.sku) ? 'aberto' : ''}"><tr><td>${botaoVA(R, x)}</td><td><span class="va-s ${SIT_VA[x.sit].cls}" title="${esc(SIT_VA[x.sit].d)}">${SIT_VA[x.sit].t}</span>${x.faltas?.length ? `<div class="va-ff" title="${esc(x.faltas.map(f => `Pedido ${f.pedido} · ${f.qtd} un. · ${String(f.por || '').split('@')[0]} ${dhVA(f.em)}${f.obs ? ` · ${f.obs}` : ''}`).join('\n'))}">⚠ falta física em ${fmtN(x.faltas.length)} pedido(s) (o Seenc tem ${fmtN(x.fisico)})</div>` : ''}</td><td>${tagLoja(x.loja)}</td><td>${esc([...new Set(x.itens.map(i => nomeCanalVA(i.canal)))].join(', '))}</td>
         <td class="end" title="${esc(x.itens.map(i => `${i.pedido}${i.pacote ? ` (pacote ${i.pacote})` : ''} · ${i.qtd} un. · ${i.situacao}${i.separado_em ? ' · já separado' : ''}`).join('\n'))}">${esc(x.sku)}</td>
@@ -16560,6 +16583,8 @@ function desenhaVendasAbertas(){
   $c.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { s.filtro = b.dataset.f; desenhaVendasAbertas(); });
   $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); });
   $c.querySelector('#va-res').onclick = ev => resumoComercialVA(ev.target);
+  const btAb = $c.querySelector('#va-abrir'); if (btAb) btAb.onclick = () => { const K = V.filter(x => botaoVA(R, x)).slice(0, 300).map(x => x.loja + '|' + x.sku), todas = K.every(k => s.abertos.has(k));
+    K.forEach(k => todas ? s.abertos.delete(k) : s.abertos.add(k)); desenhaVendasAbertas(); };
   ligaRemoverFaltaVA($c);
   $c.querySelector('#va-canal').onchange = e => { s.canal = e.target.value; desenhaVendasAbertas(); };
   $c.querySelectorAll('[data-acima]').forEach(b => b.onclick = () => { const v = b.dataset.acima === '1'; state.vaAcima = v; try { localStorage.setItem('va_acima', v ? '1' : '0'); } catch { /* sem armazenamento */ } desenhaVendasAbertas(); });
