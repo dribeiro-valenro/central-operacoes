@@ -13826,7 +13826,7 @@ function corpoEnderecosEST(E){
         <td>${tagInvEST(x.inv)}${x.parcial ? ' <span class="es-inv med" title="Algum andar já tem inventário, outro não">parcial</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div>${L.length > lim ? `<div class="info">Mostrando ${lim} de ${fmtN(L.length)}: filtre por bloco ou rua.</div>` : ''}` : '<div class="vazio" style="padding:16px">Nada neste filtro.</div>'}`;
   const re = () => corpoEnderecosEST(E);
-  ligaExp($b, 'esn', () => { const INV = { nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '10':'inventariados em 10 dias', '20':'inventariados em 20 dias', '30':'inventariados em 30 dias', m30i:'inventariados há +30 dias' };
+  ligaExp($b, 'esn', () => { const INV = { entre:`inventariados ${s.invDe ? `de ${dataBR(s.invDe)} ` : ''}até ${s.invAte ? dataBR(s.invAte) : 'hoje'}`, antes:`inventariados antes de ${s.invDe ? dataBR(s.invDe) : '–'} ou nunca`, nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '10':'inventariados em 10 dias', '20':'inventariados em 20 dias', '30':'inventariados em 30 dias', m30i:'inventariados há +30 dias' };
     const lj = rotLojasEST(), hj = hojeBRT();
     return { nome:`enderecos_${porPredio ? 'predios' : 'andares'}${s.bloco ? '_BL' + s.bloco : ''}${s.rua ? '_RUA' + s.rua : ''}_${hj}`, titulo:`Estoque por ${porPredio ? 'prédio' : 'endereço (andar)'} — ${lj}`,
       sub:[s.bloco ? `Bloco ${s.bloco}` : 'todos os blocos', s.rua ? `Rua ${s.rua}` : '', INV[s.inv] || '', s.filtro ? `filtro "${s.filtro}"` : ''].filter(Boolean).join(' · '),
