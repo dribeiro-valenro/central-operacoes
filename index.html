@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261230-a';
+const VERSAO_PORTAL = '20261230-b';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16402,7 +16402,8 @@ function cartoesTV(R){
   for (const x of L.filter(y => y.sit === 'zerado' || y.com || y.faltas?.length)) for (const i of x.itens.filter(z => !z.separado_em && (x.sit === 'zerado' || z._com || temFalta(z)))) {
     const k = chaveTV(i.canal, i.loja, i.pedido, i.sku); C.set(k, { k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, pacote:i.pacote, sku:i.sku, qtd:i.qtd, forma:i.forma, coleta:i.coleta_dia, venda:i.venda_em || null, sit:x.zeroEst ? 'zerado' : x.sit, falta:temFalta(i), t:T.get(k) || null }); }
   for (const [k, t] of T) if (!C.has(k)) C.set(k, { k, canal:t.canal, loja:t.loja, pedido:t.pedido, pacote:t.pacote, sku:t.sku, qtd:t.qtd, forma:t.forma, coleta:t.coleta_dia, venda:t.venda_em || null, sit:(y => y ? (y.zeroEst ? 'zerado' : y.sit) : null)(sitDe.get(`${t.loja}|${t.sku}`)), fora:true, t });
-  return [...C.values()].map(c => { const st = c.t?.status || (c.falta || conferidasVA(R, c.sku).length ? 'aguardando' : 'validar'), z = zerVA(R, c.loja, c.sku), falta = !!(c.t?.zerar || c.falta) && c.t?.resultado !== 'achado' && !parAchadoTV(c.t) && !(z?.omie_em && z?.mkt_em && (!c.falta || z?.seenc_em));
+  return [...C.values()].map(c => { const st = c.t?.status || (c.falta ? 'aguardando' : 'validar'),   // 30/12: sem atalho pelo par já conferido; todo pedido novo passa pela Logística
+       z = zerVA(R, c.loja, c.sku), falta = !!(c.t?.zerar || c.falta) && c.t?.resultado !== 'achado' && !parAchadoTV(c.t) && !(z?.omie_em && z?.mkt_em && (!c.falta || z?.seenc_em));
       // 23/12: cancelado na plataforma ou separado = vai para Concluído na hora; o que faltar zerar segue na aba "Zerar estoque"
       return { ...c, faltaZerar:falta, etapa: st }; }).sort((a, b) => String(a.coleta || '0').localeCompare(String(b.coleta || '0')) || String(a.venda || '9').localeCompare(String(b.venda || '9')) || a.pedido.localeCompare(b.pedido));   // 28/12: mesma coleta, o pedido mais antigo primeiro
 }
@@ -16716,7 +16717,7 @@ const conferidasVA = (R, sku) => { const sg = R.sugestoes?.[sku]; if (!sg) retur
 // item à espera da decisão do Comercial: tratativa "aguardando" ou, sem tratativa, falta física lançada / par de troca conferido
 const aguardaComVA = (R, i) => { const t = (R.tratativas || []).find(z => chaveTV(z.canal, z.loja, z.pedido, z.sku) === chaveTV(i.canal, i.loja, i.pedido, i.sku));
   if (t) return t.status === 'aguardando';
-  return (R.faltas || []).some(f => f.loja === i.loja && f.sku === i.sku && f.pedido === i.pedido && (f.canal || 'meli') === (i.canal || 'meli')) || conferidasVA(R, i.sku).length > 0; };
+  return (R.faltas || []).some(f => f.loja === i.loja && f.sku === i.sku && f.pedido === i.pedido && (f.canal || 'meli') === (i.canal || 'meli')); };   // 30/12: o par já conferido não manda mais direto para o Comercial
 const faltasDeVA = (R, loja, sku) => (R.faltas || []).filter(f => f.loja === loja && f.sku === sku);
 const filtradoVA = s => ({ ...s.R, itens:itensComFaltasVA(s.R).filter(i => (!s.canal || s.canal === 'todos' || (i.canal || 'meli') === s.canal) && (!s.forma || s.forma === 'todas' || !i.forma || i.forma === s.forma)) });
 function desenhaVendasAbertas(){
