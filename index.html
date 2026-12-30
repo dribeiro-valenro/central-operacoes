@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261229-i';
+const VERSAO_PORTAL = '20261230-a';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -13784,7 +13784,10 @@ async function arquivoEstoqueEST(){
     } catch (e) { if (e instanceof SemSessao) throw e; avisar(e.message, true); } };
   inp.click();
 }
-function filtroInvEST(x, f){ const d = x.inv ? diasEST(x.inv.em) : null;
+function filtroInvEST(x, f){ const d = x.inv ? diasEST(x.inv.em) : null, s = state.est, dia = x.inv ? String(x.inv.em).slice(0, 10) : null;
+  // 30/12 (Douglas): por período — "entre" (de/até) e "antes de" (inclui os nunca inventariados)
+  if (f === 'entre') return !!dia && (!s.invDe || dia >= s.invDe) && (!s.invAte || dia <= s.invAte);
+  if (f === 'antes') return !dia || (!!s.invDe && dia < s.invDe);
   return !f || (f === 'nunca' && !x.inv) || (['10', '20', '30'].includes(f) && x.inv && d <= +f) || (f === 'm30' && (!x.inv || d > 30)) || (f === 'm30i' && x.inv && d > 30) || (f === 'm90' && (!x.inv || d > 90)); }
 // 27/12: saldo (com saldo / vazios) e situação no cadastro (ativos / inativos)
 const filtroSaldoEST = (x, f) => !f || (f === 'vazio' ? !x.pares : x.pares > 0);
@@ -13812,7 +13815,9 @@ function corpoEnderecosEST(E){
       <select id="es-rua"><option value="">Todas as ruas</option>${ruas.map(r => `<option value="${r}" ${s.rua === r ? 'selected' : ''}>${r === '' ? 'Sem rua' : `Rua ${r}`}</option>`).join('')}</select>
       <select id="es-saldo">${[['', 'Saldo: todos'], ['com', 'Com saldo'], ['vazio', 'Vazios']].map(([k, t]) => `<option value="${k}" ${(s.saldoEnd || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <select id="es-sit">${[['ativo', 'Ativos'], ['inativo', `Inativos (${fmtN(nInat)})`], ['todos', 'Ativos e inativos']].map(([k, t]) => `<option value="${k}" ${(s.sitEnd || 'ativo') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <select id="es-inv">${[['', 'Inventário: todos'], ['10', 'Inventariados em 10 dias'], ['20', 'Inventariados em 20 dias'], ['30', 'Inventariados em 30 dias'], ['m30i', 'Inventariados há +30 dias'], ['nunca', 'Nunca inventariados'], ['m30', 'Sem inventário há +30 dias (inclui nunca)'], ['m90', 'Sem inventário há +90 dias']].map(([k, t]) => `<option value="${k}" ${s.inv === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="es-inv">${[['', 'Inventário: todos'], ['10', 'Inventariados em 10 dias'], ['20', 'Inventariados em 20 dias'], ['30', 'Inventariados em 30 dias'], ['m30i', 'Inventariados há +30 dias'], ['nunca', 'Nunca inventariados'], ['m30', 'Sem inventário há +30 dias (inclui nunca)'], ['m90', 'Sem inventário há +90 dias'], ['entre', 'Inventariados no período…'], ['antes', 'Antes da data… ou nunca']].map(([k, t]) => `<option value="${k}" ${s.inv === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${s.inv === 'entre' ? `<label class="info">de <input type="date" id="es-invde" value="${s.invDe || ''}"></label><label class="info">até <input type="date" id="es-invate" value="${s.invAte || ''}" title="Vazio = até hoje"></label>`
+        : s.inv === 'antes' ? `<label class="info">antes de <input type="date" id="es-invde" value="${s.invDe || ''}"></label>` : ''}
       <input id="es-filtro" placeholder="Filtrar (ex.: RUA3-P5)" value="${esc(s.filtro || '')}" style="width:180px">
       <span class="info">${fmtN(L.length)} ${porPredio ? 'prédio(s)' : 'endereço(s)'} · ${fmtN(L.reduce((t, x) => t + x.pares, 0))} pares</span><span style="flex:1"></span>${botoesExp('esn')}</div>
     ${L.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th><input type="checkbox" id="es-todos" ${todosSel ? 'checked' : ''} title="Selecionar tudo o que está no filtro"></th><th>${porPredio ? 'Prédio' : 'Endereço'}</th><th>Local</th>${porPredio ? '<th class="n">Andares</th>' : ''}<th>Loja</th><th class="n">SKUs</th><th class="n">Pares</th><th>Último inventário</th></tr></thead><tbody>
@@ -13821,7 +13826,7 @@ function corpoEnderecosEST(E){
         <td>${tagInvEST(x.inv)}${x.parcial ? ' <span class="es-inv med" title="Algum andar já tem inventário, outro não">parcial</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div>${L.length > lim ? `<div class="info">Mostrando ${lim} de ${fmtN(L.length)}: filtre por bloco ou rua.</div>` : ''}` : '<div class="vazio" style="padding:16px">Nada neste filtro.</div>'}`;
   const re = () => corpoEnderecosEST(E);
-  ligaExp($b, 'esn', () => { const INV = { nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '10':'inventariados em 10 dias', '20':'inventariados em 20 dias', '30':'inventariados em 30 dias', m30i:'inventariados há +30 dias' };
+  ligaExp($b, 'esn', () => { const INV = { entre:`inventariados ${s.invDe ? `de ${dataBR(s.invDe)} ` : ''}até ${s.invAte ? dataBR(s.invAte) : 'hoje'}`, antes:`inventariados antes de ${s.invDe ? dataBR(s.invDe) : '–'} ou nunca`, nunca:'nunca inventariados', m30:'sem inventário há +30 dias', m90:'sem inventário há +90 dias', '10':'inventariados em 10 dias', '20':'inventariados em 20 dias', '30':'inventariados em 30 dias', m30i:'inventariados há +30 dias' };
     const lj = rotLojasEST(), hj = hojeBRT();
     return { nome:`enderecos_${porPredio ? 'predios' : 'andares'}${s.bloco ? '_BL' + s.bloco : ''}${s.rua ? '_RUA' + s.rua : ''}_${hj}`, titulo:`Estoque por ${porPredio ? 'prédio' : 'endereço (andar)'} — ${lj}`,
       sub:[s.bloco ? `Bloco ${s.bloco}` : 'todos os blocos', s.rua ? `Rua ${s.rua}` : '', INV[s.inv] || '', s.filtro ? `filtro "${s.filtro}"` : ''].filter(Boolean).join(' · '),
@@ -13832,7 +13837,9 @@ function corpoEnderecosEST(E){
   $b.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { s.nivel = b.dataset.nv; re(); });
   $b.querySelector('#es-bloco').onchange = e => { s.bloco = e.target.value; s.rua = ''; renderEST(); };
   $b.querySelector('#es-rua').onchange = e => { s.rua = e.target.value; re(); };
-  $b.querySelector('#es-inv').onchange = e => { s.inv = e.target.value; re(); };
+  $b.querySelector('#es-inv').onchange = e => { s.inv = e.target.value; if (['entre', 'antes'].includes(s.inv) && !s.invDe) s.invDe = addDias(hojeBRT(), -7); re(); };
+  $b.querySelector('#es-invde')?.addEventListener('change', e => { s.invDe = e.target.value; re(); });
+  $b.querySelector('#es-invate')?.addEventListener('change', e => { s.invAte = e.target.value; re(); });
   $b.querySelector('#es-saldo').onchange = e => { s.saldoEnd = e.target.value; re(); };
   $b.querySelector('#es-sit').onchange = e => { s.sitEnd = e.target.value; re(); };
   const fi = $b.querySelector('#es-filtro'); fi.oninput = () => { s.filtro = fi.value; clearTimeout(s.tf); s.tf = setTimeout(() => { re(); const n = document.getElementById('es-filtro'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
