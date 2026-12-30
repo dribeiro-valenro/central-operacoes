@@ -657,7 +657,7 @@ const API_URL = 'https://tmfhizqwrznlqvdndeig.supabase.co/functions/v1/operacoes
 const ATUALIZA_MIN = 5;
 // Versão do portal: o empacotamento troca 'dev' pela data/hora da publicação. Quem estiver com a página aberta numa versão
 // mais antiga recebe o aviso e a página recarrega sozinha (espera fechar a janela de lançamento aberta).
-const VERSAO_PORTAL = '20261230-b';
+const VERSAO_PORTAL = '20261230-c';
 /* ==================================================== */
 
 const params = new URLSearchParams(location.search);
@@ -16749,7 +16749,8 @@ function desenhaVendasAbertas(){
       <span><b>Separações</b> ${R.lojas.map(l => `${esc(nomeLoja(l))} <i class="${idadeHVA(R.separacoes_em?.[l]) > 6 ? 'velho' : ''}">${dhVA(R.separacoes_em?.[l])}</i>`).join(' · ')}</span></div>`;
   const CT = cartoesTV(R), zrTV = new Set(CT.filter(c => c.faltaZerar).map(c => c.loja + '|' + c.sku)).size, valTV = CT.filter(c => c.etapa === 'validar').length, pendTV = CT.filter(c => c.etapa === 'aguardando').length, sepTV = CT.filter(c => c.etapa === 'separar').length;
   s.modo ||= pode('vendas_abertas', 'ver') ? 'lista' : 'quadro';
-  const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button><button data-modo="zerar" class="${s.modo === 'zerar' ? 'on' : ''}" title="SKUs para zerar no Seenc (falta física), OMIE e plataforma: todo o histórico">Zerar estoque${zrTV ? `<b style="background:#c77700" title="SKUs com tratativa aguardando zerar">${zrTV}</b>` : ''}</button></div>`;
+  const modos = `<div class="va-modo"><button data-modo="lista" class="${s.modo === 'lista' ? 'on' : ''}">Lista por SKU</button><button data-modo="quadro" class="${s.modo === 'quadro' ? 'on' : ''}">Tratativas (quadro)${valTV ? `<b style="background:#6b3fa0" title="aguardando a Logística validar a falta">${valTV}</b>` : ''}${pendTV ? `<b title="aguardando o Comercial">${pendTV}</b>` : ''}${sepTV ? `<b style="background:#0b4fa8" title="aguardando a Logística separar">${sepTV}</b>` : ''}</button><button data-modo="zerar" class="${s.modo === 'zerar' ? 'on' : ''}" title="SKUs para zerar no Seenc (falta física), OMIE e plataforma: todo o histórico">Zerar estoque${zrTV ? `<b style="background:#c77700" title="SKUs com tratativa aguardando zerar">${zrTV}</b>` : ''}</button><button data-modo="relatorio" class="${s.modo === 'relatorio' ? 'on' : ''}" title="Trocas e cancelamentos decididos num dia ou período: PDF, Excel e imagem">Relatório - Resumo</button></div>`;
+  if (s.modo === 'relatorio') { $c.innerHTML = `${atu}${modos}<div id="rl-c"></div>`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); if (s.relR) desenhaRelatorioVA(); else telaRelatorioVA(); return; }
   if (s.modo === 'zerar') { $c.innerHTML = `${atu}${modos}<div id="zr-c"><div class="carregando">Carregando…</div></div>`; $c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { s.modo = b.dataset.modo; desenhaVendasAbertas(); }); telaZerarVA(); return; }
   if (s.modo === 'quadro') { $c.innerHTML = `${atu}${modos}<div class="es-f" style="margin:0 0 8px"><input id="tv-b" placeholder="Buscar nº do pedido ou SKU" value="${esc(s.buscaQ || '')}" style="width:260px;padding:6px 8px">
       <select id="tv-col" title="Data de envio (coleta)" style="padding:6px 8px">${[['', 'Coleta: todas'], ['hoje', 'Coleta hoje (e atrasadas)'], ['futuras', 'Coleta futura']].map(([k, r]) => `<option value="${k}" ${(s.coletaQ || '') === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
@@ -17188,6 +17189,71 @@ function desenhaCX(){
       desenhaCX(); }; }
 }
 
+// ---------- 30/12 (Douglas): Pendências de Envio › Relatório - Resumo ----------
+// Trocas e cancelamentos decididos no período (data da decisão do Comercial): pedido, SKU, qtd, plataforma e envio. PDF, Excel e imagem.
+async function telaRelatorioVA(){
+  const s = state.va; s.relDe ||= hojeBRT(); s.relAte ||= hojeBRT(); s.relTipo ||= '';
+  const $r = document.getElementById('rl-c'); if (!$r) return;
+  $r.innerHTML = '<div class="carregando">Carregando…</div>';
+  try { s.relR = DEMO ? { de:s.relDe, ate:s.relAte, itens:(state.va.R?.itens || []).slice(0, 12).map((i, k) => ({ id:k, canal:i.canal || 'meli', loja:i.loja, pedido:i.pedido, sku:i.sku, qtd:i.qtd,
+        forma:i.forma, status:k % 3 ? 'separar' : 'cancelar', resultado:k % 4 === 1 ? 'trocado' : null, sku_troca:k % 3 ? i.sku.replace(/-\d+$/, m => `-${+m.slice(1) + 1}`) : null,
+        decidido_por:'ana.carolina', decidido_em:new Date().toISOString() })) }
+      : await api(`/vendas-abertas/relatorio?de=${s.relDe}&ate=${s.relAte}`); }
+  catch (e) { if (e instanceof SemSessao) throw e; $r.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  desenhaRelatorioVA();
+}
+function linhasRelVA(){
+  const s = state.va, R = s.relR; if (!R) return [];
+  return R.itens.filter(x => (!s.loja || /^todas$/i.test(s.loja) || x.loja === s.loja) && (!s.relTipo || (s.relTipo === 'troca' ? !!x.sku_troca : !x.sku_troca)))
+    .map(x => { const troca = !!x.sku_troca;
+      return { ...x, tipo: troca ? 'Troca' : 'Cancelamento', acao: troca ? `→ ${x.sku_troca}` : 'cancelar',
+        sit: troca ? (x.resultado === 'trocado' ? 'Separado' : 'A separar') : (x.resultado === 'cancelado' ? 'Cancelado' : 'A cancelar na plataforma'),
+        plat: nomeCanalVA(x.canal), envio: formaVA(x.canal, x.forma), dia: dataBR(isoLocal(x.decidido_em).slice(0, 10)).slice(0, 5) }; });
+}
+function desenhaRelatorioVA(){
+  const s = state.va, $r = document.getElementById('rl-c'); if (!$r || !s.relR) return;
+  const L = linhasRelVA(), nT = L.filter(x => x.tipo === 'Troca'), nC = L.filter(x => x.tipo !== 'Troca'), un = X => X.reduce((t, x) => t + (x.qtd || 0), 0);
+  $r.innerHTML = `<div class="es-f" style="margin:0 0 8px">
+      <label class="info">de <input type="date" id="rl-de" value="${s.relDe}"></label><label class="info">até <input type="date" id="rl-ate" value="${s.relAte}"></label>
+      <select id="rl-tipo">${[['', 'Trocas e cancelamentos'], ['troca', 'Só trocas'], ['canc', 'Só cancelamentos']].map(([k, t]) => `<option value="${k}" ${s.relTipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${botoesExp('rl')}<button class="btn" id="rl-img" title="Copia uma imagem da lista (cola no WhatsApp/Teams); no celular, baixa o PNG">🖼 Imagem</button></div>
+    <div class="info" style="margin:0 0 8px">Pela data da <b>decisão do Comercial</b>. <b>${fmtN(nT.length)}</b> troca(s) (${fmtN(un(nT))} un.) · <b>${fmtN(nC.length)}</b> cancelamento(s) (${fmtN(un(nC))} un.)${s.loja && !/^todas$/i.test(s.loja) ? ` · ${esc(nomeLoja(s.loja))}` : ''}.</div>
+    ${L.length ? `<div class="es-wrap"><table class="es-tab"><thead><tr><th>Dia</th><th>Loja</th><th>Plataforma</th><th>Envio</th><th>Pedido</th><th>SKU</th><th class="n">Qtd</th><th>Ação</th><th>Situação</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td>${x.dia}</td><td>${tagLoja(x.loja)}</td><td>${esc(x.plat)}</td><td>${esc(x.envio)}</td><td class="end">${esc(x.pedido)}</td><td class="end">${esc(x.sku)}</td><td class="n">${fmtN(x.qtd)}</td>
+        <td>${x.tipo === 'Troca' ? `<b>Troca</b> <span class="end">${esc(x.acao)}</span>` : '<b style="color:#a11d1d">Cancelamento</b>'}</td><td>${esc(x.sit)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="vazio" style="padding:16px">Nenhuma troca ou cancelamento decidido no período.</div>'}`;
+  $r.querySelector('#rl-de').onchange = e => { s.relDe = e.target.value; if (s.relAte < s.relDe) s.relAte = s.relDe; telaRelatorioVA(); };
+  $r.querySelector('#rl-ate').onchange = e => { s.relAte = e.target.value; if (s.relDe > s.relAte) s.relDe = s.relAte; telaRelatorioVA(); };
+  $r.querySelector('#rl-tipo').onchange = e => { s.relTipo = e.target.value; desenhaRelatorioVA(); };
+  const per = s.relDe === s.relAte ? dataBR(s.relDe) : `${dataBR(s.relDe)} a ${dataBR(s.relAte)}`;
+  ligaExp($r, 'rl', () => ({ nome:`trocas-cancelamentos_${s.relDe}_${s.relAte}`, titulo:'Trocas e cancelamentos', sub:`${per}${s.loja && !/^todas$/i.test(s.loja) ? ` · ${nomeLoja(s.loja)}` : ''} · ${nT.length} troca(s) · ${nC.length} cancelamento(s)`,
+    cab:['Dia', 'Loja', 'Plataforma', 'Envio', 'Pedido', 'SKU', 'Qtd', 'Ação', 'Situação'],
+    linhas:L.map(x => [x.dia, nomeLoja(x.loja), x.plat, x.envio, x.pedido, x.sku, x.qtd, x.tipo === 'Troca' ? `Troca ${x.acao}` : 'Cancelamento', x.sit]) }));
+  $r.querySelector('#rl-img').onclick = () => imagemRelVA(L, per);
+}
+// imagem para WhatsApp/Teams: desenhada no canvas (sem biblioteca), copia para a área de transferência ou baixa o PNG
+async function imagemRelVA(L, per){
+  if (!L.length) return avisar('Nada para gerar', true);
+  const col = [['Dia', 50], ['Loja', 62], ['Plataforma', 104], ['Envio', 110], ['Pedido', 160], ['SKU', 210], ['Qtd', 36], ['Ação', 280], ['Situação', 170]];
+  const W = col.reduce((t, c) => t + c[1], 0) + 32, LH = 26, H = 96 + LH * (L.length + 1) + 24, k = 2;
+  const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k; const g = cv.getContext('2d'); g.scale(k, k);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#02285a'; g.fillRect(0, 0, W, 58);
+  g.fillStyle = '#fff'; g.font = 'bold 18px Arial'; g.fillText('Trocas e cancelamentos', 16, 26); g.font = '13px Arial';
+  const nT = L.filter(x => x.tipo === 'Troca').length; g.fillText(`${per}${state.va.loja && !/^todas$/i.test(state.va.loja) ? ` · ${nomeLoja(state.va.loja)}` : ''} · ${nT} troca(s) · ${L.length - nT} cancelamento(s)`, 16, 46);
+  let y = 84, x0 = 16; g.font = 'bold 12px Arial'; g.fillStyle = '#566074'; let x = x0; col.forEach(([t, w]) => { g.fillText(t, x, y); x += w; });
+  g.strokeStyle = '#dde2ea'; g.beginPath(); g.moveTo(16, y + 8); g.lineTo(W - 16, y + 8); g.stroke();
+  const cut = (t, w) => { t = String(t ?? ''); while (t.length > 1 && g.measureText(t).width > w - 8) t = t.slice(0, -1); return t; };
+  L.forEach((r, i) => { y += LH; if (i % 2) { g.fillStyle = '#f5f7fa'; g.fillRect(16, y - 17, W - 32, LH); }
+    const v = [r.dia, nomeLoja(r.loja), r.plat, r.envio, r.pedido, r.sku, r.qtd, r.tipo === 'Troca' ? `Troca ${r.acao}` : 'Cancelamento', r.sit]; x = x0;
+    v.forEach((t, j) => { g.font = j === 7 ? 'bold 12px Arial' : j === 4 || j === 5 ? '12px Consolas, monospace' : '12px Arial';
+      g.fillStyle = j === 7 && r.tipo !== 'Troca' ? '#a11d1d' : '#1d2433'; g.fillText(cut(t, col[j][1]), x, y); x += col[j][1]; }); });
+  g.font = '11px Arial'; g.fillStyle = '#8a93a3'; g.fillText(`Central de Operações · Grupo Valenro · gerado em ${new Date().toLocaleString('pt-BR')}`, 16, H - 10);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  try { if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw 0;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); avisar('Imagem copiada: cole com Ctrl+V no WhatsApp, Teams ou e-mail'); }
+  catch { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `trocas-cancelamentos_${state.va.relDe}_${state.va.relAte}.png`; document.body.appendChild(a); a.click(); a.remove();
+    avisar('Este navegador não deixa copiar imagem: baixei o PNG'); }
+}
 function subirRelatorioVA(depois){
   const recarrega = typeof depois === 'function' ? depois : carregarVendasAbertas;
   const dlg = document.createElement('div'); dlg.className = 'pl-modal'; document.body.appendChild(dlg); const fechar = () => dlg.remove(); dlg.onclick = e => { if (e.target === dlg) fechar(); };
